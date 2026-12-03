@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Plus, Upload, Download, RefreshCw, Search, XCircle, CheckCircle2, AlertCircle, Loader2, FileDown, X } from 'lucide-react'
-import type { IRowNode } from '@ag-grid-community/core'
+import type { IRowNode, FilterChangedEvent } from '@ag-grid-community/core'
 import { AgGridWrapper, type AgGridWrapperHandle } from '@/components/shared/AgGridWrapper'
 import { rowIdFromId } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
@@ -135,6 +135,17 @@ export function DevicesPage() {
   useEffect(() => {
     gridRef.current?.gridApi?.onFilterChanged()
   }, [groupFilter, statusFilter])
+
+  // 필터로 가려진 행은 선택에서 뺀다 — 안 보이는 장비가 선택된 채 남아 일괄 작업 대상에 섞이고,
+  // 헤더 체크박스(보이는 행 기준)와 "N개 선택" 숫자가 어긋나는 문제를 막는다.
+  const handleFilterChanged = useCallback((e: FilterChangedEvent<Device>) => {
+    const visible = new Set<IRowNode<Device>>()
+    e.api.forEachNodeAfterFilter((n) => visible.add(n))
+    const hidden = e.api.getSelectedNodes().filter((n) => !visible.has(n))
+    if (hidden.length > 0) e.api.setNodesSelected({ nodes: hidden, newValue: false })
+  }, [])
+
+  const clearSelection = useCallback(() => gridRef.current?.gridApi?.deselectAll(), [])
 
   const isExternalFilterPresent = useCallback(() => groupFilter !== null || statusFilter !== null, [groupFilter, statusFilter])
   const doesExternalFilterPass = useCallback((node: IRowNode<Device>) => {
@@ -517,6 +528,7 @@ export function DevicesPage() {
                 onGroup={() => setBulkGroupOpen(true)}
                 onExport={() => setDirectExportOpen(true)}
                 onDelete={handleBulkDelete}
+                onClear={clearSelection}
               />
             )}
 
@@ -585,6 +597,7 @@ export function DevicesPage() {
             : '조건에 맞는 장비가 없습니다. 검색어나 필터를 확인하세요.'}
           rowSelection={{ mode: 'multiRow', checkboxes: true, headerCheckbox: true, selectAll: 'filtered' }}
           onSelectionChanged={(rows) => setSelectedDevices(rows)}
+          onFilterChanged={handleFilterChanged}
           defaultColDefOverride={{ resizable: true, sortable: true }}
           fitColumns
           isExternalFilterPresent={isExternalFilterPresent}

@@ -1,4 +1,4 @@
-import { RefreshCw, Wifi, Pencil, Settings2, Tag, FileDown, Trash2, MoreHorizontal } from 'lucide-react'
+import { RefreshCw, Wifi, Pencil, Settings2, Tag, FileDown, Trash2, MoreHorizontal, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ActionMenu } from '@/components/shared/ActionMenu'
 
@@ -7,7 +7,7 @@ import { ActionMenu } from '@/components/shared/ActionMenu'
  * 나머지는 "더 보기"로 접었으며, 되돌릴 수 없는 "삭제"는 구분선 뒤에 따로 둔다.
  */
 export function DeviceSelectionActions({
-  count, onSync, onTestConnection, onEdit, onOptions, onGroup, onExport, onDelete,
+  count, onSync, onTestConnection, onEdit, onOptions, onGroup, onExport, onDelete, onClear,
 }: {
   count: number
   onSync: () => void
@@ -17,11 +17,20 @@ export function DeviceSelectionActions({
   onGroup: () => void
   onExport: () => void
   onDelete: () => void
+  onClear: () => void
 }) {
   const isSingle = count === 1
   return (
     <>
-      <span className="text-11 font-semibold text-ds-tertiary tabular-nums shrink-0" aria-live="polite">{count}개 선택</span>
+      <span className="flex items-center gap-0.5 text-11 font-semibold text-ds-tertiary tabular-nums shrink-0" aria-live="polite">
+        {count}개 선택
+        <button
+          type="button" onClick={onClear} title="선택 해제" aria-label="선택 해제"
+          className="p-0.5 rounded hover:bg-ds-tertiary/10"
+        >
+          <X className="w-3 h-3" />
+        </button>
+      </span>
       <Button variant="subtle" size="auto" onClick={onSync} className="gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg">
         <RefreshCw className="!w-3 !h-3" />동기화
       </Button>

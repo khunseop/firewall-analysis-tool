@@ -4,7 +4,7 @@ import {
   ModuleRegistry,
   type ColDef, type GridApi, type GridReadyEvent,
   type RowClassParams, type RowStyle, type RowClickedEvent,
-  type IRowNode, type CellValueChangedEvent,
+  type IRowNode, type CellValueChangedEvent, type FilterChangedEvent,
 } from '@ag-grid-community/core'
 import { ClientSideRowModelModule } from '@ag-grid-community/client-side-row-model'
 import { CsvExportModule } from '@ag-grid-community/csv-export'
@@ -45,6 +45,8 @@ interface AgGridWrapperProps<T> {
     enableClickSelection?: boolean
   }
   onSelectionChanged?: (rows: T[]) => void
+  /** 컬럼 필터·퀵 필터·외부 필터가 적용될 때마다 호출됨 */
+  onFilterChanged?: (event: FilterChangedEvent<T>) => void
   context?: Record<string, unknown>
   isExternalFilterPresent?: () => boolean
   doesExternalFilterPass?: (node: IRowNode<T>) => boolean
@@ -73,6 +75,7 @@ function AgGridWrapperInner<T>(
     rowHeight,
     rowSelection,
     onSelectionChanged,
+    onFilterChanged,
     context,
     isExternalFilterPresent,
     doesExternalFilterPass,
@@ -161,6 +164,7 @@ function AgGridWrapperInner<T>(
         onRowClicked={onRowClicked}
         rowSelection={rowSelection}
         onSelectionChanged={onSelectionChanged ? handleSelectionChanged : undefined}
+        onFilterChanged={onFilterChanged}
         context={context}
         isExternalFilterPresent={isExternalFilterPresent}
         doesExternalFilterPass={doesExternalFilterPass}
