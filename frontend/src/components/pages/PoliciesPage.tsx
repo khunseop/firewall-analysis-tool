@@ -4,8 +4,8 @@ import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useExportAction } from '@/hooks/useExportAction'
 import { errorMessage } from '@/lib/errorMessage'
-import { X, Search, Pencil, RotateCcw, PanelRightOpen, ChevronUp, ChevronDown } from 'lucide-react'
-import type { CellValueChangedEvent, ColDef, RowClickedEvent } from '@ag-grid-community/core'
+import { X, Search, Pencil, PanelRightOpen, ChevronUp, ChevronDown } from 'lucide-react'
+import type { CellValueChangedEvent, RowClickedEvent } from '@ag-grid-community/core'
 import { AgGridWrapper, type AgGridWrapperHandle } from '@/components/shared/AgGridWrapper'
 import { rowIdFromId } from '@/lib/utils'
 import { listDevices } from '@/api/devices'
@@ -44,10 +44,8 @@ import { useConfirm } from '@/components/shared/ConfirmDialog'
 import { PolicySearchToolbar } from '@/components/pages/policies/PolicySearchToolbar'
 import { PolicySummaryBar, type SummaryFilter } from '@/components/pages/policies/PolicySummaryBar'
 import { EditChangesPanel } from '@/components/pages/policies/EditChangesPanel'
-import { InlineTagCell, LastHitCell } from '@/components/pages/policies/policyCells'
-import {
-  ACTION_BADGE, PENDING_STATUS_META, parseCSVTokens, formatCSVField, type PendingStatus,
-} from '@/components/pages/policies/policyCellUtils'
+import { PENDING_STATUS_META, formatCSVField } from '@/components/pages/policies/policyCellUtils'
+import { buildPolicyColumnDefs, type EditablePolicyRow } from '@/components/pages/policies/policyColumns'
 
 /** 편집모드에서 그리드 필드명 ↔ 백엔드(PendingPolicyChange payload) 필드명 매핑 (diff 대상 필드).
  *  from_zone/to_zone은 Palo Alto만 수집하는 필드라 다른 벤더 정책은 항상 빈 값으로 시작함. */
@@ -55,10 +53,6 @@ const EDITABLE_FIELD_MAP: Record<string, string> = {
   source: 'source', destination: 'destination', service: 'service',
   application: 'application', user: 'source_user',
   from_zone: 'from_zone', to_zone: 'to_zone',
-}
-
-interface EditablePolicyRow extends Policy {
-  _pendingStatus?: PendingStatus
 }
 
 function matchesSummary(p: Policy, filter: SummaryFilter): boolean {
@@ -623,124 +617,11 @@ export function PoliciesPage() {
     [editMode]
   )
 
-  const columnDefs = useMemo<ColDef<Policy>[]>(() => [
-    {
-      headerName: '장비명',
-      width: 120,
-      suppressSizeToFit: true,
-      pinned: 'left',
-      valueGetter: (p) => deviceNameMap.get(p.data?.device_id ?? -1) ?? String(p.data?.device_id ?? '-'),
-      cellRenderer: (p: { value: string }) => (
-        <span className="text-11 font-semibold text-ds-tertiary font-mono">{p.value}</span>
-      ),
-    },
-    {
-      field: 'seq', headerName: '#', width: 52, suppressSizeToFit: true,
-      cellRenderer: (p: { value: number }) => (
-        <span className="font-mono text-xs text-ds-on-surface-variant tabular-nums">{p.value}</span>
-      ),
-    },
-    {
-      field: 'rule_name', headerName: '정책명', width: 220, maxWidth: 260, suppressSizeToFit: true,
-      cellRenderer: (p: { value: string; data: EditablePolicyRow }) => {
-        return (
-          <div className="group/row flex items-center gap-1.5 w-full min-w-0">
-            {editMode && p.data?._pendingStatus && (
-              <span className={`shrink-0 px-1 rounded text-11 font-bold ${PENDING_STATUS_META[p.data._pendingStatus].badge}`}>
-                {PENDING_STATUS_META[p.data._pendingStatus].label}
-              </span>
-            )}
-            <span title={p.value ?? undefined} className={`min-w-0 font-mono text-xs font-semibold truncate ${p.data?._pendingStatus === 'deleted' ? 'text-ds-on-surface-variant line-through' : 'text-ds-on-surface'}`}>{p.value ?? '-'}</span>
-            {editMode && (
-              <button
-                type="button"
-                title="상세보기(필드 편집)"
-                aria-label={`${p.value ?? '정책'} 상세보기·필드 편집`}
-                onClick={(e) => { e.stopPropagation(); setDetailModal(p.data) }}
-                className="shrink-0 p-1 -m-1 text-ds-on-surface-variant hover:text-ds-tertiary transition-all opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [.ag-row-selected_&]:opacity-100"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-              </button>
-            )}
-            {editMode && p.data?._pendingStatus && p.data.id > 0 && (
-              <button
-                type="button"
-                title="이 정책의 변경 취소"
-                aria-label={`${p.value ?? '정책'}의 변경 취소`}
-                onClick={(e) => { e.stopPropagation(); revertRowRef.current(p.data.id) }}
-                className="shrink-0 p-1 -m-1 text-ds-on-surface-variant hover:text-ds-error transition-colors"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        )
-      },
-    },
-    {
-      field: 'action', headerName: '액션', width: 72, suppressSizeToFit: true,
-      cellRenderer: (p: { value: string }) => {
-        const cls = ACTION_BADGE[p.value?.toLowerCase()] ?? 'bg-ds-surface-container text-ds-on-surface-variant'
-        return <span className={`inline-flex items-center px-2 py-0.5 rounded text-11 font-bold uppercase ${cls}`}>{p.value}</span>
-      },
-    },
-    {
-      field: 'enable', headerName: '활성', width: 62, suppressSizeToFit: true,
-      cellRenderer: (p: { value: boolean }) => (
-        <span className={`inline-flex items-center px-2 py-0.5 rounded text-11 font-bold ${p.value ? 'bg-green-100 text-green-700' : 'bg-ds-surface-container text-ds-on-surface-variant'}`}>
-          {p.value ? '활성' : '비활성'}
-        </span>
-      ),
-    },
-    { field: 'source',      headerName: '출발지', width: 180, minWidth: 160, maxWidth: 260, editable: isRowEditable, cellRenderer: (p: { value: string }) => <InlineTagCell value={p.value} /> },
-    { field: 'destination', headerName: '목적지', width: 180, minWidth: 160, maxWidth: 260, editable: isRowEditable, cellRenderer: (p: { value: string }) => <InlineTagCell value={p.value} /> },
-    { field: 'service',     headerName: '서비스', width: 150, minWidth: 130, maxWidth: 220, editable: isRowEditable, cellRenderer: (p: { value: string }) => <InlineTagCell value={p.value} /> },
-    {
-      field: 'user', headerName: '사용자', width: 110, minWidth: 100, maxWidth: 160, suppressSizeToFit: true, editable: isRowEditable,
-      cellRenderer: (p: { value: string | null }) => {
-        if (!p.value) return <span className="text-11 text-ds-on-surface-variant">-</span>
-        const users = parseCSVTokens(p.value)
-        const first = users[0]
-        const extra = users.length - 1
-        return (
-          <span className="font-mono text-xs text-ds-on-surface">
-            {first}{extra > 0 && <span className="text-ds-on-surface-variant"> +{extra}</span>}
-          </span>
-        )
-      },
-    },
-    { field: 'application', headerName: '애플리케이션', width: 130, suppressSizeToFit: true, hide: !editMode, editable: isRowEditable },
-    { field: 'from_zone', headerName: 'from(존)', width: 110, suppressSizeToFit: true, hide: !editMode, editable: isRowEditable },
-    { field: 'to_zone', headerName: 'to(존)', width: 110, suppressSizeToFit: true, hide: !editMode, editable: isRowEditable },
-    { field: 'log_setting', headerName: 'log-setting', width: 120, suppressSizeToFit: true, hide: !editMode },
-    {
-      field: 'security_profile', headerName: '보안 프로파일', width: 130, suppressSizeToFit: true,
-      cellRenderer: (p: { value: string | null }) =>
-        p.value ? <span className="inline-flex items-center px-1.5 py-0.5 rounded text-11 font-semibold bg-purple-100 text-purple-700">{p.value}</span> : <span className="text-11 text-ds-on-surface-variant">-</span>,
-    },
-    {
-      field: 'category', headerName: '카테고리', width: 100, suppressSizeToFit: true,
-      cellRenderer: (p: { value: string | null }) =>
-        p.value ? <span className="text-11 text-ds-on-surface-variant">{p.value}</span> : <span className="text-11 text-ds-on-surface-variant">-</span>,
-    },
-    {
-      field: 'description', headerName: '설명', flex: 1, minWidth: 120,
-      cellRenderer: (p: { value: string | null }) => (
-        <span className="text-xs text-ds-on-surface-variant">{p.value ?? '-'}</span>
-      ),
-    },
-    {
-      field: 'last_hit_date', headerName: '마지막 사용일', width: 130, minWidth: 120, suppressSizeToFit: true,
-      cellRenderer: (p: { value: string | null }) => <LastHitCell value={p.value} />,
-    },
-    {
-      field: 'hit_count', headerName: '히트 횟수', width: 100, suppressSizeToFit: true,
-      cellRenderer: (p: { value: number | null }) => (
-        <span className="text-11 text-ds-on-surface-variant tabular-nums">{p.value ?? '-'}</span>
-      ),
-    },
-    { field: 'vsys', headerName: 'VSYS', width: 72, hide: true },
-  ], [deviceNameMap, editMode, isRowEditable])
+  const handleRevertRow = useCallback((policyId: number) => revertRowRef.current(policyId), [])
+  const columnDefs = useMemo(
+    () => buildPolicyColumnDefs({ deviceNameMap, editMode, isRowEditable, onShowDetail: setDetailModal, onRevertRow: handleRevertRow }),
+    [deviceNameMap, editMode, isRowEditable, handleRevertRow],
+  )
 
   const editBlockedReason = deviceIds.length !== 1
     ? '편집모드는 장비를 1개만 선택했을 때 사용할 수 있습니다.'
@@ -881,7 +762,7 @@ export function PoliciesPage() {
             quickFilterText={quickFilterText}
             onRowClicked={handleRowClick}
             rowHeight={34}
-            rowSelection={editMode ? { mode: 'multiRow', checkboxes: true, headerCheckbox: true } : undefined}
+            rowSelection={editMode ? { mode: 'multiRow', checkboxes: true, headerCheckbox: true, selectAll: 'filtered' } : undefined}
             onSelectionChanged={editMode ? (rows) => setSelectedPolicyIds(rows.map((r) => r.id)) : undefined}
             onCellValueChanged={editMode ? handleCellValueChanged : undefined}
             getRowStyle={editMode ? (p): Record<string, string> | undefined => {

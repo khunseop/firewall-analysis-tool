@@ -1,5 +1,5 @@
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from datetime import datetime
 from typing import Optional, Any, List, Dict
 from app.models.analysis import AnalysisTaskStatus, AnalysisTaskType, RedundancyPolicySetType
@@ -37,8 +37,7 @@ class AnalysisTask(AnalysisTaskBase):
     params: Optional[Dict[str, Any]] = None
     result_count: Optional[int] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class RedundancyPolicySetBase(BaseModel):
     task_id: int
@@ -53,8 +52,7 @@ class RedundancyPolicySet(RedundancyPolicySetBase):
     id: int
     policy: Policy
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Schemas for AnalysisResult
 class AnalysisResultBase(BaseModel):
@@ -73,8 +71,7 @@ class AnalysisResultInDBBase(AnalysisResultBase):
     id: int
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class AnalysisResult(AnalysisResultInDBBase):
     pass

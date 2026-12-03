@@ -194,7 +194,7 @@ async def sync_data_task(
                                     if dt.tzinfo is not None:
                                         return dt.replace(tzinfo=None)
                                     return dt
-                                except:
+                                except Exception:
                                     pass
                             # 문자열인 경우 파싱 시도
                             if isinstance(val, str):
@@ -207,7 +207,7 @@ async def sync_data_task(
                                         if dt.tzinfo is not None:
                                             return dt.replace(tzinfo=None)
                                         return dt
-                                    except:
+                                    except Exception:
                                         return None
                             return None
 

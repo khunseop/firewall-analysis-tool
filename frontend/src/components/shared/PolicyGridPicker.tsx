@@ -136,7 +136,7 @@ export function PolicyGridPicker(props: PolicyGridPickerProps) {
             getRowId={rowIdFromId}
             quickFilterText={search}
             height={420}
-            rowSelection={mode === 'multi' ? { mode: 'multiRow', checkboxes: true, headerCheckbox: true } : undefined}
+            rowSelection={mode === 'multi' ? { mode: 'multiRow', checkboxes: true, headerCheckbox: true, selectAll: 'filtered' } : undefined}
             onSelectionChanged={mode === 'multi' ? (rows) => setPendingMulti(rows.map((r) => r.id)) : undefined}
             onGridReady={handleGridReady}
             onRowClicked={mode === 'single' ? (e) => setPendingSingle(e.data?.id ?? null) : undefined}

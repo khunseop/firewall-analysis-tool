@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List, Union, Any
 from datetime import datetime
 
@@ -49,6 +49,5 @@ class ObjectSearchResponse(BaseModel):
     services: List[Service] = []
     service_groups: List[ServiceGroup] = []
     
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 

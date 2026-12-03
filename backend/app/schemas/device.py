@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from typing import Literal, Optional
 from datetime import datetime, date
 
@@ -124,8 +124,7 @@ class Device(DeviceBase):
     cached_services: Optional[int] = None
     cached_service_groups: Optional[int] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class DeviceSyncStatus(BaseModel):
     last_sync_at: Optional[datetime] = None
@@ -134,8 +133,7 @@ class DeviceSyncStatus(BaseModel):
     sync_requested_by_user_id: Optional[int] = None
     sync_requested_by_username: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class DeviceStats(BaseModel):

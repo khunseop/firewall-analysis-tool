@@ -1,4 +1,4 @@
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, ConfigDict
 from typing import Optional, List
 from datetime import datetime
 
@@ -96,6 +96,5 @@ class SyncSchedule(SyncScheduleBase):
     next_run_at: Optional[datetime] = None
     is_running: bool = False
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 

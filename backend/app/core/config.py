@@ -4,7 +4,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from cryptography.fernet import Fernet
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -74,8 +74,7 @@ class Settings(BaseSettings):
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 480  # 8 hours
     ENVIRONMENT: str = "development"  # "production"일 때 /docs, /redoc, OpenAPI 스키마 비활성화
 
-    class Config:
-        env_file = str(ENV_PATH)
+    model_config = SettingsConfigDict(env_file=str(ENV_PATH))
 
 
 # Prepare environment and then instantiate Settings

@@ -113,8 +113,8 @@ export function DevicesPage() {
     if (!api) return
     const fresh = api.getSelectedRows() as Device[]
     // Ag-Grid는 외부 시스템이므로 effect 동기화가 적절 (렌더 파생으로 대체 불가)
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (fresh.length > 0) setSelectedDevices(fresh)
+    // 선택했던 장비가 목록에서 사라져 0건이 된 경우도 반영해야 하므로 빈 배열도 그대로 반영한다.
+    setSelectedDevices(fresh)
   }, [devices])
 
   const existingGroups = useMemo(() =>
