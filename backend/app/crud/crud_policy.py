@@ -22,6 +22,15 @@ def _escape_like(value: str) -> str:
     return value.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
 
 
+def _name_list_exact_clause(col, values: List[str]) -> ClauseElement:
+    """콤마 구분 객체 목록 컬럼(source/destination/service)에서 개별 객체가 values 중 하나와
+    정확히 일치하는(대소문자 무시) 행을 매칭. 구분자는 ',' 와 ', ' 모두 허용.
+    """
+    wrapped = ',' + func.replace(func.lower(col), ', ', ',') + ','
+    clauses = [wrapped.like(f'%,{_escape_like(v.lower())},%', escape='\\') for v in values]
+    return or_(*clauses) if len(clauses) > 1 else clauses[0]
+
+
 async def get_policy(db: AsyncSession, policy_id: int):
     result = await db.execute(select(Policy).filter(Policy.id == policy_id))
     return result.scalars().first()
@@ -257,8 +266,7 @@ async def _evaluate_leaf(
         if not vals:
             return None
         if is_exact:
-            clauses = [func.lower(col) == v.lower() for v in vals]
-            combined = or_(*clauses) if len(clauses) > 1 else clauses[0]
+            combined = _name_list_exact_clause(col, vals)
             return ~combined if is_not else combined
         else:
             clauses = [col.ilike(f'%{_escape_like(v)}%', escape='\\') for v in vals]
