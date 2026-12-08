@@ -20,3 +20,6 @@
 | policy-search.png | `/policies` | 장비 전체 선택, 상세 검색 열고 목적지 IP `=` `172.16.79.110` 검색 |
 | policy-detail.png | `/policies` | 위 검색 결과 첫 행 클릭(상세 패널 열림) |
 | objects.png | `/objects` | 장비 전체 선택, 네트워크 객체 탭, 로딩 완료 후 |
+| edit-mode.png | `/policies` 편집모드 | `PaloAlto-FW-01`만 선택·검색 → 편집모드 → 2번째 행 비활성화를 변경 계획에 추가. **촬영 후 전체 취소** |
+| edit-mode-plan.png | 위 상태에서 **CLI 생성** | 생성된 CLI 모달 |
+| analysis.png | `/analysis` | "마지막 실행 현황" 표만 요소 캡처(사내 전용 버튼이 안 보이게) |
