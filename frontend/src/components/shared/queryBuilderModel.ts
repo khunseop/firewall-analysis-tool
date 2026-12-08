@@ -67,12 +67,12 @@ export const OP_LABELS: Record<OperatorKey, string> = {
 
 // 연산자 드롭다운 title 툴팁용 설명
 export const OP_DESCRIPTIONS: Partial<Record<OperatorKey, string>> = {
-  equals:      '정확히 같은 값(항목)이 하나라도 있으면 매칭 — 다른 항목이 함께 있어도 매칭됨',
-  contains:    '글자가 들어 있으면 매칭',
-  overlaps:    '입력 범위와 겹치는 항목이 있으면 매칭 — 더 넓은 대역·any도 포함 (실제로 통신을 허용할 수 있는 정책)',
-  within:      '입력 범위 안에 들어가는 항목이 하나라도 있으면 매칭 (더 넓은 대역·any는 제외)',
-  only_within: '모든 항목이 입력 범위 안에 있어야 매칭 (범위 밖 항목이 하나라도 있으면 제외)',
-  is_empty:    '사용 기록이 없는 정책',
+  equals:      '입력값과 똑같은 항목이 있는 정책 (다른 항목이 함께 있어도 나옴)',
+  contains:    '입력값 글자가 들어 있는 정책',
+  overlaps:    '입력값과 범위가 조금이라도 겹치는 항목이 있는 정책 — 넓은 대역·any 포함',
+  within:      '입력값 범위 안에 들어가는 항목이 하나라도 있는 정책 — any·넓은 대역만 있는 정책은 제외',
+  only_within: '모든 항목이 입력값 범위 안에 들어가는 정책 — 범위 밖 항목이 있으면 제외',
+  is_empty:    '사용된 기록이 아예 없는 정책',
 }
 
 /** 값 입력이 필요 없는 연산자 */
