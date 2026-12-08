@@ -103,6 +103,12 @@ async def _recover_orphaned_export_tasks() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await _recover_orphaned_export_tasks()
+    from app.db.session import SessionLocal
+    from app.services.startup_recovery import recover_interrupted_work
+    async with SessionLocal() as db:
+        recovered = await recover_interrupted_work(db)
+    if any(recovered.values()):
+        logger.info(f"재시작으로 중단된 작업 정리: 장비 동기화 {recovered['devices']}건, 분석 {recovered['analysis_tasks']}건")
     sync_scheduler.start()
     await sync_scheduler.load_schedules()
     logger.info("Application started and scheduler initialized")
