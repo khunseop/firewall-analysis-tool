@@ -12,7 +12,7 @@ const NAV_ITEMS = [
   { to: '/analysis', label: 'Analysis' },
   { to: '/policy-diff', label: 'Policy Diff' },
   { to: '/schedules', label: 'Schedules' },
-  { to: '/guide/deletion-workflow', label: 'Guide' },
+  { to: '/docs', label: 'Guide' },
 ]
 
 export function Navbar() {
