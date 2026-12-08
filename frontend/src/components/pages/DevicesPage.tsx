@@ -403,7 +403,7 @@ export function DevicesPage() {
       {ConfirmDialogElement}
       {systemImportOpen && <SystemImportDialog onClose={() => setSystemImportOpen(false)} />}
 
-      <PageHeader
+      <PageHeader docSlug="devices"
         title="장비"
         actions={
           <>

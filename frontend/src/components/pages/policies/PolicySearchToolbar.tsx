@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { SlidersHorizontal, MoreHorizontal, Download, Loader2, Bookmark, BookmarkPlus, X } from 'lucide-react'
 import { QueryBuilder } from '@/components/shared/QueryBuilder'
@@ -200,7 +201,9 @@ export function PolicySearchToolbar({
 
       {filtersOpen && (
         <div className="border-t border-ds-outline-variant/10 bg-ds-surface-container-low/30 px-4 py-3 rounded-b-xl">
-          <p className="text-11 text-ds-on-surface-variant mb-2">조건을 추가하고 검색하세요. AND/OR 토글로 조건을 결합하고, 그룹 추가로 괄호 묶음을 만들 수 있습니다.</p>
+          <p className="text-11 text-ds-on-surface-variant mb-2">조건을 추가하고 검색하세요. AND/OR 토글로 조건을 결합하고, 그룹 추가로 괄호 묶음을 만들 수 있습니다.{' '}
+            <Link to="/docs/policy-search#연산자-동작" className="font-semibold text-ds-tertiary hover:underline">검색 규칙 보기</Link>
+          </p>
           {showPresetInput && (
             <div className="flex items-center gap-1 mb-2">
               <input

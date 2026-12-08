@@ -138,7 +138,7 @@ export function AnalysisListPage() {
   return (
     <div className="flex flex-col gap-6">
       {ConfirmDialogElement}
-      <PageHeader
+      <PageHeader docSlug="analysis"
         title="분석"
         description={history.isLoading ? undefined : description}
         actions={

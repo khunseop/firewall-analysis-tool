@@ -114,7 +114,7 @@ export function SchedulesPage() {
     <div className="flex flex-col gap-6">
       {ConfirmDialogElement}
 
-      <PageHeader
+      <PageHeader docSlug="schedules"
         title="스케줄"
         description="정해 둔 요일·시각에 장비를 자동으로 동기화합니다. 모든 시각은 서울 시간 기준입니다."
         actions={

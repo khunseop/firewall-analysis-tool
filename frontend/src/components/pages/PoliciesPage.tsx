@@ -633,7 +633,7 @@ export function PoliciesPage() {
 
   return (
     <div className="flex flex-col gap-3">
-      <PageHeader
+      <PageHeader docSlug="policies"
         title="정책"
         description={searched ? `장비 ${deviceIds.length}대 대상` : '장비를 선택하고 검색하세요'}
         actions={

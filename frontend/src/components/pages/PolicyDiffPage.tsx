@@ -210,7 +210,7 @@ export function PolicyDiffPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader
+      <PageHeader docSlug="policy-diff"
         title="정책 변경 비교 (Diff)"
         description={
           <>

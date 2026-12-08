@@ -67,7 +67,7 @@ export function SettingsPage() {
   return (
     <div className="flex flex-col gap-6">
       {ConfirmDialogElement}
-      <PageHeader title="설정" />
+      <PageHeader docSlug="settings" title="설정" />
 
       <div className="card rounded-xl overflow-hidden">
         <div role="tablist" aria-label="설정 항목" className="flex items-center border-b border-ds-outline-variant/8 px-4 pt-2 overflow-x-auto">

@@ -317,7 +317,7 @@ export function ObjectsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="객체" actions={<DeviceSelector />} />
+      <PageHeader docSlug="objects" title="객체" actions={<DeviceSelector />} />
 
       {/* Tabs + Grid */}
       <div className="card rounded-xl overflow-hidden">

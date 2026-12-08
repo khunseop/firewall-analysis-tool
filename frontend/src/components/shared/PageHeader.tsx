@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+import { CircleHelp } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /**
@@ -8,16 +10,31 @@ export function PageHeader({
   description,
   actions,
   className,
+  docSlug,
 }: {
   title: React.ReactNode
   description?: React.ReactNode
   actions?: React.ReactNode
   className?: string
+  /** 도움말 문서 slug (`/docs/{slug}`, `#앵커` 포함 가능) — 주면 제목 옆에 ? 링크 표시 */
+  docSlug?: string
 }) {
   return (
     <div className={cn('flex items-center justify-between shrink-0 gap-4', className)}>
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-ds-on-surface">{title}</h1>
+        <h1 className="flex items-center gap-1.5 text-xl font-semibold tracking-tight text-ds-on-surface">
+          {title}
+          {docSlug && (
+            <Link
+              to={`/docs/${docSlug}`}
+              aria-label="도움말"
+              title="이 화면 도움말"
+              className="text-ds-on-surface-variant/60 hover:text-ds-tertiary transition-colors"
+            >
+              <CircleHelp className="w-4 h-4" />
+            </Link>
+          )}
+        </h1>
         {description && <p className="text-13 text-ds-on-surface-variant mt-0.5">{description}</p>}
       </div>
       {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
