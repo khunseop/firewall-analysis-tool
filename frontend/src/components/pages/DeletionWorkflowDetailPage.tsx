@@ -52,7 +52,17 @@ export default function DeletionWorkflowDetailPage() {
     queryKey: queryKeys.analysisProject(projectId),
     queryFn: () => getAnalysisProject(projectId),
     staleTime: 5_000,
+    // 서버에서 단계가 실행 중이면(새로고침했거나 다른 사용자가 실행한 경우 포함) 끝날 때까지 주기적으로 갱신
+    refetchInterval: (q) => (q.state.data?.running_task ? 2_000 : false),
   })
+
+  // 이 브라우저의 자동실행이 아니어도 서버에서 실행 중인 단계를 진행 중으로 표시한다
+  const remoteRun = autoRunCurrentTaskId === null ? (project?.running_task ?? null) : null
+  const shownCurrentTaskId = autoRunCurrentTaskId ?? remoteRun?.pipeline_task_id ?? null
+  const shownTimings =
+    remoteRun?.pipeline_task_id != null && remoteRun.started_at
+      ? { ...taskTimings, [remoteRun.pipeline_task_id]: { startedAt: new Date(remoteRun.started_at).getTime() } }
+      : taskTimings
 
   const refresh = () => qc.invalidateQueries({ queryKey: queryKeys.analysisProject(projectId) })
 
@@ -477,7 +487,9 @@ export default function DeletionWorkflowDetailPage() {
           ) : (
             <button
               onClick={() => startAutoRunFrom()}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-ds-tertiary text-white hover:bg-ds-tertiary/90 transition-colors"
+              disabled={!!remoteRun}
+              title={remoteRun ? '다른 단계가 실행 중입니다. 끝난 뒤에 실행하세요.' : undefined}
+              className="disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-ds-tertiary text-white hover:bg-ds-tertiary/90 transition-colors"
             >
               <Zap className="w-3 h-3" /> 자동실행
             </button>
@@ -520,7 +532,14 @@ export default function DeletionWorkflowDetailPage() {
               {ALL_TASK_META.find((t) => t.id === autoRunCurrentTaskId)?.name ?? `Task ${autoRunCurrentTaskId}`} 실행 중
             </span>
           )}
-          {!autoRunning && autoRunBlockedMeta && (
+          {remoteRun && (
+            <span className="text-11 text-ds-tertiary flex items-center gap-1 whitespace-nowrap">
+              <Loader2 className="w-3 h-3 animate-spin" />
+              {remoteRun.requested_by_username ? `${remoteRun.requested_by_username}님이 ` : ''}
+              {ALL_TASK_META.find((t) => t.id === remoteRun.pipeline_task_id)?.name ?? `Task ${remoteRun.pipeline_task_id}`} 실행 중
+            </span>
+          )}
+          {!autoRunning && !remoteRun && autoRunBlockedMeta && (
             <span className="text-11 text-amber-700 whitespace-nowrap">
               ⏸ {autoRunBlockedMeta.name} — 파일 업로드 필요
             </span>
@@ -535,7 +554,7 @@ export default function DeletionWorkflowDetailPage() {
           projectId={projectId}
           files={files}
           hasPeerIp={hasPeerIp}
-          autoRunCurrentTaskId={autoRunCurrentTaskId}
+          autoRunCurrentTaskId={shownCurrentTaskId}
           onRefresh={refresh}
           onBeforeExtract={async () => {
             const cur = await getAnalysisProject(projectId).catch(() => null)
@@ -553,8 +572,8 @@ export default function DeletionWorkflowDetailPage() {
               <TaskCard
                 key={t.id} task={t} phase={1}
                 projectId={projectId} files={files}
-                autoRunCurrentTaskId={autoRunCurrentTaskId}
-                timing={taskTimings[t.id]}
+                autoRunCurrentTaskId={shownCurrentTaskId}
+                timing={shownTimings[t.id]}
                 onRefresh={refresh}
                 onOutputReplaced={handleOutputReplaced}
                 onWillRerun={handleWillRerun}
@@ -573,8 +592,8 @@ export default function DeletionWorkflowDetailPage() {
               <TaskCard
                 key={t.id} task={t} phase={2}
                 projectId={projectId} files={files}
-                autoRunCurrentTaskId={autoRunCurrentTaskId}
-                timing={taskTimings[t.id]}
+                autoRunCurrentTaskId={shownCurrentTaskId}
+                timing={shownTimings[t.id]}
                 onRefresh={refresh}
                 onOutputReplaced={handleOutputReplaced}
                 onWillRerun={handleWillRerun}
@@ -593,8 +612,8 @@ export default function DeletionWorkflowDetailPage() {
               <TaskCard
                 key={t.id} task={t} phase={3}
                 projectId={projectId} files={files}
-                autoRunCurrentTaskId={autoRunCurrentTaskId}
-                timing={taskTimings[t.id]}
+                autoRunCurrentTaskId={shownCurrentTaskId}
+                timing={shownTimings[t.id]}
                 onRefresh={refresh}
                 onOutputReplaced={handleOutputReplaced}
                 onWillRerun={handleWillRerun}

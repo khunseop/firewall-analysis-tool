@@ -111,6 +111,14 @@ async def get_project(project_id: int, db: AsyncSession = Depends(get_db)):
     data = _project_dict(project, device)
     data["device_vendor"] = device.vendor if device else ""
     data["files"] = file_states
+    # 실행을 시작한 브라우저가 아니어도(새로고침·다른 사용자) 진행 중 단계를 보여줄 수 있게 내려준다
+    running = await crud.analysis.get_running_analysis_task_by_project(db, project_id)
+    data["running_task"] = {
+        "analysis_task_id": running.id,
+        "pipeline_task_id": running.pipeline_task_id,
+        "requested_by_username": running.requested_by_username,
+        "started_at": running.started_at.isoformat() if running.started_at else None,
+    } if running else None
     return data
 
 

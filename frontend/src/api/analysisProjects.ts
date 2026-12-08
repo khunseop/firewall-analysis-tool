@@ -22,9 +22,18 @@ export interface ProjectFileState {
   created_at: string
 }
 
+export interface ProjectRunningTask {
+  analysis_task_id: number
+  pipeline_task_id: number | null
+  requested_by_username: string | null
+  started_at: string | null
+}
+
 export interface AnalysisProjectDetail extends AnalysisProject {
   device_vendor: string
   files: ProjectFileState[]
+  /** 서버에서 지금 실행 중인 단계 — 실행을 시작한 브라우저가 아니어도 진행 상황을 보여주는 데 쓴다 */
+  running_task: ProjectRunningTask | null
 }
 
 export interface ProjectPipelineTaskListItem {
