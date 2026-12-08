@@ -61,10 +61,11 @@ async def run_redundancy_analysis_task(device_id: int, requested_by_user_id: Opt
     요청 스코프 세션은 응답 후 닫히므로 여기서 자체 세션을 연다.
     """
     async with SessionLocal() as db:
-        await _run_redundancy_analysis(db, device_id, requested_by_user_id, requested_by_username)
+        # 빠른 분석은 포함 관계까지 찾는다 (삭제 워크플로우는 사내 기준대로 완전 일치만 — 기본값)
+        await _run_redundancy_analysis(db, device_id, requested_by_user_id, requested_by_username, logical=True)
 
 
-async def _run_redundancy_analysis(db: AsyncSession, device_id: int, requested_by_user_id: Optional[int] = None, requested_by_username: Optional[str] = None):
+async def _run_redundancy_analysis(db: AsyncSession, device_id: int, requested_by_user_id: Optional[int] = None, requested_by_username: Optional[str] = None, logical: bool = False):
     """
     중복 정책 분석 작업을 실행합니다.
 
@@ -102,9 +103,11 @@ async def _run_redundancy_analysis(db: AsyncSession, device_id: int, requested_b
         await log_activity(db, title="중복 정책 분석 시작", message=f"Device ID {device_id} 중복 정책 분석 시작", type="info", category="analysis", device_id=device_id)
 
         try:
-            # [단계 3] 실제 분석 로직 실행 (해소된 값 기준 정확한 일치)
+            # [단계 3] 실제 분석 로직 실행
+            # logical=True: 상위 정책이 하위 정책을 포함하는 경우까지(빠른 분석)
+            # logical=False: 해소된 값이 완전히 같은 경우만(삭제 워크플로우 — 사내 절차의 '중복' 정의)
             analyzer = RedundancyAnalyzer(db_session=db, task=task)
-            analysis_sets = await analyzer.analyze()
+            analysis_sets = await (analyzer.analyze_logical() if logical else analyzer.analyze())
 
             # [단계 4] 결과 저장
             if analysis_sets:

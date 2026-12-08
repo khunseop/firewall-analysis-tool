@@ -296,7 +296,8 @@ class RedundancyAnalyzer:
         for s_proto, s_start, s_end in small:
             covered = False
             for l_proto, l_start, l_end in large:
-                proto_ok = l_proto in (None, 'any') or s_proto in (None, 'any') or l_proto == s_proto
+                # large가 any면 모든 프로토콜을 덮지만, small이 any(모든 프로토콜)면 large도 any여야 덮는다
+                proto_ok = l_proto in (None, 'any') or l_proto == s_proto
                 if proto_ok and l_start <= s_start and s_end <= l_end:
                     covered = True
                     break
@@ -304,65 +305,49 @@ class RedundancyAnalyzer:
                 return False
         return True
 
+    @classmethod
+    def _text_tokens(cls, value: Optional[str]) -> Optional[frozenset]:
+        """콤마 구분 텍스트를 토큰 집합으로. any/all/빈 값은 None(=모든 값)."""
+        tokens = cls._normalize_text_field(value)
+        if not tokens or any(t.lower() in ('any', 'all') for t in tokens):
+            return None
+        return frozenset(tokens)
+
     @staticmethod
-    def _is_text_subset(small_val: Optional[str], large_val: Optional[str]) -> bool:
-        """텍스트 필드의 포함 관계를 확인합니다.
-
-        large_val이 any / all / None / 빈 문자열이면 모든 값을 포함 → True.
-        small_val이 any인데 large_val이 구체적이면 → False.
-        그 외에는 정확히 일치해야 → True.
-        """
-        def _is_any(v: Optional[str]) -> bool:
-            return not v or v.strip().lower() in ('any', 'all')
-
-        if _is_any(large_val):
+    def _is_token_subset(small: Optional[frozenset], large: Optional[frozenset]) -> bool:
+        """small의 값이 모두 large에 들어 있는지. None은 any."""
+        if large is None:
             return True
-        if _is_any(small_val):
+        if small is None:
             return False
-        return (small_val or '').strip() == (large_val or '').strip()
+        return small <= large
 
-    def _is_logically_contained(self, small: Policy, large: Policy) -> bool:
-        """small 정책이 large 정책에 논리적으로 포함되는지 확인합니다 (small ⊆ large)."""
-        # 1. 소스 주소
-        small_src = self._get_addr_ranges(small.address_members, 'source')
-        large_src = self._get_addr_ranges(large.address_members, 'source')
-        small_src_tokens = self._get_addr_tokens(small.address_members, 'source')
-        large_src_tokens = self._get_addr_tokens(large.address_members, 'source')
-        if not self._is_addr_subset(small_src, large_src, small_src_tokens, large_src_tokens):
-            return False
-
-        # 2. 목적지 주소
-        small_dst = self._get_addr_ranges(small.address_members, 'destination')
-        large_dst = self._get_addr_ranges(large.address_members, 'destination')
-        small_dst_tokens = self._get_addr_tokens(small.address_members, 'destination')
-        large_dst_tokens = self._get_addr_tokens(large.address_members, 'destination')
-        if not self._is_addr_subset(small_dst, large_dst, small_dst_tokens, large_dst_tokens):
-            return False
-
-        # 3. 서비스
-        small_svc = self._get_svc_ranges(small.service_members)
-        large_svc = self._get_svc_ranges(large.service_members)
-        if not self._is_svc_subset(small_svc, large_svc):
-            return False
-
-        # 4. 사용자: large가 any가 아니면 일치해야 함
-        if not self._is_text_subset(small.user, large.user):
-            return False
-
-        # 5. 애플리케이션
-        if not self._is_text_subset(small.application, large.application):
-            return False
-
-        # 6. 벤더 특화 필드 (Palo Alto)
+    def _profile(self, policy: Policy) -> tuple:
+        """포함 비교에 쓰는 값을 정책마다 한 번만 계산한다 (O(n²) 비교에서 반복 계산 방지)."""
+        m = policy.address_members
+        text_fields = [policy.user, policy.application]
         if self.vendor == 'paloalto':
-            if not self._is_text_subset(small.vsys, large.vsys):
-                return False
-            if not self._is_text_subset(small.security_profile, large.security_profile):
-                return False
-            if not self._is_text_subset(small.category, large.category):
-                return False
+            text_fields += [policy.vsys, policy.security_profile, policy.category,
+                            getattr(policy, 'from_zone', None), getattr(policy, 'to_zone', None)]
+        return (
+            self._get_addr_ranges(m, 'source'), self._get_addr_tokens(m, 'source'),
+            self._get_addr_ranges(m, 'destination'), self._get_addr_tokens(m, 'destination'),
+            self._get_svc_ranges(policy.service_members),
+            tuple(self._text_tokens(v) for v in text_fields),
+        )
 
-        return True
+    def _is_logically_contained(self, small: tuple, large: tuple) -> bool:
+        """small 정책이 large 정책에 포함되는지 (small ⊆ large). 인자는 _profile() 결과."""
+        s_src, s_src_t, s_dst, s_dst_t, s_svc, s_text = small
+        l_src, l_src_t, l_dst, l_dst_t, l_svc, l_text = large
+        # 싼 비교(텍스트 필드: 사용자·앱·Palo Alto는 vsys·프로파일·카테고리·존)부터
+        if not all(self._is_token_subset(a, b) for a, b in zip(s_text, l_text)):
+            return False
+        return (
+            self._is_addr_subset(s_src, l_src, s_src_t, l_src_t)
+            and self._is_addr_subset(s_dst, l_dst, s_dst_t, l_dst_t)
+            and self._is_svc_subset(s_svc, l_svc)
+        )
 
     async def analyze_logical(self) -> List[RedundancyPolicySetCreate]:
         """
@@ -394,6 +379,7 @@ class RedundancyAnalyzer:
     def _find_logical_sets(self, policies: List[Policy]) -> List[RedundancyPolicySetCreate]:
         """논리적 포함 관계 O(n²) 비교 (순수 CPU 연산 — executor 스레드에서 호출)."""
         total = len(policies)
+        profiles = [self._profile(p) for p in policies]
         results: List[RedundancyPolicySetCreate] = []
         policy_map: Dict[int, int] = {}   # 정책 index → set_number
         current_set_number = 1
@@ -402,7 +388,7 @@ class RedundancyAnalyzer:
             target = policies[i]
             for j in range(i):
                 base = policies[j]
-                if self._is_logically_contained(target, base):
+                if self._is_logically_contained(profiles[i], profiles[j]):
                     group_no = policy_map.get(j)
                     if group_no is None:
                         group_no = current_set_number
