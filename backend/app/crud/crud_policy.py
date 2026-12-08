@@ -203,7 +203,8 @@ async def _svc_policy_ids(db: AsyncSession, device_ids: List[int], token_list: l
                 models.PolicyServiceMember.port_end >= pstart,
             )
             if proto and proto != 'any':
-                conds.append(and_(port_cond, func.lower(models.PolicyServiceMember.protocol) == proto))
+                # 서비스가 any인 정책도 그 프로토콜/포트를 허용하므로 겹침 비교에 포함한다
+                conds.append(and_(port_cond, func.lower(models.PolicyServiceMember.protocol).in_([proto, 'any'])))
             else:
                 conds.append(and_(port_cond, func.lower(models.PolicyServiceMember.protocol).in_(['tcp', 'udp', 'any'])))
         else:
