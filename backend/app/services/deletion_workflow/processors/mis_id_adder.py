@@ -55,7 +55,7 @@ class MisIdAdder(BaseProcessor):
                     return "".join(c for c in val if c.isprintable() or c in "\t\n\r")
                 return val
 
-            rule_df = rule_df.applymap(clean_illegal_chars)
+            rule_df = rule_df.map(clean_illegal_chars)
 
             new_file_name = file_manager.update_version(file)
             rule_df.to_excel(new_file_name, index=False, engine='openpyxl')

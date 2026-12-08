@@ -128,7 +128,7 @@ class RequestParser(BaseProcessor):
                     return "".join(c for c in val if c.isprintable() or c in "\t\n\r")
                 return val
 
-            df = df.applymap(clean_illegal_chars)
+            df = df.map(clean_illegal_chars)
 
             new_file_name = file_manager.update_version(file_name)
             df.to_excel(new_file_name, index=False)
