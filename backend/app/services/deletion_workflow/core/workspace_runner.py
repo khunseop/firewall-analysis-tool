@@ -20,6 +20,19 @@ logger = logging.getLogger(__name__)
 # 전역 lock: os.chdir은 프로세스 전역이므로 한 번에 하나의 작업만 실행
 _workspace_lock = threading.Lock()
 
+_PROCESSOR_LOGGER = "app.services.deletion_workflow.processors"
+
+
+class _ReasonCollector(logging.Handler):
+    """프로세서가 False로 실패할 때 이유를 보여주려고 실행 중 남긴 경고/오류 문구를 모은다."""
+
+    def __init__(self):
+        super().__init__(level=logging.WARNING)
+        self.messages: List[str] = []
+
+    def emit(self, record):
+        self.messages.append(record.getMessage())
+
 
 class WorkspaceRunner:
     """
@@ -128,10 +141,17 @@ class WorkspaceRunner:
                 # 실행 전 파일 목록 스냅샷
                 before = set(os.listdir(workspace))
 
-                success = processor.run(file_manager, **kwargs)
+                reasons = _ReasonCollector()
+                plogger = logging.getLogger(_PROCESSOR_LOGGER)
+                plogger.addHandler(reasons)
+                try:
+                    success = processor.run(file_manager, **kwargs)
+                finally:
+                    plogger.removeHandler(reasons)
 
                 if not success:
-                    raise RuntimeError(f"Task {task_id} 실행 실패")
+                    reason = f" — {reasons.messages[-1]}" if reasons.messages else ""
+                    raise RuntimeError(f"Task {task_id} 실행 실패{reason}")
 
                 # 새로 생성된 파일 탐지
                 after = set(os.listdir(workspace))
