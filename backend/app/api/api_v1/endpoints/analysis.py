@@ -21,6 +21,27 @@ from app.services.analysis.tasks import (
 
 router = APIRouter()
 
+
+_TASK_TYPE_LABELS = {
+    "redundancy": "중복 정책",
+    "unused": "미사용 정책",
+    "impact": "정책 이동 영향",
+    "unreferenced_objects": "미참조 오브젝트",
+    "risky_ports": "위험 포트",
+    "over_permissive": "과허용 정책",
+    "deletion_workflow": "삭제 워크플로우",
+    "unused_ng_policy": "미사용 NG 정책",
+}
+
+
+def running_conflict_detail(task) -> str:
+    """같은 장비에서 이미 분석이 돌고 있을 때의 409 안내 — 누가 어떤 분석을 언제 시작했는지."""
+    task_type = getattr(task.task_type, "value", task.task_type)
+    label = _TASK_TYPE_LABELS.get(task_type, str(task_type))
+    who = f"{task.requested_by_username}님이 실행한 " if task.requested_by_username else ""
+    since = f"({task.started_at:%H:%M} 시작) " if task.started_at else ""
+    return f"이 장비에서 {who}{label} 분석이 진행 중입니다 {since}— 장비당 한 번에 하나의 분석만 실행됩니다. 끝난 뒤 다시 실행하세요."
+
 @router.post("/redundancy/{device_id}", response_model=schemas.Msg)
 async def start_redundancy_analysis(
     device_id: int,
@@ -37,7 +58,7 @@ async def start_redundancy_analysis(
 
     running_task = await crud.analysis.get_running_analysis_task(db, device_id=device_id)
     if running_task:
-        raise HTTPException(status_code=409, detail=f"An analysis task (ID: {running_task.id}) is already in progress.")
+        raise HTTPException(status_code=409, detail=running_conflict_detail(running_task))
 
     background_tasks.add_task(run_redundancy_analysis_task, device_id, current_user.id, current_user.username)
 
@@ -203,7 +224,7 @@ async def start_unused_analysis(
 
     running_task = await crud.analysis.get_running_analysis_task(db, device_id=device_id)
     if running_task:
-        raise HTTPException(status_code=409, detail=f"An analysis task (ID: {running_task.id}) is already in progress.")
+        raise HTTPException(status_code=409, detail=running_conflict_detail(running_task))
 
     background_tasks.add_task(run_unused_analysis_task, device_id, days, current_user.id, current_user.username)
 
@@ -232,7 +253,7 @@ async def start_impact_analysis(
 
     running_task = await crud.analysis.get_running_analysis_task(db, device_id=device_id)
     if running_task:
-        raise HTTPException(status_code=409, detail=f"An analysis task (ID: {running_task.id}) is already in progress.")
+        raise HTTPException(status_code=409, detail=running_conflict_detail(running_task))
 
     background_tasks.add_task(
         run_impact_analysis_task, device_id, target_policy_id, reference_policy_id, move_direction,
@@ -257,7 +278,7 @@ async def start_unreferenced_objects_analysis(
 
     running_task = await crud.analysis.get_running_analysis_task(db, device_id=device_id)
     if running_task:
-        raise HTTPException(status_code=409, detail=f"An analysis task (ID: {running_task.id}) is already in progress.")
+        raise HTTPException(status_code=409, detail=running_conflict_detail(running_task))
 
     background_tasks.add_task(run_unreferenced_objects_analysis_task, device_id, current_user.id, current_user.username)
 
@@ -281,7 +302,7 @@ async def start_risky_ports_analysis(
 
     running_task = await crud.analysis.get_running_analysis_task(db, device_id=device_id)
     if running_task:
-        raise HTTPException(status_code=409, detail=f"An analysis task (ID: {running_task.id}) is already in progress.")
+        raise HTTPException(status_code=409, detail=running_conflict_detail(running_task))
 
     background_tasks.add_task(
         run_risky_ports_analysis_task, device_id, target_policy_id, current_user.id, current_user.username
@@ -307,7 +328,7 @@ async def start_over_permissive_analysis(
 
     running_task = await crud.analysis.get_running_analysis_task(db, device_id=device_id)
     if running_task:
-        raise HTTPException(status_code=409, detail=f"An analysis task (ID: {running_task.id}) is already in progress.")
+        raise HTTPException(status_code=409, detail=running_conflict_detail(running_task))
 
     background_tasks.add_task(
         run_over_permissive_analysis_task, device_id, target_policy_id, current_user.id, current_user.username
@@ -333,7 +354,7 @@ async def start_unused_ng_policy_analysis(
 
     running_task = await crud.analysis.get_running_analysis_task(db, device_id=device_id)
     if running_task:
-        raise HTTPException(status_code=409, detail=f"An analysis task (ID: {running_task.id}) is already in progress.")
+        raise HTTPException(status_code=409, detail=running_conflict_detail(running_task))
 
     background_tasks.add_task(
         run_unused_ng_policy_analysis_task, device_id, reference_date, current_user.id, current_user.username
