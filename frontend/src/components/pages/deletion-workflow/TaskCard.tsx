@@ -181,7 +181,7 @@ export function TaskCard({
           {/* Task 7 GSAMS 안내 */}
           {task.id === 7 && !getExternalFile(files, 7, 'external_1') && (
             <p className="text-11 text-amber-700 bg-amber-50 rounded px-2 py-1 mt-1 ml-6">
-              Phase 1 완료 후 외부에서 GSAMS Excel을 수령하여 업로드하면 자동실행이 계속됩니다.
+              Phase 1 완료 후 외부에서 GSAMS Excel을 수령하여 업로드한 뒤 자동실행을 누르면 이어서 진행됩니다.
             </p>
           )}
         </div>

@@ -327,6 +327,47 @@ async def run_project_task(
     return {"ok": True, "task_id": task_id, "analysis_task_id": analysis_task_id}
 
 
+class AutoRunRequest(BaseModel):
+    from_task_id: Optional[int] = None
+
+
+@router.post("/projects/{project_id}/auto-run")
+async def start_auto_run(
+    project_id: int,
+    body: AutoRunRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """남은 단계를 서버에서 차례로 실행한다(화면을 닫아도 계속). 상태는 프로젝트 상세의 auto_run."""
+    from app.crud import crud_analysis_project as dwcrud
+    from app.services.deletion_workflow import auto_run
+
+    project = await dwcrud.get_project(db, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="프로젝트를 찾을 수 없습니다.")
+    running = await crud.analysis.get_running_analysis_task_by_project(db, project_id)
+    if running:
+        raise HTTPException(
+            status_code=409,
+            detail=f"이미 {running.requested_by_username}님이 태스크 {running.pipeline_task_id}를 실행 중입니다.",
+        )
+    try:
+        auto_run.begin(project_id, current_user.username)
+    except auto_run.AutoRunAlreadyActive:
+        state = auto_run.get_state(project_id) or {}
+        raise HTTPException(status_code=409, detail=f"이미 {state.get('started_by') or '다른 사용자'}님이 자동실행 중입니다.")
+    background_tasks.add_task(auto_run.run_auto, project_id, body.from_task_id, current_user.id, current_user.username)
+    return {"ok": True}
+
+
+@router.post("/projects/{project_id}/auto-run/stop")
+async def stop_auto_run(project_id: int, current_user: User = Depends(get_current_user)):
+    """자동실행을 지금 단계가 끝난 뒤 멈춘다."""
+    from app.services.deletion_workflow import auto_run
+    return {"ok": auto_run.request_stop(project_id)}
+
+
 @router.get("/projects/{project_id}/tasks/{task_id}/download")
 async def download_task_file(
     project_id: int,

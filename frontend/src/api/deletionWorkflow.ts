@@ -119,6 +119,29 @@ export const runProjectTask = async (
   return res.json()
 }
 
+/** 남은 단계를 서버에서 차례로 실행한다(화면을 닫아도 계속). */
+export const startProjectAutoRun = async (projectId: number, fromTaskId?: number): Promise<void> => {
+  const token = useAuthStore.getState().token
+  const res = await fetch(`/api/v1/deletion-workflow/projects/${projectId}/auto-run`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ from_task_id: fromTaskId ?? null }),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.detail || '자동실행을 시작하지 못했습니다.')
+  }
+}
+
+/** 서버 자동실행을 지금 단계가 끝난 뒤 멈춘다. */
+export const stopProjectAutoRun = async (projectId: number): Promise<void> => {
+  const token = useAuthStore.getState().token
+  await fetch(`/api/v1/deletion-workflow/projects/${projectId}/auto-run/stop`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+}
+
 export const uploadExternalFile = async (
   projectId: number,
   taskId: number,

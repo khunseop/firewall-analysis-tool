@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ArrowLeft, AlertCircle, Loader2, Zap, RotateCcw, Square, CalendarDays, Pencil, X, Check, PackageCheck, RefreshCcw } from 'lucide-react'
-import { runProjectExtract, runProjectTask, resetAllProjectFiles, clearProjectOutputs, completeProject } from '@/api/deletionWorkflow'
+import { runProjectExtract, resetAllProjectFiles, clearProjectOutputs, completeProject, startProjectAutoRun, stopProjectAutoRun } from '@/api/deletionWorkflow'
 import { getAnalysisProject, updateAnalysisProject, getProjectPipelineTaskResult, waitForPipelineTask, type AnalysisProjectDetail, type ProjectFileState } from '@/api/analysisProjects'
 import { getDevice, syncAll, getSyncStatus } from '@/api/devices'
 import { queryKeys } from '@/api/queryKeys'
@@ -17,11 +17,10 @@ export default function DeletionWorkflowDetailPage() {
   const qc = useQueryClient()
   const projectId = Number(id)
 
-  // 자동실행 상태
+  // 자동실행 상태 — Task 0(데이터 추출)만 이 화면에서 실행하고, 나머지 단계는 서버 자동실행(project.auto_run)이 이어서 실행한다
   const autoRunRef = useRef(false)
-  const [autoRunning, setAutoRunning] = useState(false)
+  const [localAutoRunning, setLocalAutoRunning] = useState(false)
   const [autoRunCurrentTaskId, setAutoRunCurrentTaskId] = useState<number | null>(null)
-  const [autoRunBlockedAt, setAutoRunBlockedAt] = useState<number | null>(null)
 
   // 태스크별 타이밍 (자동실행 기준; 수동 실행은 TaskCard 내부 로컬 state)
   const [taskTimings, setTaskTimings] = useState<
@@ -53,8 +52,29 @@ export default function DeletionWorkflowDetailPage() {
     queryFn: () => getAnalysisProject(projectId),
     staleTime: 5_000,
     // 서버에서 단계가 실행 중이면(새로고침했거나 다른 사용자가 실행한 경우 포함) 끝날 때까지 주기적으로 갱신
-    refetchInterval: (q) => (q.state.data?.running_task ? 2_000 : false),
+    refetchInterval: (q) => (q.state.data?.running_task || q.state.data?.auto_run?.active ? 2_000 : false),
   })
+
+  const serverAutoRun = project?.auto_run ?? null
+  const autoRunning = localAutoRunning || !!serverAutoRun?.active
+  // 업로드가 끝났으면 '파일 업로드 필요' 표시를 거둔다
+  const blockedId = serverAutoRun?.blocked_task_id ?? null
+  const autoRunBlockedAt = !autoRunning && blockedId !== null && !getExternalFile(project?.files ?? [], blockedId, 'external_1')
+    ? blockedId : null
+
+  // 서버 자동실행이 끝나면(이 화면에서 시작하지 않았어도) 결과를 알린다
+  const prevServerActive = useRef(false)
+  useEffect(() => {
+    const active = !!serverAutoRun?.active
+    if (prevServerActive.current && !active && serverAutoRun) {
+      const nameOf = (id: number | null) => ALL_TASK_META.find((t) => t.id === id)?.name ?? `Task ${id}`
+      if (serverAutoRun.error) toast.error(`자동실행 중단 — ${nameOf(serverAutoRun.failed_task_id)} 실패: ${serverAutoRun.error}`)
+      else if (serverAutoRun.blocked_task_id !== null) toast.info(`${nameOf(serverAutoRun.blocked_task_id)}: 필요한 파일을 업로드한 뒤 자동실행을 다시 누르세요.`)
+      else if (serverAutoRun.stopped) toast.info('자동실행을 중지했습니다.')
+      else toast.success('자동실행이 끝났습니다.')
+    }
+    prevServerActive.current = active
+  }, [serverAutoRun])
 
   // 이 브라우저의 자동실행이 아니어도 서버에서 실행 중인 단계를 진행 중으로 표시한다
   const remoteRun = autoRunCurrentTaskId === null ? (project?.running_task ?? null) : null
@@ -170,113 +190,50 @@ export default function DeletionWorkflowDetailPage() {
 
   const startAutoRunFrom = async (fromTaskId?: number) => {
     autoRunRef.current = true
-    setAutoRunning(true)
-    setAutoRunBlockedAt(null)
-
-    // Task 0: 처음부터 실행하는 경우에만 데이터 추출 포함
-    const includeTask0 = fromTaskId === undefined
-    if (includeTask0 && autoRunRef.current) {
-      const cur = await getAnalysisProject(projectId).catch(() => null)
-      if (cur && !hasOutput(cur.files ?? [], 0)) {
-        // 기준일 동기화 확인
-        const canProceed = await checkSync(cur)
-        if (!canProceed) {
-          autoRunRef.current = false
-          setAutoRunning(false)
-          setAutoRunCurrentTaskId(null)
-          return
-        }
-
-        setTaskTimings((prev) => ({ ...prev, 0: { startedAt: Date.now() } }))
-        setAutoRunCurrentTaskId(0)
-        try {
-          const runResp = await runProjectExtract(projectId)
-          const task = await waitForPipelineTask(runResp.analysis_task_id)
-          if (task.task_status === 'failure') {
-            throw new Error(task.error_message || '데이터 추출 실패')
+    setLocalAutoRunning(true)
+    try {
+      // Task 0: 처음부터 실행하는 경우에만 데이터 추출 포함 (동기화 확인 대화가 필요해 이 화면에서 실행)
+      if (fromTaskId === undefined) {
+        const cur = await getAnalysisProject(projectId).catch(() => null)
+        if (cur && !hasOutput(cur.files ?? [], 0)) {
+          if (!(await checkSync(cur))) return
+          setTaskTimings((prev) => ({ ...prev, 0: { startedAt: Date.now() } }))
+          setAutoRunCurrentTaskId(0)
+          try {
+            const runResp = await runProjectExtract(projectId)
+            const task = await waitForPipelineTask(runResp.analysis_task_id)
+            if (task.task_status === 'failure') throw new Error(task.error_message || '데이터 추출 실패')
+            const result = await getProjectPipelineTaskResult(projectId, runResp.analysis_task_id)
+            setTaskTimings((prev) => ({ ...prev, 0: { ...prev[0], completedAt: Date.now() } }))
+            applyTaskOutputs(result)
+          } catch (e: unknown) {
+            toast.error(`데이터 추출 실패: ${(e as Error).message}`)
+            return
+          } finally {
+            setAutoRunCurrentTaskId(null)
           }
-          const result = await getProjectPipelineTaskResult(projectId, runResp.analysis_task_id)
-          const completedAt = Date.now()
-          setTaskTimings((prev) => ({ ...prev, 0: { ...prev[0], completedAt } }))
-          applyTaskOutputs(result)
-        } catch (e: unknown) {
-          toast.error(`데이터 추출 실패: ${(e as Error).message}`)
-          autoRunRef.current = false
-          setAutoRunning(false)
-          setAutoRunCurrentTaskId(null)
-          refresh()
-          return
         }
+        if (!autoRunRef.current) return
       }
+      // 나머지 단계는 서버가 이어서 실행 — 이 화면을 닫거나 새로고침해도 계속된다
+      await startProjectAutoRun(projectId, fromTaskId)
+      toast.info('자동실행을 시작했습니다. 화면을 닫아도 서버에서 계속 진행됩니다.')
+    } catch (e: unknown) {
+      toast.error((e as Error).message)
+    } finally {
+      autoRunRef.current = false
+      setLocalAutoRunning(false)
+      refresh()
     }
-
-    const startIdx = fromTaskId !== undefined
-      ? EXECUTION_ORDER.indexOf(fromTaskId)
-      : 0
-    const tasksToRun = EXECUTION_ORDER.slice(Math.max(startIdx, 0))
-
-    for (const taskId of tasksToRun) {
-      if (!autoRunRef.current) break
-
-      // 캐시 우선 조회 (setQueryData로 즉시 반영된 최신 상태 사용)
-      const cachedProject = qc.getQueryData<AnalysisProjectDetail>(
-        queryKeys.analysisProject(projectId),
-      )
-      const currentFiles = cachedProject?.files ?? []
-
-      // 이미 완료 → 건너뜀
-      if (hasOutput(currentFiles, taskId)) continue
-
-      // 필수 외부 파일 확인 (캐시에 없으면 서버 조회)
-      const taskMeta = ALL_TASK_META.find((t) => t.id === taskId)
-      if (!taskMeta) continue
-
-      let checkFiles = currentFiles
-      if ((taskMeta.externalInputs ?? []).some((inp) => inp.required)) {
-        const freshProject = await getAnalysisProject(projectId).catch(() => null)
-        checkFiles = freshProject?.files ?? currentFiles
-      }
-      const missingRequired = (taskMeta.externalInputs ?? [])
-        .filter((inp) => inp.required && !getExternalFile(checkFiles, taskId, inp.slot))
-      if (missingRequired.length > 0) {
-        setAutoRunBlockedAt(taskId)
-        toast.info(`${taskMeta.name}: '${missingRequired[0].label}'을 업로드하면 자동실행이 계속됩니다.`)
-        break
-      }
-
-      // Task 5(MIS ID 매핑): CSV 없으면 건너뛰고 Task 2 결과를 그대로 다음 태스크에서 사용
-      if (taskId === 5 && !getExternalFile(currentFiles, 5, 'external_1')) {
-        continue
-      }
-
-      setTaskTimings((prev) => ({ ...prev, [taskId]: { startedAt: Date.now() } }))
-      setAutoRunCurrentTaskId(taskId)
-      try {
-        const runResp = await runProjectTask(projectId, taskId)
-        const task = await waitForPipelineTask(runResp.analysis_task_id)
-        if (task.task_status === 'failure') {
-          throw new Error(task.error_message || `태스크 ${taskId} 실행 실패`)
-        }
-        const result = await getProjectPipelineTaskResult(projectId, runResp.analysis_task_id)
-        // 완료 즉시 캐시 업데이트 (다음 태스크 판정 + 체크마크 즉각 표시)
-        const completedAt = Date.now()
-        setTaskTimings((prev) => ({ ...prev, [taskId]: { ...prev[taskId], completedAt } }))
-        applyTaskOutputs(result)
-      } catch (e: unknown) {
-        toast.error(`${taskMeta.name} 실패: ${(e as Error).message}`)
-        autoRunRef.current = false
-        break
-      }
-    }
-
-    setAutoRunning(false)
-    setAutoRunCurrentTaskId(null)
-    autoRunRef.current = false
-    refresh()
   }
 
-  const stopAutoRun = () => {
+  const stopAutoRun = async () => {
     autoRunRef.current = false
+    if (serverAutoRun?.active) {
+      await stopProjectAutoRun(projectId).catch(() => null)
+      toast.info('지금 단계가 끝나면 자동실행을 멈춥니다.')
+      refresh()
+    }
   }
 
   // ── 재실행 전 이후 태스크 초기화 ────────────────────────────────────────────
@@ -480,9 +437,11 @@ export default function DeletionWorkflowDetailPage() {
           {autoRunning ? (
             <button
               onClick={stopAutoRun}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition-colors"
+              disabled={!!serverAutoRun?.stopping}
+              title={serverAutoRun?.active && serverAutoRun.started_by ? `${serverAutoRun.started_by}님이 시작한 자동실행 (서버에서 진행)` : undefined}
+              className="disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition-colors"
             >
-              <Square className="w-3 h-3" /> 중지
+              <Square className="w-3 h-3" /> {serverAutoRun?.stopping ? '중지 중…' : '중지'}
             </button>
           ) : (
             <button
@@ -542,6 +501,11 @@ export default function DeletionWorkflowDetailPage() {
           {!autoRunning && !remoteRun && autoRunBlockedMeta && (
             <span className="text-11 text-amber-700 whitespace-nowrap">
               ⏸ {autoRunBlockedMeta.name} — 파일 업로드 필요
+            </span>
+          )}
+          {!autoRunning && !remoteRun && serverAutoRun?.error && (
+            <span className="text-11 text-red-600 truncate max-w-md" title={serverAutoRun.error}>
+              ⚠ 자동실행 중단 — {ALL_TASK_META.find((t) => t.id === serverAutoRun.failed_task_id)?.name ?? '실행'} 실패: {serverAutoRun.error}
             </span>
           )}
         </div>

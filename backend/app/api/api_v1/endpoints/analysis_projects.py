@@ -119,6 +119,9 @@ async def get_project(project_id: int, db: AsyncSession = Depends(get_db)):
         "requested_by_username": running.requested_by_username,
         "started_at": running.started_at.isoformat() if running.started_at else None,
     } if running else None
+    from app.services.deletion_workflow import auto_run
+    state = auto_run.get_state(project_id)
+    data["auto_run"] = {k: v for k, v in state.items() if k != "stop_requested"} | {"stopping": state["stop_requested"]} if state else None
     return data
 
 

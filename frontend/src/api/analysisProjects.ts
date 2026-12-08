@@ -29,11 +29,23 @@ export interface ProjectRunningTask {
   started_at: string | null
 }
 
+export interface ProjectAutoRun {
+  active: boolean
+  started_by: string | null
+  stopping: boolean
+  stopped: boolean
+  blocked_task_id: number | null
+  failed_task_id: number | null
+  error: string | null
+}
+
 export interface AnalysisProjectDetail extends AnalysisProject {
   device_vendor: string
   files: ProjectFileState[]
   /** 서버에서 지금 실행 중인 단계 — 실행을 시작한 브라우저가 아니어도 진행 상황을 보여주는 데 쓴다 */
   running_task: ProjectRunningTask | null
+  /** 서버 자동실행 상태 (한 번도 안 돌렸거나 서버 재시작 후면 null) */
+  auto_run: ProjectAutoRun | null
 }
 
 export interface ProjectPipelineTaskListItem {
