@@ -59,7 +59,7 @@ python backend/migrate.py current              # 현재 리비전 확인
 python backend/migrate.py history base:head    # 히스토리 조회
 ```
 
-API 문서: `/docs` (Swagger) · `/redoc`
+API 문서: `/api/docs` (Swagger) · `/redoc` — `/docs`는 앱 내 사용자 가이드
 
 ---
 

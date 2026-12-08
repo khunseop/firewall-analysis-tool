@@ -24,9 +24,9 @@ from app.services.scheduler import sync_scheduler
 setup_logging()
 logger = logging.getLogger(__name__)
 
-SWAGGER_UI_HTML_PATH = "/docs"
+SWAGGER_UI_HTML_PATH = "/api/docs"  # /docs는 앱 내 가이드(SPA) 경로
 REDOC_HTML_PATH = "/redoc"
-SWAGGER_OAUTH2_REDIRECT_PATH = "/docs/oauth2-redirect"
+SWAGGER_OAUTH2_REDIRECT_PATH = "/api/docs/oauth2-redirect"
 _DOCS_ENABLED = settings.ENVIRONMENT != "production"
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -40,7 +40,6 @@ _PUBLIC_PREFIXES = (
     "/fonts/",
     "/favicon",
     "/login",
-    "/docs",
     "/redoc",
 )
 
@@ -51,7 +50,6 @@ _NON_SPA_PREFIXES = (
     "/assets/",
     "/fonts/",
     "/favicon",
-    "/docs",
     "/redoc",
 )
 

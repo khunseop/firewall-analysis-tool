@@ -64,7 +64,7 @@ uvicorn app.main:app --reload --app-dir backend
 **주의사항**:
 - `backend/` 디렉토리 내부에서 실행하면 안 됩니다
 - `--reload` 플래그는 개발 시에만 사용 (파일 변경 시 자동 재시작)
-- API 문서: `http://localhost:8000/docs` (Swagger)
+- API 문서: `http://localhost:8000/api/docs` (Swagger)
 - ReDoc: `http://localhost:8000/redoc`
 
 ### 4. 테스트 실행

@@ -92,11 +92,12 @@ ORM Models     (backend/app/models/)  ──►  SQLite fat.db (via Alembic)
 - **실시간 통신**: `src/hooks/useWebSocket.ts` — `useSyncStatusWebSocket` 훅. 쿠키 기반 인증, 지수 백오프(1s→최대 30s) 재연결, `isConnected` 반환
 - **UI 컴포넌트**: `src/components/ui/` (Radix UI 기반 shadcn 스타일), `src/components/shared/` (도메인 공유 — `ErrorBoundary`, `EmptyState`, `DeviceSelector` 등)
 - **페이지 하위 구조**: 대형 페이지는 디렉터리로 분해 — `pages/settings/`(탭별), `pages/devices/`(다이얼로그·그리드 셀), `pages/deletion-workflow/`(태스크 카드), `components/pages/guide/`(삭제 워크플로우 설명 페이지 `/guide/deletion-workflow` — 문구는 `guideContent.ts`에 분리, 파이프라인 로직이 바뀌면 함께 갱신)
+- **사용자 가이드**: `src/docs/*.md`(번호 접두어 = 목차 순서, 파일명 = `/docs/<slug>`)를 `lib/docsRegistry.ts`가 빌드 시 수집해 `/docs` 페이지에 렌더. `src/docs/site/`는 **사내 전용**(slug `site-*`) — 공개 레포 정리 시 폴더째 삭제. 화면 동작이 바뀌면 해당 문서도 함께 갱신. 캡처 규칙은 `src/docs/images/README.md`
 - **그리드**: Ag-Grid Community Edition (`AgGridWrapper.tsx`). `getRowId`는 렌더마다 새 함수가 생기지 않도록 모듈 레벨로 정의 (`lib/utils.ts`의 `rowIdFromId`)
 
 ### FastAPI SPA 서빙 방식
 
-`backend/app/main.py`의 `AuthMiddleware`가 쿠키의 `access_token`으로 인증을 검사하고 미인증 요청을 `/login`으로 리다이렉트합니다. 빌드된 React 정적 파일은 `/assets`, `/fonts` 경로로 마운트되며, SPA 클라이언트 라우트는 개별 등록 없이 404 catch-all 핸들러가 `index.html`로 폴백합니다 (프론트 라우트 추가 시 백엔드 수정 불필요). 스케줄러 기동/종료는 `lifespan` 컨텍스트에서 처리합니다.
+`backend/app/main.py`의 `AuthMiddleware`가 쿠키의 `access_token`으로 인증을 검사하고 미인증 요청을 `/login`으로 리다이렉트합니다. 빌드된 React 정적 파일은 `/assets`, `/fonts` 경로로 마운트되며(Swagger는 `/api/docs` — `/docs`는 앱 내 가이드 SPA 경로이므로 백엔드 라우트로 쓰지 말 것), SPA 클라이언트 라우트는 개별 등록 없이 404 catch-all 핸들러가 `index.html`로 폴백합니다 (프론트 라우트 추가 시 백엔드 수정 불필요). 스케줄러 기동/종료는 `lifespan` 컨텍스트에서 처리합니다.
 
 ---
 
