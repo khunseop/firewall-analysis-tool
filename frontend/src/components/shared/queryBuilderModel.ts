@@ -266,16 +266,27 @@ export function buildRequestFromConditions(
   return payload
 }
 
+const EXACT_TEXT_FIELDS = new Set([
+  'rule_name', 'vsys', 'user', 'application', 'description', 'src_name', 'dst_name', 'service_name',
+])
+
 export function buildRequestFromFilterTree(
   tree: FilterTree,
   deviceIds: number[],
 ): Record<string, unknown> {
   const allConds = tree.flatMap(g => g.conditions)
 
+  // flat payload의 텍스트·객체명 필드는 부분 일치(ILIKE)만 표현할 수 있으므로,
+  // 일치(=)/불일치(≠)가 하나라도 있으면 식(filter_expression) 경로로 보내야 연산자가 지켜진다.
+  const needsExactText = allConds.some(
+    c => EXACT_TEXT_FIELDS.has(c.field) && (c.operator === 'equals' || c.operator === 'not_equals') && c.value.trim(),
+  )
+
   // 단순 AND 전용이면 기존 flat payload 사용 (하위 호환)
   const isSimpleAnd =
     tree.length <= 1 &&
-    allConds.every(c => c.joinOperator === 'AND')
+    allConds.every(c => c.joinOperator === 'AND') &&
+    !needsExactText
 
   if (isSimpleAnd) {
     return buildRequestFromConditions(allConds, deviceIds)

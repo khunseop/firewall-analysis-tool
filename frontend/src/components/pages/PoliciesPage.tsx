@@ -493,16 +493,16 @@ export function PoliciesPage() {
           id: generateId(),
           joinOperator: 'AND',
           conditions: [
-            { field: 'src_name', operator: 'contains' as const, value: objName, joinOperator: 'OR' as const },
-            { field: 'dst_name', operator: 'contains' as const, value: objName, joinOperator: 'AND' as const },
+            { field: 'src_name', operator: 'equals' as const, value: objName, joinOperator: 'OR' as const },
+            { field: 'dst_name', operator: 'equals' as const, value: objName, joinOperator: 'AND' as const },
           ],
         }]
       } else {
         const newConds = []
         if (ruleName) newConds.push({ field: 'rule_name', operator: 'equals' as const, value: ruleName })
-        if (srcName)  newConds.push({ field: 'src_name', operator: 'contains' as const, value: srcName })
-        if (dstName)  newConds.push({ field: 'dst_name', operator: 'contains' as const, value: dstName })
-        if (svcName)  newConds.push({ field: 'service_name', operator: 'contains' as const, value: svcName })
+        if (srcName)  newConds.push({ field: 'src_name', operator: 'equals' as const, value: srcName })
+        if (dstName)  newConds.push({ field: 'dst_name', operator: 'equals' as const, value: dstName })
+        if (svcName)  newConds.push({ field: 'service_name', operator: 'equals' as const, value: svcName })
         if (srcIp)    newConds.push({ field: 'src_ip', operator: 'contains' as const, value: srcIp })
         if (dstIp)    newConds.push({ field: 'dst_ip', operator: 'contains' as const, value: dstIp })
         newTree = conditionsToFilterTree(newConds)
