@@ -324,21 +324,24 @@ async def get_object_usage_counts(
             models.Policy.service,
         ).where(models.Policy.device_id.in_(device_ids))
     )
-    policies = result.all()
+    return count_object_usage(result.all())
 
+
+def _names(*fields) -> set:
+    return {n.strip() for f in fields if f for n in f.split(',') if n.strip()}
+
+
+def count_object_usage(rows) -> list:
+    """객체별 사용 정책 수. 한 정책에서 여러 번(출발지+목적지, 중복 표기) 나와도 1로 센다."""
     addr_counts: dict[tuple, int] = {}
     svc_counts: dict[tuple, int] = {}
-
-    for row in policies:
-        for field in (row.source, row.destination):
-            if field:
-                for name in (n.strip() for n in field.split(',') if n.strip()):
-                    key = (row.device_id, name)
-                    addr_counts[key] = addr_counts.get(key, 0) + 1
-        if row.service:
-            for name in (n.strip() for n in row.service.split(',') if n.strip()):
-                key = (row.device_id, name)
-                svc_counts[key] = svc_counts.get(key, 0) + 1
+    for row in rows:
+        for name in _names(row.source, row.destination):
+            key = (row.device_id, name)
+            addr_counts[key] = addr_counts.get(key, 0) + 1
+        for name in _names(row.service):
+            key = (row.device_id, name)
+            svc_counts[key] = svc_counts.get(key, 0) + 1
 
     return [
         {"device_id": k[0], "name": k[1], "member_type": "address", "policy_count": v}
