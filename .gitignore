@@ -2,6 +2,8 @@
 .todo_gemini
 
 *.png
+# 사용자 가이드 스크린샷(Mock 데이터)은 앱과 함께 배포되어야 한다
+!frontend/src/docs/**/images/*.png
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
