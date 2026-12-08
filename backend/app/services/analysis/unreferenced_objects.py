@@ -80,68 +80,58 @@ class UnreferencedObjectsAnalyzer:
         
         return all_objects
 
+    @staticmethod
+    def _split(value) -> List[str]:
+        return [t.strip() for t in (value or "").split(",") if t.strip()]
+
+    async def _get_group_members(self, model) -> Dict[str, List[str]]:
+        rows = (await self.db.execute(select(model.name, model.members).where(model.device_id == self.device_id))).all()
+        return {name: self._split(members) for name, members in rows}
+
+    @staticmethod
+    def _expand(direct: Set[str], group_members: Dict[str, List[str]]) -> Set[str]:
+        """직접 참조된 이름에서 출발해 그룹 멤버를 끝까지(중첩·순환 안전) 따라간 이름 집합."""
+        seen: Set[str] = set()
+        stack = list(direct)
+        while stack:
+            name = stack.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            stack.extend(group_members.get(name, ()))
+        return seen
+
     async def _get_referenced_objects(self) -> Dict[str, Set[str]]:
         """
-        현재 사용 중인(Enable=True) 모든 정책을 순회하며, 각 정책에서 참조하고 있는
-        객체들의 이름을 추출합니다. (역참조/Reverse Lookup 분석)
-        
-        정책의 Source, Destination, Service 필드에 명시된 토큰들을 파싱하여 
-        실제 존재하는 객체와 매칭되는 것들만 수집합니다.
+        정책이 참조하는 객체 이름을 모은다.
+
+        - 비활성 정책도 포함한다: 비활성 정책이 쓰는 객체도 장비에서 지울 수 없으므로 '사용 중'이다.
+        - 그룹은 멤버를 끝까지 따라간다: 정책이 쓰는 그룹(중첩 그룹 포함)의 멤버도 '사용 중'이다.
         """
-        stmt = select(Policy).where(
-            Policy.device_id == self.device_id,
-            Policy.enable == True
-        )
-        result = await self.db.execute(stmt)
-        policies = result.scalars().all()
-        
-        referenced = {
-            "network_objects": set(),
-            "network_groups": set(),
-            "services": set(),
-            "service_groups": set()
-        }
-        
-        # 대조를 위한 전체 객체 이름 셋 구성
+        stmt = select(Policy.source, Policy.destination, Policy.service).where(Policy.device_id == self.device_id)
+        rows = (await self.db.execute(stmt)).all()
+
+        direct_network: Set[str] = set()
+        direct_service: Set[str] = set()
+        for source, destination, service in rows:
+            direct_network.update(self._split(source))
+            direct_network.update(self._split(destination))
+            direct_service.update(self._split(service))
+
+        network_names = self._expand(direct_network, await self._get_group_members(NetworkGroup))
+        service_names = self._expand(direct_service, await self._get_group_members(ServiceGroup))
+
         all_objects = await self._get_all_objects()
-        all_network_names = all_objects["network_objects"] | all_objects["network_groups"]
-        all_service_names = all_objects["services"] | all_objects["service_groups"]
-        
-        # 각 정책별 참조 객체 추출 로직
-        for policy in policies:
-            # 1. 출발지(Source) 네트워크 객체 추출
-            if policy.source:
-                source_tokens = [token.strip() for token in policy.source.split(',')]
-                for token in source_tokens:
-                    if token in all_network_names:
-                        if token in all_objects["network_objects"]:
-                            referenced["network_objects"].add(token)
-                        elif token in all_objects["network_groups"]:
-                            referenced["network_groups"].add(token)
-            
-            # 2. 목적지(Destination) 네트워크 객체 추출
-            if policy.destination:
-                dest_tokens = [token.strip() for token in policy.destination.split(',')]
-                for token in dest_tokens:
-                    if token in all_network_names:
-                        if token in all_objects["network_objects"]:
-                            referenced["network_objects"].add(token)
-                        elif token in all_objects["network_groups"]:
-                            referenced["network_groups"].add(token)
-            
-            # 3. 서비스(Service) 객체 추출
-            if policy.service:
-                service_tokens = [token.strip() for token in policy.service.split(',')]
-                for token in service_tokens:
-                    if token in all_service_names:
-                        if token in all_objects["services"]:
-                            referenced["services"].add(token)
-                        elif token in all_objects["service_groups"]:
-                            referenced["service_groups"].add(token)
-        
+        referenced = {
+            "network_objects": all_objects["network_objects"] & network_names,
+            "network_groups": all_objects["network_groups"] & network_names,
+            "services": all_objects["services"] & service_names,
+            "service_groups": all_objects["service_groups"] & service_names,
+        }
+
         logger.info(f"참조된 객체 수 - 네트워크: {len(referenced['network_objects'])}, 네트워크 그룹: {len(referenced['network_groups'])}, "
                    f"서비스: {len(referenced['services'])}, 서비스 그룹: {len(referenced['service_groups'])}")
-        
+
         return referenced
 
     async def analyze(self) -> List[Dict[str, Any]]:
