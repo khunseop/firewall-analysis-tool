@@ -1,15 +1,17 @@
 import { Plus, X } from 'lucide-react'
 import {
-  QB_FIELDS, OP_LABELS, OP_DESCRIPTIONS, generateId, getFieldDef, findInvalidIpTokens,
+  QB_FIELDS, OP_LABELS, OP_DESCRIPTIONS, generateId, getFieldDef, findInvalidIpTokens, findInvalidServiceTokens,
+  newCondition, groupInnerJoin, treeOuterJoin, operatorNeedsValue,
   type FilterTree, type ConditionWithJoin, type OperatorKey,
 } from './queryBuilderModel'
 
 // ─── 조인 토글 버튼 ───────────────────────────────────────────────────────────
 
-function JoinToggle({ value, onToggle }: { value: 'AND' | 'OR'; onToggle: () => void }) {
+function JoinToggle({ value, onToggle, title }: { value: 'AND' | 'OR'; onToggle: () => void; title?: string }) {
   return (
     <button
       onClick={onToggle}
+      title={title}
       className={`text-11 font-bold px-2 py-0.5 rounded border transition-colors ${
         value === 'OR'
           ? 'bg-ds-tertiary/10 text-ds-tertiary border-ds-tertiary/30 hover:bg-ds-tertiary/20'
@@ -32,10 +34,9 @@ interface QueryBuilderProps {
 
 export function QueryBuilder({ tree, onTreeChange, onSubmit }: QueryBuilderProps) {
   const addCondition = (groupIdx: number) => {
-    const def = QB_FIELDS[0]
     onTreeChange(tree.map((g, i) => i !== groupIdx ? g : {
       ...g,
-      conditions: [...g.conditions, { field: def.key, operator: def.operators[0], value: '', joinOperator: 'AND' }],
+      conditions: [...g.conditions, newCondition(QB_FIELDS[0].key, groupInnerJoin(g))],
     }))
   }
 
@@ -54,13 +55,8 @@ export function QueryBuilder({ tree, onTreeChange, onSubmit }: QueryBuilderProps
       ...g,
       conditions: g.conditions.map((c, j) => {
         if (j !== condIdx) return c
-        const next = { ...c, ...patch }
-        if (patch.field && patch.field !== c.field) {
-          const def = getFieldDef(patch.field)
-          next.operator = def.operators[0]
-          next.value = def.type === 'select' ? def.options![0].value : ''
-        }
-        return next
+        if (patch.field && patch.field !== c.field) return newCondition(patch.field, c.joinOperator)
+        return { ...c, ...patch }
       }),
     }))
   }
@@ -69,29 +65,33 @@ export function QueryBuilder({ tree, onTreeChange, onSubmit }: QueryBuilderProps
     onTreeChange(tree.map((g, i) => {
       if (i !== groupIdx) return g
       const cond = g.conditions[condIdx]
-      const withinCond: ConditionWithJoin = { field: cond.field, operator: 'only_within', value: cond.value, joinOperator: cond.joinOperator }
-      const conditions = [...g.conditions]
-      conditions[condIdx] = { ...cond, joinOperator: 'AND' }
+      const withinCond: ConditionWithJoin = { ...cond, operator: 'only_within', negate: false, joinOperator: 'AND' }
+      const conditions: ConditionWithJoin[] = g.conditions.map(c => ({ ...c, joinOperator: 'AND' }))
       conditions.splice(condIdx + 1, 0, withinCond)
       return { ...g, conditions }
     }))
   }
 
-  const toggleCondJoin = (groupIdx: number, condIdx: number) => {
-    const cond = tree[groupIdx].conditions[condIdx]
-    updateCondition(groupIdx, condIdx, { joinOperator: cond.joinOperator === 'AND' ? 'OR' : 'AND' })
+  // 한 그룹 안의 연결은 모두 같다 — 하나를 바꾸면 그룹 전체가 바뀐다
+  const toggleGroupInnerJoin = (groupIdx: number) => {
+    onTreeChange(tree.map((g, i) => {
+      if (i !== groupIdx) return g
+      const join = groupInnerJoin(g) === 'AND' ? 'OR' : 'AND'
+      return { ...g, conditions: g.conditions.map(c => ({ ...c, joinOperator: join })) }
+    }))
   }
 
-  const toggleGroupJoin = (groupIdx: number) => {
-    onTreeChange(tree.map((g, i) => i !== groupIdx ? g : { ...g, joinOperator: g.joinOperator === 'AND' ? 'OR' : 'AND' }))
+  // 그룹 사이 연결도 모두 같다
+  const toggleOuterJoin = () => {
+    const join = treeOuterJoin(tree) === 'AND' ? 'OR' : 'AND'
+    onTreeChange(tree.map(g => ({ ...g, joinOperator: join })))
   }
 
   const addGroup = () => {
-    const def = QB_FIELDS[0]
     onTreeChange([...tree, {
       id: generateId(),
-      joinOperator: 'AND',
-      conditions: [{ field: def.key, operator: def.operators[0], value: '', joinOperator: 'AND' }],
+      joinOperator: treeOuterJoin(tree),
+      conditions: [newCondition(QB_FIELDS[0].key)],
     }])
   }
 
@@ -111,7 +111,7 @@ export function QueryBuilder({ tree, onTreeChange, onSubmit }: QueryBuilderProps
             {groupIdx > 0 && (
               <div className="flex items-center gap-2 my-1 pl-2">
                 <div className="w-3 h-px bg-ds-outline-variant/30" />
-                <JoinToggle value={tree[groupIdx - 1].joinOperator} onToggle={() => toggleGroupJoin(groupIdx - 1)} />
+                <JoinToggle value={treeOuterJoin(tree)} onToggle={toggleOuterJoin} title="그룹 사이 연결은 모두 같습니다 — 누르면 전체가 바뀝니다" />
                 <div className="flex-1 h-px bg-ds-outline-variant/30" />
               </div>
             )}
@@ -121,12 +121,32 @@ export function QueryBuilder({ tree, onTreeChange, onSubmit }: QueryBuilderProps
               {group.conditions.map((cond, condIdx) => {
                 const def = getFieldDef(cond.field)
                 const isIpField = cond.field === 'src_ip' || cond.field === 'dst_ip'
-                const invalidTokens = isIpField ? findInvalidIpTokens(cond.value) : []
-                const showExactHint = isIpField && cond.operator === 'equals' && cond.value.trim() !== ''
+                const isServiceField = cond.field === 'service'
+                const invalidTokens = isIpField ? findInvalidIpTokens(cond.value)
+                  : isServiceField ? findInvalidServiceTokens(cond.value) : []
+                const showExactHint = (isIpField || isServiceField) && cond.operator === 'equals' && !cond.negate
+                  && cond.value.trim() !== '' && (group.conditions.length === 1 || groupInnerJoin(group) === 'AND')
+                const needsValue = operatorNeedsValue(cond.operator)
                 return (
                   <div key={condIdx}>
                     {/* 조건 행 */}
                     <div className="flex items-center gap-2">
+                      {def.negatable ? (
+                        <button
+                          onClick={() => updateCondition(groupIdx, condIdx, { negate: !cond.negate })}
+                          aria-pressed={!!cond.negate}
+                          title="제외: 이 조건에 맞는 정책을 결과에서 뺍니다"
+                          className={`shrink-0 w-11 text-11 font-semibold py-1.5 rounded border transition-colors ${
+                            cond.negate
+                              ? 'bg-ds-error/10 text-ds-error border-ds-error/30'
+                              : 'bg-white text-ds-on-surface-variant/60 border-ds-outline-variant/25 hover:text-ds-error'
+                          }`}
+                        >
+                          제외
+                        </button>
+                      ) : (
+                        <span className="shrink-0 w-11" />
+                      )}
                       <select
                         value={cond.field}
                         onChange={e => updateCondition(groupIdx, condIdx, { field: e.target.value })}
@@ -149,7 +169,9 @@ export function QueryBuilder({ tree, onTreeChange, onSubmit }: QueryBuilderProps
                       </select>
 
                       <div className="flex-1">
-                        {def.type === 'select' ? (
+                        {!needsValue ? (
+                          <div className="text-xs text-ds-on-surface-variant px-2 py-1.5">{OP_DESCRIPTIONS[cond.operator]}</div>
+                        ) : def.type === 'select' ? (
                           <select
                             value={cond.value}
                             onChange={e => updateCondition(groupIdx, condIdx, { value: e.target.value })}
@@ -176,17 +198,19 @@ export function QueryBuilder({ tree, onTreeChange, onSubmit }: QueryBuilderProps
                         )}
                         {invalidTokens.length > 0 && (
                           <div className="text-11 text-ds-error mt-0.5">
-                            IP/CIDR 형식이 올바르지 않습니다: {invalidTokens.join(', ')}
+                            {isIpField
+                              ? `IP/CIDR 형식이 올바르지 않습니다: ${invalidTokens.join(', ')}`
+                              : `포트 형식이 아닙니다(이름은 '서비스 객체명'으로 찾으세요): ${invalidTokens.join(', ')}`}
                           </div>
                         )}
                         {invalidTokens.length === 0 && showExactHint && (
                           <div className="text-11 text-ds-on-surface-variant mt-0.5">
-                            다른 대역이 섞여 있어도 매칭됩니다.{' '}
+                            다른 {isIpField ? '대역' : '포트'}이 섞여 있어도 매칭됩니다.{' '}
                             <button
                               onClick={() => addExactWithinCondition(groupIdx, condIdx)}
                               className="text-ds-tertiary hover:underline font-semibold"
                             >
-                              정확히 이 대역만 보기
+                              정확히 이것만 쓰는 정책 보기
                             </button>
                           </div>
                         )}
@@ -204,7 +228,7 @@ export function QueryBuilder({ tree, onTreeChange, onSubmit }: QueryBuilderProps
                     {/* 조건 간 연결자 (마지막 조건 제외) */}
                     {multiCond && condIdx < group.conditions.length - 1 && (
                       <div className="flex items-center gap-2 my-0.5 ml-1">
-                        <JoinToggle value={cond.joinOperator} onToggle={() => toggleCondJoin(groupIdx, condIdx)} />
+                        <JoinToggle value={groupInnerJoin(group)} onToggle={() => toggleGroupInnerJoin(groupIdx)} title="그룹 안의 연결은 모두 같습니다 — 섞으려면 그룹을 나누세요" />
                       </div>
                     )}
                   </div>

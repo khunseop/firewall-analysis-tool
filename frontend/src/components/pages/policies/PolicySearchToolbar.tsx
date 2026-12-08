@@ -3,11 +3,26 @@ import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { SlidersHorizontal, MoreHorizontal, Download, Loader2, Bookmark, BookmarkPlus, X } from 'lucide-react'
 import { QueryBuilder } from '@/components/shared/QueryBuilder'
-import { QB_FIELDS, OP_LABELS, generateId, type FilterTree } from '@/components/shared/queryBuilderModel'
+import { QB_FIELDS, OP_LABELS, generateId, newCondition, isConditionFilled, migrateLegacyTree, operatorNeedsValue, type FilterTree } from '@/components/shared/queryBuilderModel'
 import { Button } from '@/components/ui/button'
 
 type Preset = { name: string; tree: FilterTree }
-const PRESET_KEY = 'fat_policy_presets'
+// v2: 연산자 통일 이후 형식. 이전 키(fat_policy_presets)의 프리셋은 처음 한 번 변환해 옮긴다.
+const PRESET_KEY = 'fat_policy_presets_v2'
+const LEGACY_PRESET_KEY = 'fat_policy_presets'
+
+function loadPresets(): Preset[] {
+  try {
+    const current = localStorage.getItem(PRESET_KEY)
+    if (current !== null) return JSON.parse(current)
+    const legacy = JSON.parse(localStorage.getItem(LEGACY_PRESET_KEY) ?? '[]') as { name: string; tree: unknown }[]
+    const migrated = legacy.map(p => ({ name: p.name, tree: migrateLegacyTree(p.tree) }))
+    localStorage.setItem(PRESET_KEY, JSON.stringify(migrated))
+    return migrated
+  } catch {
+    return []
+  }
+}
 
 const MENU_ITEM = 'flex items-center gap-2 w-full px-3 py-1.5 text-xs text-left text-ds-on-surface hover:bg-ds-surface-container-low transition-colors disabled:opacity-40'
 
@@ -33,12 +48,10 @@ export function PolicySearchToolbar({
   searching: boolean
 }) {
   const allConditions = filterTree.flatMap(g => g.conditions)
-  const activeCount = allConditions.filter(c => c.value.trim()).length
+  const activeCount = allConditions.filter(isConditionFilled).length
   const hasConditions = activeCount > 0
 
-  const [presets, setPresets] = useState<Preset[]>(() => {
-    try { return JSON.parse(localStorage.getItem(PRESET_KEY) ?? '[]') } catch { return [] }
-  })
+  const [presets, setPresets] = useState<Preset[]>(loadPresets)
   const [presetNameInput, setPresetNameInput] = useState('')
   const [showPresetInput, setShowPresetInput] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -86,8 +99,7 @@ export function PolicySearchToolbar({
           onClick={() => {
             // 조건이 하나도 없으면 첫 조건 행을 미리 만들어 "조건 추가"를 한 번 더 누르지 않게 한다.
             if (!filtersOpen && filterTree.length === 0) {
-              const def = QB_FIELDS[0]
-              onFilterTreeChange([{ id: generateId(), joinOperator: 'AND', conditions: [{ field: def.key, operator: def.operators[0], value: '', joinOperator: 'AND' }] }])
+              onFilterTreeChange([{ id: generateId(), joinOperator: 'AND', conditions: [newCondition(QB_FIELDS[0].key)] }])
             }
             onFiltersOpenChange(!filtersOpen)
           }}
@@ -111,16 +123,19 @@ export function PolicySearchToolbar({
         {!filtersOpen && hasConditions && (
           <div className="flex flex-wrap gap-1.5 flex-1 min-w-0">
             {filterTree.map((group, gi) => (
-              group.conditions.filter(c => c.value.trim()).map((c, ci) => {
-                const fieldLabel = QB_FIELDS.find(f => f.key === c.field)?.label ?? c.field
-                const opLabel = OP_LABELS[c.operator as keyof typeof OP_LABELS] ?? c.operator
-                const isNot = c.operator === 'not_equals' || c.operator === 'not_contains'
+              group.conditions.filter(isConditionFilled).map((c, ci) => {
+                const def = QB_FIELDS.find(f => f.key === c.field)
+                const fieldLabel = def?.label ?? c.field
+                const opLabel = OP_LABELS[c.operator] ?? c.operator
+                const valueLabel = def?.options?.find(o => o.value === c.value)?.label ?? c.value
+                const isNot = !!c.negate
                 return (
                   <span key={`${gi}-${ci}`} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-11 font-semibold ${isNot ? 'bg-ds-error/10 text-ds-error' : 'bg-ds-tertiary/10 text-ds-tertiary'}`}>
                     {gi > 0 && ci === 0 && (
                       <span className="opacity-70 mr-0.5">{filterTree[gi - 1].joinOperator}</span>
                     )}
-                    {fieldLabel} <span className="opacity-70">{opLabel}</span> {c.value}
+                    {isNot && <span className="opacity-70">제외</span>}
+                    {fieldLabel} <span className="opacity-70">{opLabel}</span> {operatorNeedsValue(c.operator) && valueLabel}
                   </span>
                 )
               })
@@ -201,7 +216,7 @@ export function PolicySearchToolbar({
 
       {filtersOpen && (
         <div className="border-t border-ds-outline-variant/10 bg-ds-surface-container-low/30 px-4 py-3 rounded-b-xl">
-          <p className="text-11 text-ds-on-surface-variant mb-2">조건을 추가하고 검색하세요. AND/OR 토글로 조건을 결합하고, 그룹 추가로 괄호 묶음을 만들 수 있습니다.{' '}
+          <p className="text-11 text-ds-on-surface-variant mb-2">조건을 추가하고 검색하세요. 한 그룹 안의 연결(AND/OR)은 모두 같고, 섞으려면 그룹을 추가하세요. '제외'를 켜면 조건에 맞는 정책을 뺍니다.{' '}
             <Link to="/docs/policy-search#연산자-동작" className="font-semibold text-ds-tertiary hover:underline">검색 규칙 보기</Link>
           </p>
           {showPresetInput && (

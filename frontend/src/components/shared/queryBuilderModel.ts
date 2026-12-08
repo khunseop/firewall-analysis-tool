@@ -11,7 +11,13 @@ export function generateId(): string {
 // ─── 필드 정의 ────────────────────────────────────────────────────────────────
 
 type FieldType = 'text' | 'date' | 'select'
-export type OperatorKey = 'contains' | 'equals' | 'not_equals' | 'not_contains' | 'gte' | 'lte' | 'only_within'
+/**
+ * 연산자는 모든 필드에서 같은 뜻이다. '아님'은 연산자가 아니라 조건의 제외(negate) 토글로 표현한다.
+ * - 텍스트: equals(전체 일치) / contains(글자 포함). 목록 필드(객체명·애플리케이션·사용자)는 항목 단위
+ * - IP·서비스: overlaps(겹침, 기본) / equals(범위 정확히 같음) / within(범위 안 항목 있음) / only_within(모든 항목이 범위 안)
+ * - 마지막 매칭: gte(이후) / lte(이전) / is_empty(기록 없음)
+ */
+export type OperatorKey = 'equals' | 'contains' | 'overlaps' | 'within' | 'only_within' | 'gte' | 'lte' | 'is_empty'
 
 interface FieldOption { value: string; label: string }
 
@@ -20,44 +26,58 @@ interface FieldDef {
   label: string
   type: FieldType
   operators: OperatorKey[]
+  /** 제외(negate) 토글을 보여줄지 */
+  negatable: boolean
   options?: FieldOption[]
   placeholder?: string
 }
 
+const TEXT_OPS: OperatorKey[] = ['contains', 'equals']
+const RANGE_OPS: OperatorKey[] = ['overlaps', 'equals', 'within', 'only_within']
+
 export const QB_FIELDS: FieldDef[] = [
-  { key: 'rule_name',     label: '정책명',          type: 'text',   operators: ['contains', 'not_contains', 'equals', 'not_equals'], placeholder: 'web-policy, http-rule' },
-  { key: 'vsys',          label: '가상시스템',       type: 'text',   operators: ['contains', 'equals'], placeholder: 'vsys1' },
-  { key: 'src_ip',        label: '출발지 IP',        type: 'text',   operators: ['equals', 'not_equals', 'contains', 'not_contains', 'only_within'], placeholder: '10.0.0.0/8, 192.168.0.0/16' },
-  { key: 'dst_ip',        label: '목적지 IP',        type: 'text',   operators: ['equals', 'not_equals', 'contains', 'not_contains', 'only_within'], placeholder: '0.0.0.0/0, 10.0.0.0/8' },
-  { key: 'src_name',      label: '출발지 객체명',    type: 'text',   operators: ['contains', 'not_contains', 'equals', 'not_equals'], placeholder: 'host-A, host-B' },
-  { key: 'dst_name',      label: '목적지 객체명',    type: 'text',   operators: ['contains', 'not_contains', 'equals', 'not_equals'], placeholder: 'server-group, web-server' },
-  { key: 'service',       label: '서비스/포트',      type: 'text',   operators: ['equals', 'not_equals'], placeholder: 'tcp/443, tcp/80' },
-  { key: 'service_name',  label: '서비스 객체명',    type: 'text',   operators: ['contains', 'not_contains', 'equals', 'not_equals'], placeholder: 'svc-https, svc-http' },
-  { key: 'action',        label: '액션',             type: 'text',   operators: ['equals', 'not_equals'], placeholder: 'allow' },
-  { key: 'enable',        label: '활성화',           type: 'select', operators: ['equals'],
+  { key: 'rule_name',     label: '정책명',          type: 'text',   operators: TEXT_OPS, negatable: true, placeholder: 'web-policy, http-rule' },
+  { key: 'vsys',          label: '가상시스템',       type: 'text',   operators: TEXT_OPS, negatable: true, placeholder: 'vsys1' },
+  { key: 'src_ip',        label: '출발지 IP',        type: 'text',   operators: RANGE_OPS, negatable: true, placeholder: '10.0.0.0/8, 192.168.0.0/16' },
+  { key: 'dst_ip',        label: '목적지 IP',        type: 'text',   operators: RANGE_OPS, negatable: true, placeholder: '0.0.0.0/0, 10.0.0.0/8' },
+  { key: 'src_name',      label: '출발지 객체명',    type: 'text',   operators: TEXT_OPS, negatable: true, placeholder: 'host-A, host-B' },
+  { key: 'dst_name',      label: '목적지 객체명',    type: 'text',   operators: TEXT_OPS, negatable: true, placeholder: 'server-group, web-server' },
+  { key: 'service',       label: '서비스/포트',      type: 'text',   operators: RANGE_OPS, negatable: true, placeholder: 'tcp/443, 8000-8080' },
+  { key: 'service_name',  label: '서비스 객체명',    type: 'text',   operators: TEXT_OPS, negatable: true, placeholder: 'svc-https, svc-http' },
+  { key: 'action',        label: '액션',             type: 'select', operators: ['equals'], negatable: true,
+    options: ['allow', 'deny', 'drop', 'reset-client', 'reset-server', 'reset-both'].map(v => ({ value: v, label: v })) },
+  { key: 'enable',        label: '활성화',           type: 'select', operators: ['equals'], negatable: false,
     options: [{ value: 'true', label: '활성' }, { value: 'false', label: '비활성' }] },
-  { key: 'user',          label: '사용자',           type: 'text',   operators: ['contains', 'not_contains', 'equals', 'not_equals'], placeholder: '' },
-  { key: 'application',   label: '애플리케이션',     type: 'text',   operators: ['contains', 'not_contains', 'equals', 'not_equals'], placeholder: '' },
-  { key: 'description',   label: '설명',             type: 'text',   operators: ['contains', 'not_contains', 'equals', 'not_equals'], placeholder: '' },
-  { key: 'last_hit_from', label: '마지막 매칭 시작', type: 'date',   operators: ['gte'] },
-  { key: 'last_hit_to',   label: '마지막 매칭 종료', type: 'date',   operators: ['lte'] },
+  { key: 'user',          label: '사용자',           type: 'text',   operators: TEXT_OPS, negatable: true, placeholder: '' },
+  { key: 'application',   label: '애플리케이션',     type: 'text',   operators: TEXT_OPS, negatable: true, placeholder: '' },
+  { key: 'description',   label: '설명',             type: 'text',   operators: TEXT_OPS, negatable: true, placeholder: '' },
+  { key: 'last_hit',      label: '마지막 매칭',      type: 'date',   operators: ['gte', 'lte', 'is_empty'], negatable: false },
 ]
 
 export const OP_LABELS: Record<OperatorKey, string> = {
-  contains:     '포함',
-  not_contains: '미포함',
-  equals:       '=',
-  not_equals:   '≠',
-  gte:          '이후 (≥)',
-  lte:          '이전 (≤)',
-  only_within:  '전용 (범위 내만)',
+  equals:      '=',
+  contains:    '포함',
+  overlaps:    '겹침',
+  within:      '안에 있음',
+  only_within: '안에만',
+  gte:         '이후 (≥)',
+  lte:         '이전 (≤)',
+  is_empty:    '기록 없음',
 }
 
 // 연산자 드롭다운 title 툴팁용 설명
 export const OP_DESCRIPTIONS: Partial<Record<OperatorKey, string>> = {
-  equals:      '값이 정확히 일치하는 항목이 하나라도 있으면 매칭 (다른 값이 함께 섞여 있어도 매칭됨)',
-  only_within: '지정한 범위 안에 있는 값만 매칭 (범위를 벗어나는 값이 하나라도 있으면 그 정책은 제외). "=" 조건과 함께 사용하면 정확히 그 대역만 사용하는 정책을 찾을 수 있습니다.',
-  contains:    '값의 일부라도 포함하면 매칭',
+  equals:      '정확히 같은 값(항목)이 하나라도 있으면 매칭 — 다른 항목이 함께 있어도 매칭됨',
+  contains:    '글자가 들어 있으면 매칭',
+  overlaps:    '입력 범위와 겹치는 항목이 있으면 매칭 — 더 넓은 대역·any도 포함 (실제로 통신을 허용할 수 있는 정책)',
+  within:      '입력 범위 안에 들어가는 항목이 하나라도 있으면 매칭 (더 넓은 대역·any는 제외)',
+  only_within: '모든 항목이 입력 범위 안에 있어야 매칭 (범위 밖 항목이 하나라도 있으면 제외)',
+  is_empty:    '사용 기록이 없는 정책',
+}
+
+/** 값 입력이 필요 없는 연산자 */
+export function operatorNeedsValue(op: OperatorKey): boolean {
+  return op !== 'is_empty'
 }
 
 // ─── IP/CIDR 값 검증 (src_ip, dst_ip 필드용) ───────────────────────────────────
@@ -91,14 +111,37 @@ export function findInvalidIpTokens(value: string): string[] {
   return value.split(',').map(s => s.trim()).filter(Boolean).filter(t => !isValidIpToken(t))
 }
 
+const PORT_RE = /^\d{1,5}(-\d{1,5})?$/
+
+function isValidServiceToken(token: string): boolean {
+  const t = token.trim().toLowerCase()
+  if (!t || t === 'any') return true
+  const ports = t.includes('/') ? t.split('/', 2)[1] : t
+  if (ports === 'any') return true
+  if (!PORT_RE.test(ports)) return false
+  const [a, b = a] = ports.split('-').map(Number)
+  return a <= b && b <= 65535
+}
+
+/** 콤마 구분 서비스 값 중 포트로 해석되지 않는 토큰 (서비스/포트 필드 검증용 — 이름은 '서비스 객체명'으로) */
+export function findInvalidServiceTokens(value: string): string[] {
+  return value.split(',').map(s => s.trim()).filter(Boolean).filter(t => !isValidServiceToken(t))
+}
+
 // ─── 타입 ─────────────────────────────────────────────────────────────────────
 
 export interface Condition {
   field: string
   operator: OperatorKey
   value: string
+  /** 제외: 조건에 맞는 정책을 뺀다 */
+  negate?: boolean
 }
 
+/**
+ * joinOperator: 한 그룹 안의 조건은 모두 같은 연결(AND만 또는 OR만)을 쓴다 — 섞으려면 그룹을 나눈다.
+ * 그룹 사이 연결도 하나로 통일한다. (위에서부터 차례로 묶이는 혼동 방지)
+ */
 export interface ConditionWithJoin extends Condition {
   joinOperator: 'AND' | 'OR'
 }
@@ -115,209 +158,98 @@ export function getFieldDef(key: string): FieldDef {
   return QB_FIELDS.find(f => f.key === key) ?? QB_FIELDS[0]
 }
 
+export function newCondition(fieldKey: string, join: 'AND' | 'OR' = 'AND'): ConditionWithJoin {
+  const def = getFieldDef(fieldKey)
+  return {
+    field: def.key, operator: def.operators[0], negate: false, joinOperator: join,
+    value: def.type === 'select' ? def.options![0].value : '',
+  }
+}
+
+/** 그룹 안 조건 연결 (첫 조건 기준 — 모두 같게 유지된다) */
+export function groupInnerJoin(group: ConditionGroup): 'AND' | 'OR' {
+  return group.conditions[0]?.joinOperator ?? 'AND'
+}
+
+/** 그룹 사이 연결 (첫 그룹 기준 — 모두 같게 유지된다) */
+export function treeOuterJoin(tree: FilterTree): 'AND' | 'OR' {
+  return tree[0]?.joinOperator ?? 'AND'
+}
+
+/** 값이 채워진(검색에 쓰일) 조건인지 — '기록 없음'처럼 값이 필요 없는 연산자는 항상 채워진 것으로 본다 */
+export function isConditionFilled(c: Condition): boolean {
+  return !operatorNeedsValue(c.operator) || c.value.trim() !== ''
+}
+
 // ─── 헬퍼 ─────────────────────────────────────────────────────────────────────
 
-export function conditionsToFilterTree(conditions: Condition[]): FilterTree {
+export function conditionsToFilterTree(conditions: Condition[], join: 'AND' | 'OR' = 'AND'): FilterTree {
   if (conditions.length === 0) return []
   return [{
     id: generateId(),
     joinOperator: 'AND',
-    conditions: conditions.map(c => ({ ...c, joinOperator: 'AND' as const })),
+    conditions: conditions.map(c => ({ negate: false, ...c, joinOperator: join })),
   }]
 }
 
-function buildLeafNode(c: ConditionWithJoin): FilterLeafNode {
-  return { type: 'LEAF', field: c.field, operator: c.operator, value: c.value }
+function buildLeafNode(c: Condition): FilterLeafNode {
+  return { type: 'LEAF', field: c.field, operator: c.operator, value: c.value, negate: !!c.negate }
 }
 
-function buildGroupExpr(group: ConditionGroup): FilterExprNode {
-  const valid = group.conditions.filter(c => c.value.trim())
-  if (valid.length === 0) throw new Error('empty group')
+function buildGroupExpr(group: ConditionGroup): FilterExprNode | null {
+  const valid = group.conditions.filter(isConditionFilled)
+  if (valid.length === 0) return null
   if (valid.length === 1) return buildLeafNode(valid[0])
-  // 연속되는 같은 연산자는 flat 노드로
-  const ops = valid.slice(0, -1).map(c => c.joinOperator)
-  const uniqueOps = new Set(ops)
-  if (uniqueOps.size === 1) {
-    return { type: ops[0], children: valid.map(buildLeafNode) }
-  }
-  // 혼재 — 좌결합 binary
-  let result: FilterExprNode = buildLeafNode(valid[0])
-  for (let i = 1; i < valid.length; i++) {
-    result = { type: valid[i - 1].joinOperator, children: [result, buildLeafNode(valid[i])] }
-  }
-  return result
+  return { type: groupInnerJoin(group), children: valid.map(buildLeafNode) }
 }
 
-function buildExprNode(tree: FilterTree): FilterExprNode {
-  const validGroups = tree.filter(g => g.conditions.some(c => c.value.trim()))
-  if (validGroups.length === 0) throw new Error('empty tree')
-  if (validGroups.length === 1) return buildGroupExpr(validGroups[0])
-  let result: FilterExprNode = buildGroupExpr(validGroups[0])
-  for (let i = 1; i < validGroups.length; i++) {
-    const op = validGroups[i - 1].joinOperator
-    result = { type: op, children: [result, buildGroupExpr(validGroups[i])] }
-  }
-  return result
-}
+// ─── 요청 변환 ────────────────────────────────────────────────────────────────
 
-// ─── 빌드 헬퍼 (외부 임포트용) ────────────────────────────────────────────────
-
-export function buildRequestFromConditions(
-  conditions: Condition[],
-  deviceIds: number[],
-): Record<string, unknown> {
-  const payload: Record<string, unknown> = {
-    device_ids: deviceIds,
-    rule_name: null, rule_name_negate: false,
-    vsys: null, vsys_negate: false,
-    user: null, user_negate: false,
-    application: null, application_negate: false,
-    description: null, description_negate: false,
-    action: null, action_negate: false,
-    enable: null,
-    last_hit_date_from: null, last_hit_date_to: null,
-    src_ips: [], dst_ips: [], src_ips_exact: [], dst_ips_exact: [], services: [],
-    src_names: [], dst_names: [], service_names: [],
-    src_ips_exclude: [], dst_ips_exclude: [], src_ips_exact_exclude: [], dst_ips_exact_exclude: [], services_exclude: [],
-    src_names_exclude: [], dst_names_exclude: [], service_names_exclude: [],
-    src_ips_only_within: [], dst_ips_only_within: [],
-  }
-
-  for (const { field, operator, value } of conditions) {
-    const v = value?.trim()
-    if (!v) continue
-    const isNot = operator === 'not_equals' || operator === 'not_contains'
-    const isExact = operator === 'equals' || operator === 'not_equals'
-    switch (field) {
-      case 'rule_name':
-        payload.rule_name = v
-        payload.rule_name_negate = isNot
-        break
-      case 'vsys':
-        payload.vsys = v
-        payload.vsys_negate = isNot
-        break
-      case 'user':
-        payload.user = v
-        payload.user_negate = isNot
-        break
-      case 'application':
-        payload.application = v
-        payload.application_negate = isNot
-        break
-      case 'description':
-        payload.description = v
-        payload.description_negate = isNot
-        break
-      case 'action':
-        payload.action = v
-        payload.action_negate = isNot
-        break
-      case 'enable':
-        payload.enable = v === 'true'
-        break
-      case 'src_ip':
-        for (const ip of v.split(',').map(s => s.trim()).filter(Boolean)) {
-          if (operator === 'only_within') (payload.src_ips_only_within as string[]).push(ip)
-          else if (isExact) (isNot ? (payload.src_ips_exact_exclude as string[]) : (payload.src_ips_exact as string[])).push(ip)
-          else              (isNot ? (payload.src_ips_exclude as string[])        : (payload.src_ips as string[])).push(ip)
-        }
-        break
-      case 'dst_ip':
-        for (const ip of v.split(',').map(s => s.trim()).filter(Boolean)) {
-          if (operator === 'only_within') (payload.dst_ips_only_within as string[]).push(ip)
-          else if (isExact) (isNot ? (payload.dst_ips_exact_exclude as string[]) : (payload.dst_ips_exact as string[])).push(ip)
-          else              (isNot ? (payload.dst_ips_exclude as string[])        : (payload.dst_ips as string[])).push(ip)
-        }
-        break
-      case 'src_name':
-        for (const n of v.split(',').map(s => s.trim()).filter(Boolean)) {
-          if (isNot) (payload.src_names_exclude as string[]).push(n)
-          else (payload.src_names as string[]).push(n)
-        }
-        break
-      case 'dst_name':
-        for (const n of v.split(',').map(s => s.trim()).filter(Boolean)) {
-          if (isNot) (payload.dst_names_exclude as string[]).push(n)
-          else (payload.dst_names as string[]).push(n)
-        }
-        break
-      case 'service':
-        for (const s of v.split(',').map(s => s.trim()).filter(Boolean)) {
-          if (isNot) (payload.services_exclude as string[]).push(s)
-          else (payload.services as string[]).push(s)
-        }
-        break
-      case 'service_name':
-        for (const n of v.split(',').map(s => s.trim()).filter(Boolean)) {
-          if (isNot) (payload.service_names_exclude as string[]).push(n)
-          else (payload.service_names as string[]).push(n)
-        }
-        break
-      case 'last_hit_from':
-        payload.last_hit_date_from = v
-        break
-      case 'last_hit_to':
-        payload.last_hit_date_to = v
-        break
-    }
-  }
-
-  return payload
-}
-
-const EXACT_TEXT_FIELDS = new Set([
-  'rule_name', 'vsys', 'user', 'application', 'description', 'src_name', 'dst_name', 'service_name',
-])
-
+/** 검색 요청은 항상 조건식(filter_expression) 하나로 보낸다 — 화면과 서버의 판정 기준이 한 곳에만 있도록. */
 export function buildRequestFromFilterTree(
   tree: FilterTree,
   deviceIds: number[],
 ): Record<string, unknown> {
-  const allConds = tree.flatMap(g => g.conditions)
+  const groups = tree.map(buildGroupExpr).filter((g): g is FilterExprNode => g !== null)
+  if (groups.length === 0) return { device_ids: deviceIds }
+  const expr: FilterExprNode = groups.length === 1 ? groups[0] : { type: treeOuterJoin(tree), children: groups }
+  return { device_ids: deviceIds, filter_expression: expr }
+}
 
-  // flat payload의 텍스트·객체명 필드는 부분 일치(ILIKE)만 표현할 수 있으므로,
-  // 일치(=)/불일치(≠)가 하나라도 있으면 식(filter_expression) 경로로 보내야 연산자가 지켜진다.
-  const needsExactText = allConds.some(
-    c => EXACT_TEXT_FIELDS.has(c.field) && (c.operator === 'equals' || c.operator === 'not_equals') && c.value.trim(),
-  )
+// ─── 이전 형식 변환 (저장된 검색 조건·프리셋) ────────────────────────────────
 
-  // 단순 AND 전용이면 기존 flat payload 사용 (하위 호환)
-  const isSimpleAnd =
-    tree.length <= 1 &&
-    allConds.every(c => c.joinOperator === 'AND') &&
-    !needsExactText
+type LegacyCondition = Omit<ConditionWithJoin, 'operator'> & { operator: string }
 
-  if (isSimpleAnd) {
-    return buildRequestFromConditions(allConds, deviceIds)
-  }
+const RANGE_FIELDS = new Set(['src_ip', 'dst_ip', 'service'])
 
-  const validGroups = tree.filter(g => g.conditions.some(c => c.value.trim()))
-  if (validGroups.length === 0) {
-    return buildRequestFromConditions([], deviceIds)
-  }
-
-  let expr: FilterExprNode
-  try {
-    expr = buildExprNode(validGroups)
-  } catch {
-    return buildRequestFromConditions([], deviceIds)
-  }
-
-  return {
-    device_ids: deviceIds,
-    filter_expression: expr,
-    rule_name: null, rule_name_negate: false,
-    vsys: null, vsys_negate: false,
-    user: null, user_negate: false,
-    application: null, application_negate: false,
-    description: null, description_negate: false,
-    action: null, action_negate: false,
-    enable: null,
-    last_hit_date_from: null, last_hit_date_to: null,
-    src_ips: [], dst_ips: [], src_ips_exact: [], dst_ips_exact: [], services: [],
-    src_names: [], dst_names: [], service_names: [],
-    src_ips_exclude: [], dst_ips_exclude: [], src_ips_exact_exclude: [], dst_ips_exact_exclude: [], services_exclude: [],
-    src_names_exclude: [], dst_names_exclude: [], service_names_exclude: [],
-  }
+/**
+ * 연산자 통일 이전에 저장된 조건을 같은 결과가 나오도록 새 형식으로 바꾼다.
+ * - ≠/미포함 → =/포함 + 제외
+ * - IP '포함'은 겹침이었고, 서비스 '='도 겹침이었다
+ * - 마지막 매칭 시작/종료 → 마지막 매칭 이후/이전
+ * - 섞여 있던 AND/OR은 첫 연결로 통일한다 (섞인 식은 표현할 수 없음)
+ */
+export function migrateLegacyTree(tree: unknown): FilterTree {
+  if (!Array.isArray(tree)) return []
+  const groups = (tree as { id?: string; joinOperator?: 'AND' | 'OR'; conditions?: LegacyCondition[] }[])
+    .filter(g => Array.isArray(g.conditions) && g.conditions.length > 0)
+  const outer = groups[0]?.joinOperator ?? 'AND'
+  return groups.map(g => {
+    const inner = g.conditions![0].joinOperator ?? 'AND'
+    return {
+      id: g.id ?? generateId(),
+      joinOperator: outer,
+      conditions: g.conditions!.map(c => {
+        let { field, operator } = c
+        let negate = !!c.negate
+        if (operator === 'not_equals') { operator = 'equals'; negate = true }
+        if (operator === 'not_contains') { operator = 'contains'; negate = true }
+        if (RANGE_FIELDS.has(field) && operator === 'contains') operator = 'overlaps'
+        if (field === 'service' && operator === 'equals') operator = 'overlaps'
+        if (field === 'last_hit_from') { field = 'last_hit'; operator = 'gte' }
+        if (field === 'last_hit_to') { field = 'last_hit'; operator = 'lte' }
+        return { field, operator: operator as OperatorKey, value: c.value ?? '', negate, joinOperator: inner }
+      }),
+    }
+  })
 }

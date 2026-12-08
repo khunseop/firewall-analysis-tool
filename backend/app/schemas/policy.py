@@ -8,8 +8,12 @@ from datetime import datetime
 class FilterLeafNode(BaseModel):
     type: Literal['LEAF']
     field: str
-    operator: Literal['contains', 'equals', 'not_equals', 'not_contains', 'gte', 'lte', 'only_within']
-    value: str
+    # 같은 연산자는 모든 필드에서 같은 뜻 — crud_policy._evaluate_leaf 참고.
+    # not_equals/not_contains는 이전 버전 화면 호환용(= negate=True)
+    operator: Literal['contains', 'equals', 'within', 'overlaps', 'only_within', 'gte', 'lte', 'is_empty',
+                      'not_equals', 'not_contains']
+    value: str = ''
+    negate: bool = False
 
 class FilterGroupNode(BaseModel):
     type: Literal['AND', 'OR']

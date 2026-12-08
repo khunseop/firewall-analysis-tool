@@ -494,7 +494,7 @@ export function PoliciesPage() {
           joinOperator: 'AND',
           conditions: [
             { field: 'src_name', operator: 'equals' as const, value: objName, joinOperator: 'OR' as const },
-            { field: 'dst_name', operator: 'equals' as const, value: objName, joinOperator: 'AND' as const },
+            { field: 'dst_name', operator: 'equals' as const, value: objName, joinOperator: 'OR' as const },
           ],
         }]
       } else {
@@ -503,8 +503,8 @@ export function PoliciesPage() {
         if (srcName)  newConds.push({ field: 'src_name', operator: 'equals' as const, value: srcName })
         if (dstName)  newConds.push({ field: 'dst_name', operator: 'equals' as const, value: dstName })
         if (svcName)  newConds.push({ field: 'service_name', operator: 'equals' as const, value: svcName })
-        if (srcIp)    newConds.push({ field: 'src_ip', operator: 'contains' as const, value: srcIp })
-        if (dstIp)    newConds.push({ field: 'dst_ip', operator: 'contains' as const, value: dstIp })
+        if (srcIp)    newConds.push({ field: 'src_ip', operator: 'overlaps' as const, value: srcIp })
+        if (dstIp)    newConds.push({ field: 'dst_ip', operator: 'overlaps' as const, value: dstIp })
         newTree = conditionsToFilterTree(newConds)
       }
       setFilterTree(newTree)

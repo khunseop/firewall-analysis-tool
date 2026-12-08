@@ -26,8 +26,9 @@ export interface Policy {
 export interface FilterLeafNode {
   type: 'LEAF'
   field: string
-  operator: 'contains' | 'equals' | 'not_equals' | 'not_contains' | 'gte' | 'lte' | 'only_within'
+  operator: 'equals' | 'contains' | 'overlaps' | 'within' | 'only_within' | 'gte' | 'lte' | 'is_empty'
   value: string
+  negate?: boolean
 }
 export interface FilterGroupNode {
   type: 'AND' | 'OR'

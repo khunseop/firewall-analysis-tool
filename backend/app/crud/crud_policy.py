@@ -109,7 +109,8 @@ def _id_notin_clause(ids: set) -> ClauseElement:
 
 
 async def _addr_policy_ids(
-    db: AsyncSession, device_ids: List[int], direction: str, ip_list: list, exact: bool = False
+    db: AsyncSession, device_ids: List[int], direction: str, ip_list: list, exact: bool = False,
+    mode: Optional[str] = None,
 ) -> set:
     """IP 토큰 목록과 겹치는(exact=True면 정확 일치하는) 정책 ID 집합.
 
@@ -121,16 +122,10 @@ async def _addr_policy_ids(
         _, start, end = parse_ipv4_numeric(ip_str)
         if start is None or end is None:
             continue
-        if exact:
-            conds.append(and_(
-                models.PolicyAddressMember.ip_start == start,
-                models.PolicyAddressMember.ip_end == end,
-            ))
-        else:
-            conds.append(and_(
-                models.PolicyAddressMember.ip_start <= end,
-                models.PolicyAddressMember.ip_end >= start,
-            ))
+        conds.append(_range_cond(
+            models.PolicyAddressMember.ip_start, models.PolicyAddressMember.ip_end,
+            start, end, mode or ('equals' if exact else 'overlaps'),
+        ))
     if not conds:
         return set()
     q = select(models.PolicyAddressMember.policy_id).where(
@@ -220,99 +215,157 @@ async def _svc_policy_ids(db: AsyncSession, device_ids: List[int], token_list: l
     return set(r.scalars().all())
 
 
+def _range_cond(lo_col, hi_col, start: int, end: int, mode: str) -> ClauseElement:
+    """멤버 범위 [lo_col, hi_col]과 입력 범위 [start, end]의 관계 조건.
+
+    equals: 정확히 같음 / within: 멤버가 입력 범위 안 / overlaps: 겹침(입력을 감싸는 넓은 범위 포함)
+    """
+    if mode == 'equals':
+        return and_(lo_col == start, hi_col == end)
+    if mode == 'within':
+        return and_(lo_col >= start, hi_col <= end)
+    return and_(lo_col <= end, hi_col >= start)
+
+
+def _svc_token(token: str) -> Optional[tuple]:
+    """'tcp/443', '443', '8000-8080', 'any' → (protocol|None, start, end). 포트로 해석 안 되면 None."""
+    proto, ports = None, token.strip()
+    if '/' in ports:
+        p, ports = ports.split('/', 1)
+        proto = p.strip().lower()
+        if proto == 'any':
+            proto = None
+    start, end = parse_port_numeric(ports.strip())
+    if start is None or end is None:
+        return None
+    if token.strip().lower() == 'any':
+        return ('any', 0, 65535)
+    return (proto, start, end)
+
+
+def _svc_member_cond(proto: Optional[str], start: int, end: int, mode: str) -> ClauseElement:
+    M = models.PolicyServiceMember
+    mproto = func.lower(M.protocol)
+    port = _range_cond(M.port_start, M.port_end, start, end, mode)
+    if proto == 'any':                       # 'any' 서비스 자체를 찾음
+        return and_(mproto == 'any', port) if mode == 'equals' else port
+    if mode == 'overlaps':
+        # 서비스가 any인 정책도 그 프로토콜/포트를 허용하므로 겹침에 포함한다
+        allowed = [proto, 'any'] if proto else ['tcp', 'udp', 'any']
+    else:
+        allowed = [proto] if proto else ['tcp', 'udp']
+    return and_(port, mproto.in_(allowed))
+
+
+async def _svc_ids(db: AsyncSession, device_ids: List[int], tokens: list, mode: str) -> Optional[set]:
+    """서비스 조건에 맞는 정책 ID 집합. 포트로 해석되는 값이 하나도 없으면 None(조건 없음)."""
+    M = models.PolicyServiceMember
+    parsed = [t for t in (_svc_token(x) for x in tokens) if t]
+    if not parsed:
+        return None
+    base = (M.device_id.in_(device_ids),)
+    if mode != 'only_within':
+        q = select(M.policy_id).where(*base, or_(*[_svc_member_cond(*t, mode) for t in parsed])).distinct()
+        return set((await db.execute(q)).scalars().all())
+    ids: set = set()
+    for t in parsed:  # 토큰마다 '범위 안 멤버 보유' - '범위 밖 멤버 보유'
+        inside = _svc_member_cond(*t, 'within')
+        has = set((await db.execute(select(M.policy_id).where(*base, inside).distinct())).scalars().all())
+        out = set((await db.execute(select(M.policy_id).where(
+            *base, or_(M.port_start.is_(None), ~inside)).distinct())).scalars().all())
+        ids |= has - out
+    return ids
+
+
+# 이전 버전 화면이 보내던 부정 연산자 → (연산자, negate)
+_LEGACY_NEGATIVE = {'not_equals': 'equals', 'not_contains': 'contains'}
+
+
 async def _evaluate_leaf(
     db: AsyncSession,
     device_ids: List[int],
     node: FilterLeafNode,
 ) -> Optional[ClauseElement]:
-    """LEAF 노드를 SQLAlchemy ColumnElement로 변환. 인덱스 테이블 조회 결과는 Policy.id.in_() 형태로 반환."""
+    """LEAF 노드를 WHERE 절로 변환한다. 같은 연산자는 모든 필드에서 같은 뜻이고, '아님'은 negate로 표현한다.
+
+    - 텍스트: equals(전체 일치, 대소문자 무시) / contains(글자 포함)
+      목록 필드(객체명·애플리케이션·사용자)의 equals는 항목 하나가 정확히 같음
+    - IP·서비스: equals / within / overlaps / only_within (_range_cond 참고)
+    - negate는 값이 비어 있는(NULL) 정책을 빼지 않는다
+    """
     field, op, value = node.field, node.operator, node.value.strip()
-    if not value:
-        return None
+    negate = bool(getattr(node, 'negate', False))
+    if op in _LEGACY_NEGATIVE:
+        op, negate = _LEGACY_NEGATIVE[op], True
 
-    is_not = op in ('not_equals', 'not_contains')
-    is_exact = op in ('equals', 'not_equals')
+    def _neg(clause):
+        return ~clause if negate else clause
 
-    # ─── 직접 컬럼 필드 ───────────────────────────────────────────────────────
-    ILIKE_COLS = {
-        'rule_name': Policy.rule_name,
-        'vsys': Policy.vsys,
-        'user': Policy.user,
-        'application': Policy.application,
-        'description': Policy.description,
-    }
-    ILIKE_NAME_COLS = {
-        'src_name': Policy.source,
-        'dst_name': Policy.destination,
-        'service_name': Policy.service,
-    }
-
-    if field in ILIKE_COLS:
-        col = ILIKE_COLS[field]
-        vals = [v.strip() for v in value.split(',') if v.strip()]
-        if not vals:
-            return None
-        if is_exact:
-            clauses = [func.lower(col) == v.lower() for v in vals]
-            combined = or_(*clauses) if len(clauses) > 1 else clauses[0]
-            return ~combined if is_not else combined
-        else:
-            clauses = [col.ilike(f'%{_escape_like(v)}%', escape='\\') for v in vals]
-            combined = or_(*clauses) if len(clauses) > 1 else clauses[0]
-            return ~combined if is_not else combined
-
-    if field in ILIKE_NAME_COLS:
-        col = ILIKE_NAME_COLS[field]
-        vals = [v.strip() for v in value.split(',') if v.strip()]
-        if not vals:
-            return None
-        if is_exact:
-            combined = _name_list_exact_clause(col, vals)
-            return ~combined if is_not else combined
-        else:
-            clauses = [col.ilike(f'%{_escape_like(v)}%', escape='\\') for v in vals]
-            combined = or_(*clauses) if len(clauses) > 1 else clauses[0]
-            return ~combined if is_not else combined
-
-    if field == 'action':
-        clause = func.lower(Policy.action) == value.lower()
-        return ~clause if is_not else clause
-
-    if field == 'enable':
-        return Policy.enable == (value.lower() == 'true')
-
-    if field in ('last_hit_from', 'last_hit_to'):
+    # ─── 마지막 매칭 ─────────────────────────────────────────────────────────
+    if field in ('last_hit', 'last_hit_from', 'last_hit_to'):
+        if op == 'is_empty':
+            return Policy.last_hit_date.is_(None)
         try:
             dt = datetime.strptime(value, '%Y-%m-%d')
         except ValueError:
             return None
-        return Policy.last_hit_date >= dt if field == 'last_hit_from' else Policy.last_hit_date <= dt
+        if field == 'last_hit_from' or op == 'gte':
+            return Policy.last_hit_date >= dt
+        return Policy.last_hit_date <= dt
 
-    # ─── 인덱스 기반 필드 (PolicyAddressMember) ──────────────────────────────
+    if not value:
+        return None
+    vals = [v.strip() for v in value.split(',') if v.strip()]
+    if not vals:
+        return None
+
+    SINGLE_TEXT = {
+        'rule_name': Policy.rule_name,
+        'vsys': Policy.vsys,
+        'description': Policy.description,
+        'action': Policy.action,
+    }
+    LIST_TEXT = {
+        'src_name': Policy.source,
+        'dst_name': Policy.destination,
+        'service_name': Policy.service,
+        'user': Policy.user,
+        'application': Policy.application,
+    }
+
+    if field in SINGLE_TEXT or field in LIST_TEXT:
+        col = func.coalesce(SINGLE_TEXT.get(field, LIST_TEXT.get(field)), '')
+        if op == 'equals':
+            if field in LIST_TEXT:
+                clause = _name_list_exact_clause(col, vals)
+            else:
+                clause = or_(*[func.lower(col) == v.lower() for v in vals])
+        else:
+            clause = or_(*[col.ilike(f'%{_escape_like(v)}%', escape='\\') for v in vals])
+        return _neg(clause)
+
+    if field == 'enable':
+        return Policy.enable == (value.lower() == 'true')
+
+    # ─── 인덱스 기반 필드 ─────────────────────────────────────────────────────
+    mode = {'contains': 'overlaps'}.get(op, op)   # 이전 버전 IP '포함'은 겹침이었다
+    if mode not in ('equals', 'within', 'overlaps', 'only_within'):
+        return None
     if field in ('src_ip', 'dst_ip'):
         direction = 'source' if field == 'src_ip' else 'destination'
-        ip_tokens = [v.strip() for v in value.split(',') if v.strip()]
-        if not ip_tokens:
-            return None
-        if op == 'only_within':
-            ids = await _addr_only_within_ids(db, device_ids, direction, ip_tokens)
+        if mode == 'only_within':
+            ids = await _addr_only_within_ids(db, device_ids, direction, vals)
         else:
-            ids = await _addr_policy_ids(db, device_ids, direction, ip_tokens, exact=is_exact)
-        if is_not:
-            return _id_notin_clause(ids) if ids else None
-        return _id_in_clause(ids)
-
-    # ─── 인덱스 기반 필드 (PolicyServiceMember) ──────────────────────────────
-    if field == 'service':
-        svc_tokens = [v.strip() for v in value.split(',') if v.strip()]
-        if not svc_tokens:
+            ids = await _addr_policy_ids(db, device_ids, direction, vals, mode=mode)
+    elif field == 'service':
+        ids = await _svc_ids(db, device_ids, vals, mode)
+        if ids is None:
             return None
-        svc_ids = await _svc_policy_ids(db, device_ids, svc_tokens) or set()
-        if is_not:
-            return _id_notin_clause(svc_ids) if svc_ids else None
-        return _id_in_clause(svc_ids)
-
-    return None
+    else:
+        return None
+    if negate:
+        return _id_notin_clause(ids) if ids else None
+    return _id_in_clause(ids)
 
 
 async def _evaluate_expr_tree(
