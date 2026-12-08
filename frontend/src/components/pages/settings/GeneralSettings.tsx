@@ -10,6 +10,7 @@ import { useReportDirty } from './dirtyContext'
 /** 설정 키별 화면 이름·검증. 목록에 없는 키는 키 이름을 그대로 보여준다. */
 const SETTING_META: Record<string, { label: string; integerMin?: number }> = {
   sync_parallel_limit: { label: '동기화 병렬 처리 개수', integerMin: 1 },
+  notification_log_retention_days: { label: '활동 로그 보존 일수', integerMin: 1 },
 }
 
 function fieldError(key: string, value: string): string | null {

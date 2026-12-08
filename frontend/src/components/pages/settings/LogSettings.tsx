@@ -44,7 +44,7 @@ export function LogSettings() {
       <section aria-labelledby={`${uid}-title`} className="rounded-lg border border-ds-error/30 px-4 py-4">
         <h3 id={`${uid}-title`} className="text-13 font-semibold text-ds-on-surface">활동 로그 삭제</h3>
         <p className="text-xs text-ds-on-surface-variant mt-0.5 mb-4">
-          지정한 일수보다 오래된 활동 로그(알림 기록)를 지금 삭제합니다. 자동으로 예약되어 실행되지는 않으며, 버튼을 누를 때만 실행됩니다.
+          지정한 일수보다 오래된 활동 로그(알림 기록)를 지금 바로 삭제합니다. 이와 별도로 매일 자정, 일반 설정의 '활동 로그 보존 일수'(기본 90일)보다 오래된 로그는 자동으로 삭제됩니다.
         </p>
         <div className="flex flex-wrap items-start gap-3">
           <div>

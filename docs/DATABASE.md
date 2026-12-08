@@ -290,7 +290,7 @@
 ### `settings` Table (애플리케이션 설정)
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `key` | `VARCHAR` | `PRIMARY KEY` | 설정 키 (예: sync_parallel_limit, risky_ports, policy_builder_defaults) |
+| `key` | `VARCHAR` | `PRIMARY KEY` | 설정 키 (예: sync_parallel_limit, notification_log_retention_days, risky_ports, policy_builder_defaults) |
 | `value` | `VARCHAR` | `NOT NULL` | 설정 값 |
 
 ### `sync_schedules` Table (동기화 스케줄)
