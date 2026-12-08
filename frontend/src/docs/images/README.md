@@ -17,3 +17,6 @@
 | dashboard.png | `/` | 장비 5대 동기화 완료(1대 실패 상태여도 됨) |
 | devices.png | `/devices` | 첫 장비 선택, **더 보기** 메뉴 열림 |
 | device-form.png | `/devices` → 장비 등록 → 직접 입력 | 빈 양식 |
+| policy-search.png | `/policies` | 장비 전체 선택, 상세 검색 열고 목적지 IP `=` `172.16.79.110` 검색 |
+| policy-detail.png | `/policies` | 위 검색 결과 첫 행 클릭(상세 패널 열림) |
+| objects.png | `/objects` | 장비 전체 선택, 네트워크 객체 탭, 로딩 완료 후 |
