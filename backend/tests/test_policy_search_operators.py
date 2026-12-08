@@ -143,3 +143,19 @@ def test_legacy_negative_operators_still_accepted():
     """이전 버전 화면이 보낸 요청(≠/미포함)도 계속 동작한다."""
     assert _search(L("rule_name", "not_equals", "web-01")) == {2, 3}
     assert _search(L("rule_name", "not_contains", "web")) == {3}
+
+
+# ─── 콤마 값 개수 ──────────────────────────────────────────────────────────
+# 콤마 값을 OR로 한 줄로 이으면 SQLite 식 깊이 상한(1000)에 걸려 약 990개부터 검색이 실패했다.
+
+def test_many_comma_values():
+    n = 5000
+    names = ", ".join(["web-01"] + [f"r{i}" for i in range(n)])
+    assert _search(L("rule_name", "contains", names)) == {1, 2}
+    assert _search(L("rule_name", "equals", names)) == {1}
+    assert _search(L("application", "equals", ", ".join(["database"] + [f"a{i}" for i in range(n)]))) == {1}
+    ips = ", ".join(["10.1.1.5"] + [f"172.{i // 256 % 256}.{i % 256}.1" for i in range(n)])
+    assert _search(L("dst_ip", "equals", ips)) == {1}
+    assert _search(L("dst_ip", "overlaps", ips)) == {1, 2, 3}
+    svcs = ", ".join(["tcp/443"] + [f"udp/{i % 60000 + 1000}" for i in range(n)])
+    assert _search(L("service", "equals", svcs)) == {1}

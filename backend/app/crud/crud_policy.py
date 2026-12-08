@@ -2,7 +2,7 @@ import logging
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import delete, update, func, or_, and_
+from sqlalchemy import delete, update, func, or_, and_, case
 from sqlalchemy.sql import exists
 from sqlalchemy.sql.elements import ClauseElement
 
@@ -22,13 +22,36 @@ def _escape_like(value: str) -> str:
     return value.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
 
 
+# 콤마 값을 OR로 한 줄로 이으면 SQLite 식 깊이 상한(1000)에 걸려 값 약 1,000개부터 검색이 실패한다.
+# 한 줄 OR은 이 개수 이하로 끊는다. 한 줄 OR이 가장 빠르므로(인덱스 최적화·단락 평가) 상한에 여유만 두고 크게 잡는다
+# (WHERE의 다른 AND/OR 조건도 깊이를 쓴다).
+_OR_CHUNK = 800
+
+
+def _chunks(items: list, size: int = _OR_CHUNK) -> list:
+    return [items[i:i + size] for i in range(0, len(items), size)]
+
+
+def _or_all(clauses) -> ClauseElement:
+    """조건들을 OR로 묶는다. _OR_CHUNK개 이하는 한 줄 OR 그대로, 넘으면
+    CASE WHEN (묶음1 OR) THEN 1 WHEN (묶음2 OR) THEN 1 … ELSE 0 END 로 만든다.
+
+    SQLAlchemy는 or_ 안의 or_(괄호 포함)를 한 줄로 펴 버리므로 중첩을 유지할 다른 경계가 필요하다.
+    CASE는 맞는 묶음을 만나면 나머지를 평가하지 않아 한 줄 OR처럼 빠르다(coalesce로 감싸면 3배 느려졌다).
+    """
+    clauses = list(clauses)
+    if len(clauses) <= _OR_CHUNK:
+        return or_(*clauses)
+    return case(*[(or_(*c), True) for c in _chunks(clauses)], else_=False)
+
+
 def _name_list_exact_clause(col, values: List[str]) -> ClauseElement:
     """콤마 구분 객체 목록 컬럼(source/destination/service)에서 개별 객체가 values 중 하나와
     정확히 일치하는(대소문자 무시) 행을 매칭. 구분자는 ',' 와 ', ' 모두 허용.
     """
     wrapped = ',' + func.replace(func.lower(col), ', ', ',') + ','
     clauses = [wrapped.like(f'%,{_escape_like(v.lower())},%', escape='\\') for v in values]
-    return or_(*clauses) if len(clauses) > 1 else clauses[0]
+    return _or_all(clauses) if len(clauses) > 1 else clauses[0]
 
 
 async def get_policy(db: AsyncSession, policy_id: int):
@@ -96,7 +119,7 @@ def _id_in_clause(ids: set) -> ClauseElement:
     if len(id_list) <= _SQLITE_IN_CHUNK:
         return Policy.id.in_(id_list)
     chunks = [id_list[i:i + _SQLITE_IN_CHUNK] for i in range(0, len(id_list), _SQLITE_IN_CHUNK)]
-    return or_(*[Policy.id.in_(c) for c in chunks])
+    return _or_all([Policy.id.in_(c) for c in chunks])
 
 
 def _id_notin_clause(ids: set) -> ClauseElement:
@@ -126,15 +149,16 @@ async def _addr_policy_ids(
             models.PolicyAddressMember.ip_start, models.PolicyAddressMember.ip_end,
             start, end, mode or ('equals' if exact else 'overlaps'),
         ))
-    if not conds:
-        return set()
-    q = select(models.PolicyAddressMember.policy_id).where(
-        models.PolicyAddressMember.device_id.in_(device_ids),
-        models.PolicyAddressMember.direction == direction,
-        or_(*conds),
-    ).distinct()
-    r = await db.execute(q)
-    return set(r.scalars().all())
+    # 값이 많으면 묶음마다 따로 조회해 합친다 — 묶음 안은 한 줄 OR이라 인덱스 최적화가 유지된다
+    ids: set = set()
+    for chunk in _chunks(conds):
+        q = select(models.PolicyAddressMember.policy_id).where(
+            models.PolicyAddressMember.device_id.in_(device_ids),
+            models.PolicyAddressMember.direction == direction,
+            or_(*chunk),
+        ).distinct()
+        ids |= set((await db.execute(q)).scalars().all())
+    return ids
 
 
 async def _addr_only_within_ids(
@@ -209,7 +233,7 @@ async def _svc_policy_ids(db: AsyncSession, device_ids: List[int], token_list: l
         return None
     q = select(models.PolicyServiceMember.policy_id).where(
         models.PolicyServiceMember.device_id.in_(device_ids),
-        or_(*conds),
+        _or_all(conds),
     ).distinct()
     r = await db.execute(q)
     return set(r.scalars().all())
@@ -265,8 +289,11 @@ async def _svc_ids(db: AsyncSession, device_ids: List[int], tokens: list, mode: 
         return None
     base = (M.device_id.in_(device_ids),)
     if mode != 'only_within':
-        q = select(M.policy_id).where(*base, or_(*[_svc_member_cond(*t, mode) for t in parsed])).distinct()
-        return set((await db.execute(q)).scalars().all())
+        ids: set = set()
+        for chunk in _chunks(parsed):  # 묶음별 조회 (_addr_policy_ids 참고)
+            q = select(M.policy_id).where(*base, or_(*[_svc_member_cond(*t, mode) for t in chunk])).distinct()
+            ids |= set((await db.execute(q)).scalars().all())
+        return ids
     ids: set = set()
     for t in parsed:  # 토큰마다 '범위 안 멤버 보유' - '범위 밖 멤버 보유'
         inside = _svc_member_cond(*t, 'within')
@@ -335,14 +362,14 @@ async def _evaluate_leaf(
 
     if field in SINGLE_TEXT or field in LIST_TEXT:
         col = func.coalesce(SINGLE_TEXT.get(field, LIST_TEXT.get(field)), '')
+        if op == 'equals' and field in SINGLE_TEXT:
+            return _neg(func.lower(col).in_([v.lower() for v in vals]))
+
         if op == 'equals':
-            if field in LIST_TEXT:
-                clause = _name_list_exact_clause(col, vals)
-            else:
-                clause = or_(*[func.lower(col) == v.lower() for v in vals])
+            clauses = [_name_list_exact_clause(col, [v]) for v in vals]
         else:
-            clause = or_(*[col.ilike(f'%{_escape_like(v)}%', escape='\\') for v in vals])
-        return _neg(clause)
+            clauses = [col.ilike(f'%{_escape_like(v)}%', escape='\\') for v in vals]
+        return _neg(_or_all(clauses))
 
     if field == 'enable':
         return Policy.enable == (value.lower() == 'true')
@@ -389,7 +416,7 @@ async def _evaluate_expr_tree(
     if len(child_clauses) == 1:
         return child_clauses[0]
 
-    return and_(*child_clauses) if node.type == 'AND' else or_(*child_clauses)
+    return and_(*child_clauses) if node.type == 'AND' else _or_all(child_clauses)
 
 
 async def search_policies(db: AsyncSession, req: schemas.PolicySearchRequest) -> List[Policy]:
@@ -428,7 +455,7 @@ async def search_policies(db: AsyncSession, req: schemas.PolicySearchRequest) ->
                 # NOT (A OR B) = NOT A AND NOT B
                 stmt = stmt.where(and_(*[~Policy.rule_name.ilike(f'%{_escape_like(n)}%', escape='\\') for n in names]))
             else:
-                stmt = stmt.where(or_(*[Policy.rule_name.ilike(f'%{_escape_like(n)}%', escape='\\') for n in names]))
+                stmt = stmt.where(_or_all([Policy.rule_name.ilike(f'%{_escape_like(n)}%', escape='\\') for n in names]))
     if req.user:
         stmt = stmt.where(_text_filter(Policy.user, req.user, req.user_negate))
     if req.application:
@@ -504,19 +531,19 @@ async def search_policies(db: AsyncSession, req: schemas.PolicySearchRequest) ->
     if req.src_names:
         valid_src_names = [n.strip() for n in req.src_names if n.strip()]
         if valid_src_names:
-            stmt = stmt.where(or_(*[Policy.source.ilike(f'%{_escape_like(n)}%', escape='\\') for n in valid_src_names]))
+            stmt = stmt.where(_or_all([Policy.source.ilike(f'%{_escape_like(n)}%', escape='\\') for n in valid_src_names]))
 
     # 목적지 객체명 필터 — Policy.destination ILIKE
     if req.dst_names:
         valid_dst_names = [n.strip() for n in req.dst_names if n.strip()]
         if valid_dst_names:
-            stmt = stmt.where(or_(*[Policy.destination.ilike(f'%{_escape_like(n)}%', escape='\\') for n in valid_dst_names]))
+            stmt = stmt.where(_or_all([Policy.destination.ilike(f'%{_escape_like(n)}%', escape='\\') for n in valid_dst_names]))
 
     # 서비스 객체명 필터 — Policy.service ILIKE (인덱서가 원본 서비스 객체명을 보존하지 않으므로)
     if req.service_names:
         valid_svc_names = [n.strip() for n in req.service_names if n.strip()]
         if valid_svc_names:
-            stmt = stmt.where(or_(*[Policy.service.ilike(f'%{_escape_like(n)}%', escape='\\') for n in valid_svc_names]))
+            stmt = stmt.where(_or_all([Policy.service.ilike(f'%{_escape_like(n)}%', escape='\\') for n in valid_svc_names]))
 
     # 모든 개별 인덱스 필터(IP, Service) 결과의 교집합(Intersection)을 최종 정책 ID 목록으로 확정
     if list_of_policy_id_sets:
@@ -557,17 +584,17 @@ async def search_policies(db: AsyncSession, req: schemas.PolicySearchRequest) ->
     if req.src_names_exclude:
         valid = [n.strip() for n in req.src_names_exclude if n.strip()]
         if valid:
-            stmt = stmt.where(~or_(*[Policy.source.ilike(f'%{_escape_like(n)}%', escape='\\') for n in valid]))
+            stmt = stmt.where(~_or_all([Policy.source.ilike(f'%{_escape_like(n)}%', escape='\\') for n in valid]))
 
     if req.dst_names_exclude:
         valid = [n.strip() for n in req.dst_names_exclude if n.strip()]
         if valid:
-            stmt = stmt.where(~or_(*[Policy.destination.ilike(f'%{_escape_like(n)}%', escape='\\') for n in valid]))
+            stmt = stmt.where(~_or_all([Policy.destination.ilike(f'%{_escape_like(n)}%', escape='\\') for n in valid]))
 
     if req.service_names_exclude:
         valid = [n.strip() for n in req.service_names_exclude if n.strip()]
         if valid:
-            stmt = stmt.where(~or_(*[Policy.service.ilike(f'%{_escape_like(n)}%', escape='\\') for n in valid]))
+            stmt = stmt.where(~_or_all([Policy.service.ilike(f'%{_escape_like(n)}%', escape='\\') for n in valid]))
 
     # Ordering: device -> vsys -> seq -> rule_name
     stmt = stmt.order_by(Policy.device_id.asc(), Policy.vsys.asc(), Policy.seq.asc(), Policy.rule_name.asc())
