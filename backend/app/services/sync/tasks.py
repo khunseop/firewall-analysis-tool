@@ -99,10 +99,15 @@ async def _run_with_retry(coro_func, *args, retries: int = 3, base_delay: float 
             await asyncio.sleep(delay)
 
 
+# 사용이력 수집(_merge_hit_dates)이 채우는 정책 필드
+_HIT_FIELDS = ('last_hit_date', 'hit_count', 'first_hit_date', 'unused_days', 'rule_create_date')
+
+
 async def sync_data_task(
     device_id: int,
     data_type: str,
     items_to_sync: List[Any],
+    preserve_hit_fields: bool = False,
 ) -> None:
     """
     특정 장비의 데이터(정책, 객체 등)를 데이터베이스와 대량(Bulk) 동기화합니다.
@@ -119,6 +124,8 @@ async def sync_data_task(
         device_id (int): 대상 방화벽 장비 ID
         data_type (str): 동기화할 데이터 유형 (policies, network_objects 등)
         items_to_sync (List[Any]): 수집되어 Pydantic 모델로 변환된 데이터 리스트
+        preserve_hit_fields (bool): 이번 동기화에서 사용이력 수집이 실패한 경우 True.
+            기존 정책의 사용이력 필드(_HIT_FIELDS)를 건드리지 않고 그대로 둔다.
     """
     logging.info(f"Starting sync for device_id: {device_id}, data_type: {data_type}")
 
@@ -173,7 +180,11 @@ async def sync_data_task(
 
                     # 2-1. 정책 데이터의 경우 '마지막 히트 일시(last_hit_date)' 변경 별도 체크
                     is_hit_date_changed = False
-                    if data_type == "policies":
+                    if data_type == "policies" and preserve_hit_fields:
+                        # 수집 실패로 값이 비어 들어온 것이지 실제로 사용이력이 사라진 것이 아니다.
+                        for field in _HIT_FIELDS:
+                            update_data.pop(field, None)
+                    elif data_type == "policies":
                         old_hit_date = getattr(existing_item, 'last_hit_date', None)
                         # exclude_unset=True로 누락될 수 있으므로 직접 접근
                         new_hit_date = getattr(new_item, 'last_hit_date', None)
@@ -755,6 +766,8 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
 
             # 5. 후처리: 정책 히트(사용 이력) 정보 수집 (Palo Alto 전용)
             collect_hit_date = getattr(device, 'collect_last_hit_date', True) if device else True
+            # 사용이력 수집이 실패하면 기존 최근 사용일을 지우지 않도록 DB 반영 단계에 알린다
+            hit_collection_failed = False
             
             if device.vendor == 'paloalto' and collect_hit_date:
                 logging.info(f"[orchestrator] Palo Alto device detected. Starting last_hit_date collection for device_id={device_id}")
@@ -784,6 +797,7 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
                         # 이전에는 이력이 있었는데 이번 수집 결과가 전부 비어있다면(파싱 실패 등)
                         # 조용히 기존 값을 지우지 말고 경고를 남긴다.
                         if previous_hit_date_count > 0 and new_hit_date_count == 0:
+                            hit_collection_failed = True
                             logging.warning(
                                 f"[orchestrator] Usage history collected but all last_hit_date values are empty "
                                 f"for device {device_id} (previously {previous_hit_date_count} populated)."
@@ -792,7 +806,7 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
                                 await log_activity(
                                     db,
                                     title="사용이력 수집 이상 감지",
-                                    message=f"'{device.name}' 사용이력 수집 결과가 모두 비어 있습니다 (이전 {previous_hit_date_count}건 보유). 장비 연결/자격 증명을 확인하세요.",
+                                    message=f"'{device.name}' 사용이력 수집 결과가 모두 비어 있습니다 (이전 {previous_hit_date_count}건 보유). 기존 사용이력은 그대로 유지됩니다. 장비 연결/자격 증명을 확인하세요.",
                                     type="warning",
                                     category="sync",
                                     device_id=device_id,
@@ -800,6 +814,7 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
                                 )
                     elif previous_hit_date_count > 0:
                         # 수집 자체가 완전히 비어 반환된 경우 (예외는 아니지만 사실상 실패)
+                        hit_collection_failed = True
                         logging.warning(
                             f"[orchestrator] No usage history collected for device {device_id}, "
                             f"but device previously had {previous_hit_date_count} populated records."
@@ -808,19 +823,20 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
                             await log_activity(
                                 db,
                                 title="사용이력 수집 실패",
-                                message=f"'{device.name}' 사용이력을 수집하지 못했습니다 (이전 {previous_hit_date_count}건 보유). 장비 연결/자격 증명을 확인하세요.",
+                                message=f"'{device.name}' 사용이력을 수집하지 못했습니다 (이전 {previous_hit_date_count}건 보유). 기존 사용이력은 그대로 유지됩니다. 장비 연결/자격 증명을 확인하세요.",
                                 type="warning",
                                 category="sync",
                                 device_id=device_id,
                                 device_name=device.name,
                             )
                 except Exception as e:
+                    hit_collection_failed = True
                     logging.warning(f"Failed to collect hit dates for device {device_id}: {e}. Continuing sync...", exc_info=True)
                     async with SessionLocal() as db:
                         await log_activity(
                             db,
                             title="사용이력 수집 실패",
-                            message=f"'{device.name}' 사용이력 수집 중 오류가 발생했습니다: {str(e)[:200]}",
+                            message=f"'{device.name}' 사용이력 수집 중 오류가 발생했습니다(기존 사용이력은 유지): {str(e)[:200]}",
                             type="warning",
                             category="sync",
                             device_id=device_id,
@@ -835,7 +851,10 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
                 df["device_id"] = device_id
                 # DataFrame을 Pydantic 모델로 변환하여 동기화 작업 전달
                 items_to_sync = dataframe_to_pydantic(df, schema_create)
-                await _run_with_retry(sync_data_task, device_id, data_type, items_to_sync)
+                await _run_with_retry(
+                    sync_data_task, device_id, data_type, items_to_sync,
+                    preserve_hit_fields=(data_type == "policies" and hit_collection_failed),
+                )
 
             # 7. 정책 인덱싱 및 마무리
             await _index_and_finalize(device_id)
