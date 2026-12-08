@@ -137,7 +137,7 @@ class SyncScheduler:
         return {"device_id": device_id, "device_name": name, "status": "failure" if error else "success", "error": error}
 
     async def execute_schedule(self, schedule_id: int, already_marked: bool = False) -> None:
-        """스케줄에 속한 장비를 순서대로 동기화하고 장비별 결과를 기록한다. 예약 실행과 '지금 실행'이 공유한다."""
+        """스케줄에 속한 장비를 (병렬 한도 안에서 동시에) 동기화하고 장비별 결과를 기록한다. 예약 실행과 '지금 실행'이 공유한다."""
         if not already_marked and not self.mark_running(schedule_id):
             logger.warning(f"Schedule (ID: {schedule_id}) is already running — skipped")
             return
@@ -149,9 +149,9 @@ class SyncScheduler:
                 name, device_ids = schedule.name, list(schedule.device_ids)
             logger.info(f"Running scheduled sync for schedule '{name}' (ID: {schedule_id})")
 
-            results: List[dict] = []
-            for device_id in device_ids:
-                results.append(await self._sync_one_device(device_id))
+            # 장비를 동시에 시작한다. 실제 동시 동기화 수는 오케스트레이터가 sync_parallel_limit
+            # 세마포어로 제한하므로, 여기서 한 대씩 기다릴 필요가 없다(결과 순서는 장비 순서 유지).
+            results: List[dict] = list(await asyncio.gather(*(self._sync_one_device(d) for d in device_ids)))
 
             failed = [r for r in results if r["status"] != "success"]
             status = "success" if not failed else ("failure" if len(failed) == len(results) else "partial")

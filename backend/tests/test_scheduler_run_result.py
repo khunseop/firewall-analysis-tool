@@ -96,3 +96,22 @@ def test_sync_one_device_reads_final_device_status(monkeypatch):
 
     device.last_sync_status = "success"
     assert asyncio.run(s._sync_one_device(9))["status"] == "success"
+
+
+def test_devices_run_concurrently_and_keep_order(monkeypatch):
+    """스케줄은 장비를 한 대씩이 아니라 동시에 시작한다(실제 동시 수는 오케스트레이터의 sync_parallel_limit 세마포어가 제한)."""
+    s, rec = _setup(monkeypatch, [_r(1, True), _r(2, True), _r(3, False)])
+    state = {"active": 0, "max": 0}
+
+    async def slow_one(device_id):
+        state["active"] += 1
+        state["max"] = max(state["max"], state["active"])
+        await asyncio.sleep(0.01)
+        state["active"] -= 1
+        return _r(device_id, device_id != 3)
+
+    monkeypatch.setattr(s, "_sync_one_device", slow_one)
+    asyncio.run(s.execute_schedule(1))
+    assert state["max"] == 3
+    assert [r["device_id"] for r in rec["detail"]] == [1, 2, 3]
+    assert rec["status"] == "partial"
