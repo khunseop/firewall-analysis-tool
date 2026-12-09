@@ -859,7 +859,7 @@ export function PoliciesPage() {
 
       {ConfirmDialogElement}
       {showCompare && compareRows.length >= 2 && (
-        <PolicyCompareDialog deviceId={compareRows[0].device_id} rows={compareRows} onClose={() => setShowCompare(false)} />
+        <PolicyCompareDialog deviceId={compareRows[0].device_id} applyPending={editMode} rows={compareRows} onClose={() => setShowCompare(false)} />
       )}
 
       {objectModal && (

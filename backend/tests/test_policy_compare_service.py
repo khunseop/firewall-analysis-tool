@@ -12,12 +12,13 @@ from app.models.network_object import NetworkObject
 from app.models.pending_policy_change import PendingPolicyChange
 from app.models.policy import Policy
 from app.models.service import Service
+from app.models.service_group import ServiceGroup
 from app.services.policy_compare import compare_policies
 
 A, B1 = 1, 2
 
 
-def _run(a_id, b_ids, extra_changes=(), defaults=None):
+def _run(a_id, b_ids, extra_changes=(), defaults=None, apply_pending=True):
     async def main():
         engine = create_async_engine("sqlite+aiosqlite://")
         async with engine.begin() as conn:
@@ -46,7 +47,7 @@ def _run(a_id, b_ids, extra_changes=(), defaults=None):
                     *extra_changes,
                 ])
                 await db.commit()
-                return await compare_policies(db, 1, a_id=a_id, b_ids=b_ids, defaults=defaults)
+                return await compare_policies(db, 1, a_id=a_id, b_ids=b_ids, defaults=defaults, apply_pending=apply_pending)
         finally:
             await engine.dispose()
     return asyncio.run(main())
@@ -120,3 +121,26 @@ def test_blank_fields_of_pending_new_policy_use_cli_defaults():
     user = _field(r, "user")
     assert user["names"]["only_b"] == [{"value": "any", "sources": [-8]}]
     assert _field(r, "from_zone")["names"]["only_b"] == [{"value": "trust", "sources": [-8]}]
+
+
+def test_unresolvable_member_inside_service_group_is_reported():
+    # 포트 없는 서비스(ICMP 등)가 그룹 안에 있으면 범위 비교에서 빠지되 '범위 계산 불가'로 남아야 한다.
+    extra = [
+        Service(device_id=1, name="ping", protocol=None, port=None, is_active=True),
+        ServiceGroup(device_id=1, name="G", members="tcp-443,ping", is_active=True),
+        Policy(id=3, device_id=1, seq=3, rule_name="C", action="allow", source="h1", destination="any",
+               service="G", application="any", is_active=True, enable=True),
+    ]
+    svc = _field(_run(3, [B1], extra), "service")
+    assert svc["ranges"]["common"] == [{"value": "tcp/443", "sources": [B1]}]
+    assert svc["ranges"]["unresolved_a"] == ["ping"]
+
+
+def test_without_pending_uses_device_state():
+    # 일반 모드: 화면(장비 기준 값)과 같게 대기 수정은 반영하지 않고, 대기 신규 정책은 고를 수 없다.
+    modify = PendingPolicyChange(id=9, device_id=1, change_type="modify", target_policy_id=B1, client_key="k",
+                                 payload={"source": {"added": ["h2"], "removed": []}})
+    src = _field(_run(A, [B1], [modify], apply_pending=False), "source")
+    assert src["ranges"]["common"] == [{"value": "10.1.1.5", "sources": [B1]}]
+    with pytest.raises(ValueError):
+        _run(A, [-8], apply_pending=False)

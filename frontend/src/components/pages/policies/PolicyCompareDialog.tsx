@@ -15,6 +15,8 @@ export interface CompareRow {
 
 interface Props {
   deviceId: number
+  /** 편집모드면 대기 변경(신규·수정)을 반영해 비교한다 */
+  applyPending: boolean
   /** 선택한 순서대로. 첫 행이 기본 A */
   rows: CompareRow[]
   onClose: () => void
@@ -26,18 +28,22 @@ const B_TINT = 'bg-violet-50 border-violet-200'
 
 const rowLabel = (r: CompareRow) =>
   `${r.rule_name}${r._pendingStatus === 'new' ? ' (신규 대기)' : r.seq != null ? ` (#${r.seq})` : ''}`
+  + (r._pendingStatus === 'modified' ? ' · 수정 대기 반영' : '')
 
 /** 정책 A 하나와 나머지(B)를 필드별로 비교해 A에만 / 공통 / B에만을 보여준다. 판정은 하지 않는다. */
-export function PolicyCompareDialog({ deviceId, rows, onClose }: Props) {
+export function PolicyCompareDialog({ deviceId, applyPending, rows, onClose }: Props) {
   const [aId, setAId] = useState<number>(rows[0].id)
   const bIds = useMemo(() => rows.filter((r) => r.id !== aId).map((r) => r.id), [rows, aId])
   const bTag = useMemo(() => new Map(bIds.map((id, i) => [id, `B${i + 1}`])), [bIds])
   const nameOf = useMemo(() => new Map(rows.map((r) => [r.id, r.rule_name])), [rows])
 
   const { data, isLoading, error } = useQuery({
-    queryKey: queryKeys.policyCompare(deviceId, aId, bIds),
-    queryFn: () => comparePolicies(deviceId, aId, bIds),
+    queryKey: queryKeys.policyCompare(deviceId, aId, bIds, applyPending),
+    queryFn: () => comparePolicies(deviceId, aId, bIds, applyPending),
     enabled: bIds.length > 0,
+    // 편집모드에서 정책을 고친 뒤 다시 열면 항상 새로 계산한다(이전 결과를 보여주지 않음).
+    staleTime: 0,
+    gcTime: 0,
   })
 
   const sourceChips = (v: SourcedValue) => bIds.length > 1 && (

@@ -11,8 +11,8 @@ from typing import Dict, Iterable, List, Optional, Tuple
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import crud
-from app.services.policy_builder.insertion_analyzer import build_full_order
-from app.services.policy_builder.member_resolver import compute_policy_member_rows
+from app.services.policy_builder.insertion_analyzer import _policy_to_item, build_full_order, load_policies_for_builder
+from app.services.policy_builder.member_resolver import GROUP_MARKER_PREFIX, compute_policy_member_rows
 from app.services.policy_indexer import Resolver
 
 Range = Tuple[int, int]
@@ -172,10 +172,13 @@ def _resolve_policy(item: dict, addr_map, svc_map, port_cache) -> dict:
         protos = ("tcp", "udp") if r.get("protocol") in (None, "any") else (r["protocol"],)
         for proto in protos:
             by_proto[proto].append((r["port_start"], r["port_end"]))
-    # application-default처럼 포트로 풀리지 않아 아무 행도 만들지 않는 이름도 미해석으로 남긴다.
+    # application-default나 그룹 안의 포트 없는 서비스(ICMP 등)처럼 아무 행도 만들지 않고 빠지는
+    # 멤버도 미해석으로 남긴다 — 그룹을 펼친 멤버 중 행을 만든 토큰을 뺀 나머지.
+    produced = {r["token"] for r in svc_rows}
     for name in split_values(item.get("service")):
-        if not any(compute_policy_member_rows("", "", name, addr_map, svc_map, port_cache)[1]):
-            unresolved.append(name)
+        for m in svc_map.get(name, {name}):
+            if m and not m.startswith(GROUP_MARKER_PREFIX) and m not in produced:
+                unresolved.append(m)
     out["service"] = (by_proto, sorted(set(unresolved)))
     return out
 
@@ -232,20 +235,26 @@ def _apply_defaults(item: dict, defaults: Optional[dict]) -> dict:
 
 async def compare_policies(
     db: AsyncSession, device_id: int, a_id: int, b_ids: List[int], defaults: Optional[dict] = None,
+    apply_pending: bool = True,
 ) -> dict:
     """정책 A와 B들(대기 변경 반영 — 음수 id는 대기 신규 정책)을 필드별로 비교한다.
-    defaults: Settings의 정책 생성 기본값 — 신규 정책의 빈 필드는 CLI에서 이 값이 되므로 비교도 같게 한다."""
+    defaults: Settings의 정책 생성 기본값 — 신규 정책의 빈 필드는 CLI에서 이 값이 되므로 비교도 같게 한다.
+    apply_pending: 편집모드면 True(대기 변경 반영), 일반 모드면 False(화면과 같은 동기화 기준 값)."""
     if not b_ids:
         raise ValueError("비교할 정책(B)을 1개 이상 고르세요.")
     if a_id in b_ids:
         raise ValueError("A로 고른 정책이 B에도 들어 있습니다.")
-    items = {it["id"]: _apply_defaults(it, defaults) for it in await build_full_order(db, device_id)}
+    if apply_pending:
+        rows = await build_full_order(db, device_id)
+    else:
+        rows = [_policy_to_item(p) for p in await load_policies_for_builder(db, device_id)]
+    items = {it["id"]: _apply_defaults(it, defaults) for it in rows}
     for pid in [a_id, *b_ids]:
         if pid not in items:
             raise ValueError(f"정책을 찾을 수 없습니다: {pid}")
     b_ids = list(dict.fromkeys(b_ids))
 
-    changes = await crud.pending_policy_change.get_by_device(db, device_id)
+    changes = await crud.pending_policy_change.get_by_device(db, device_id) if apply_pending else []
     addr_map, svc_map = await _load_resolver_maps(db, device_id, changes)
     port_cache: dict = {}
     a_item = items[a_id]

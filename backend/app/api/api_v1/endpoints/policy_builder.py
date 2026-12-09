@@ -122,7 +122,9 @@ async def compare(
     if not await crud.device.get_device(db, device_id=device_id):
         raise HTTPException(status_code=404, detail="Device not found")
     try:
-        return await compare_policies(db, device_id, request.a_id, request.b_ids, defaults=await _load_defaults(db))
+        return await compare_policies(
+            db, device_id, request.a_id, request.b_ids, defaults=await _load_defaults(db), apply_pending=request.apply_pending,
+        )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

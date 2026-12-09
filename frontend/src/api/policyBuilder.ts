@@ -294,8 +294,13 @@ export interface PolicyCompareResult {
   fields: PolicyFieldDiff[]
 }
 
-/** 정책 A와 B(1개 이상)를 필드별로 비교한다. 음수 id는 편집모드의 대기 신규 정책. */
-export const comparePolicies = async (deviceId: number, aId: number, bIds: number[]): Promise<PolicyCompareResult> => {
-  const { data } = await apiClient.post<PolicyCompareResult>(`/policy-builder/${deviceId}/compare`, { a_id: aId, b_ids: bIds })
+/** 정책 A와 B(1개 이상)를 필드별로 비교한다. 음수 id는 편집모드의 대기 신규 정책.
+ *  applyPending: 편집모드면 true(대기 변경 반영), 일반 모드면 false(화면과 같은 동기화 기준 값) */
+export const comparePolicies = async (
+  deviceId: number, aId: number, bIds: number[], applyPending: boolean,
+): Promise<PolicyCompareResult> => {
+  const { data } = await apiClient.post<PolicyCompareResult>(`/policy-builder/${deviceId}/compare`, {
+    a_id: aId, b_ids: bIds, apply_pending: applyPending,
+  })
   return data
 }

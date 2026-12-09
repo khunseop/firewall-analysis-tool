@@ -31,7 +31,7 @@ export const queryKeys = {
   policyBuilderPreviewOrder: (deviceId: number | null | undefined) => ['policy-builder-preview-order', deviceId] as const,
   policyBuilderPendingChanges: (deviceId: number | null | undefined) => ['policy-builder-pending-changes', deviceId] as const,
   policyBuilderPlanRisk: (deviceId: number | null | undefined, signature: string) => ['policy-builder-plan-risk', deviceId, signature] as const,
-  policyCompare: (deviceId: number, aId: number, bIds: number[]) => ['policy-compare', deviceId, aId, bIds] as const,
+  policyCompare: (deviceId: number, aId: number, bIds: number[], applyPending: boolean) => ['policy-compare', deviceId, aId, bIds, applyPending] as const,
   policyBuilderObjectGaps: (deviceId: number | null, rows: unknown) => ['policy-builder-object-gaps', deviceId, rows] as const,
 
   // 분석
