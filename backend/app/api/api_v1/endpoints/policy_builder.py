@@ -9,6 +9,7 @@ from app.core.auth import get_current_user
 from app.db.session import get_db
 from app.models.user import User
 from app.services.policy_builder import object_gap
+from app.services.policy_compare import compare_policies
 from app.services.policy_builder.cli_generator import (
     generate_address_object_command,
     generate_field_append_command,
@@ -108,6 +109,22 @@ async def revert_policy_pending_changes(
     await _get_palo_alto_device(db, device_id)
     await crud.pending_policy_change.delete_by_target_policy(db, device_id, policy_id)
     return {"msg": "해당 정책의 변경사항을 취소했습니다."}
+
+
+@router.post("/{device_id}/compare", response_model=schemas.PolicyCompareResult)
+async def compare(
+    device_id: int,
+    request: schemas.PolicyCompareRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """정책 A와 B(1개 이상, 대기 신규·수정 반영)를 필드별로 비교합니다 — 판정 없이 차이만."""
+    if not await crud.device.get_device(db, device_id=device_id):
+        raise HTTPException(status_code=404, detail="Device not found")
+    try:
+        return await compare_policies(db, device_id, request.a_id, request.b_ids)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("/{device_id}/preview-order", response_model=List[schemas.PreviewPolicyRow])

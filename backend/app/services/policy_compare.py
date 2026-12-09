@@ -5,7 +5,15 @@
 """
 import ipaddress
 from collections import defaultdict
+from types import SimpleNamespace
 from typing import Dict, Iterable, List, Optional, Tuple
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import crud
+from app.services.policy_builder.insertion_analyzer import build_full_order
+from app.services.policy_builder.member_resolver import compute_policy_member_rows
+from app.services.policy_indexer import Resolver
 
 Range = Tuple[int, int]
 
@@ -75,7 +83,7 @@ def diff_ranges(a: List[Range], b_by_policy: Dict[int, List[Range]]) -> dict:
                 b_depth[pid] += delta
         if i + 1 == len(points):
             break
-        srcs = tuple(sorted(pid for pid, d in b_depth.items() if d > 0))
+        srcs = tuple(pid for pid in b_by_policy if b_depth[pid] > 0)  # B 입력 순서 유지
         if not a_depth and not srcs:
             continue
         kind = "common" if a_depth and srcs else ("only_a" if a_depth else "only_b")
@@ -107,3 +115,128 @@ def format_port_range(proto: str, start: int, end: int) -> str:
     if (start, end) == PORT_ANY:
         return f"{proto}/any"
     return f"{proto}/{start}" if start == end else f"{proto}/{start}-{end}"
+
+
+# ─── 정책 비교 진입점 ─────────────────────────────────────────────────────────
+
+FIELDS = [
+    ("source", "출발지"), ("destination", "목적지"), ("service", "서비스"),
+    ("application", "애플리케이션"), ("user", "사용자"),
+    ("from_zone", "출발 존"), ("to_zone", "목적 존"), ("action", "액션"),
+]
+RANGE_FIELDS = {"source", "destination", "service"}
+
+
+async def _load_resolver_maps(db: AsyncSession, device_id: int, changes) -> tuple:
+    """장비 객체 + 대기 중인 신규 객체(new_object)로 이름 → 멤버 맵을 만든다(색인과 같은 Resolver)."""
+    objs = list(await crud.network_object.get_network_objects_by_device(db, device_id=device_id))
+    grps = list(await crud.network_group.get_network_groups_by_device(db, device_id=device_id))
+    svcs = list(await crud.service.get_services_by_device(db, device_id=device_id))
+    svc_grps = list(await crud.service_group.get_service_groups_by_device(db, device_id=device_id))
+    for c in changes:
+        if c.change_type != "new_object":
+            continue
+        o = c.payload or {}
+        if o.get("object_kind") == "address" and o.get("ip_address"):
+            objs.append(SimpleNamespace(name=o["name"], ip_address=o["ip_address"]))
+        elif o.get("object_kind") == "service" and o.get("protocol") and o.get("port"):
+            svcs.append(SimpleNamespace(name=o["name"], protocol=o["protocol"], port=o["port"]))
+    return Resolver().pre_resolve_objects(objs, grps, svcs, svc_grps)
+
+
+def _resolve_policy(item: dict, addr_map, svc_map, port_cache) -> dict:
+    """정책 1건 → {"source"|"destination": (범위, 미해석), "service": ({proto: 범위}, 미해석)}"""
+    addr_rows, svc_rows = compute_policy_member_rows(
+        item.get("source") or "", item.get("destination") or "", item.get("service") or "",
+        addr_map, svc_map, port_cache,
+    )
+    out = {}
+    for direction in ("source", "destination"):
+        ranges, unresolved = [], []
+        for r in addr_rows:
+            if r["direction"] != direction:
+                continue
+            if r.get("ip_start") is not None:
+                ranges.append((r["ip_start"], r["ip_end"]))
+            elif (r.get("token") or "").lower() == "any":
+                ranges.append(IP_ANY)
+            else:
+                unresolved.append(r["token"])
+        out[direction] = (ranges, sorted(set(unresolved)))
+
+    by_proto: Dict[str, List[Range]] = defaultdict(list)
+    unresolved = [r["token"] for r in svc_rows if r.get("port_start") is None]
+    for r in svc_rows:
+        if r.get("port_start") is None:
+            continue
+        protos = ("tcp", "udp") if r.get("protocol") in (None, "any") else (r["protocol"],)
+        for proto in protos:
+            by_proto[proto].append((r["port_start"], r["port_end"]))
+    # application-default처럼 포트로 풀리지 않아 아무 행도 만들지 않는 이름도 미해석으로 남긴다.
+    for name in split_values(item.get("service")):
+        if not any(compute_policy_member_rows("", "", name, addr_map, svc_map, port_cache)[1]):
+            unresolved.append(name)
+    out["service"] = (by_proto, sorted(set(unresolved)))
+    return out
+
+
+def _with_sources(diff: dict, fmt) -> dict:
+    return {
+        "only_a": [fmt(r) for r in diff["only_a"]],
+        "common": [{"value": fmt(x["range"]), "sources": x["sources"]} for x in diff["common"]],
+        "only_b": [{"value": fmt(x["range"]), "sources": x["sources"]} for x in diff["only_b"]],
+    }
+
+
+def _range_diff(field: str, a_res: dict, b_res: Dict[int, dict]) -> dict:
+    a_ranges, a_unres = a_res[field]
+    if field == "service":
+        protos = sorted(set(a_ranges) | {p for r in b_res.values() for p in r[field][0]})
+        merged = {"only_a": [], "common": [], "only_b": []}
+        for proto in protos:
+            d = diff_ranges(a_ranges.get(proto, []), {pid: r[field][0].get(proto, []) for pid, r in b_res.items()})
+            part = _with_sources(d, lambda rg, proto=proto: format_port_range(proto, *rg))
+            for k in merged:
+                merged[k] += part[k]
+    else:
+        d = diff_ranges(a_ranges, {pid: r[field][0] for pid, r in b_res.items()})
+        merged = _with_sources(d, lambda rg: format_ip_range(*rg))
+    unres_b = diff_values([], {pid: r[field][1] for pid, r in b_res.items()})["only_b"]
+    merged["unresolved_a"] = a_unres
+    merged["unresolved_b"] = unres_b
+    return merged
+
+
+def _ref(item: dict) -> dict:
+    return {"id": item["id"], "rule_name": item["rule_name"], "seq": item.get("seq"),
+            "pending_status": item.get("pending_status")}
+
+
+async def compare_policies(db: AsyncSession, device_id: int, a_id: int, b_ids: List[int]) -> dict:
+    """정책 A와 B들(대기 변경 반영 — 음수 id는 대기 신규 정책)을 필드별로 비교한다."""
+    if not b_ids:
+        raise ValueError("비교할 정책(B)을 1개 이상 고르세요.")
+    if a_id in b_ids:
+        raise ValueError("A로 고른 정책이 B에도 들어 있습니다.")
+    items = {it["id"]: it for it in await build_full_order(db, device_id)}
+    for pid in [a_id, *b_ids]:
+        if pid not in items:
+            raise ValueError(f"정책을 찾을 수 없습니다: {pid}")
+    b_ids = list(dict.fromkeys(b_ids))
+
+    changes = await crud.pending_policy_change.get_by_device(db, device_id)
+    addr_map, svc_map = await _load_resolver_maps(db, device_id, changes)
+    port_cache: dict = {}
+    a_item = items[a_id]
+    a_res = _resolve_policy(a_item, addr_map, svc_map, port_cache)
+    b_res = {pid: _resolve_policy(items[pid], addr_map, svc_map, port_cache) for pid in b_ids}
+
+    fields = []
+    for key, label in FIELDS:
+        names = diff_values(split_values(a_item.get(key)), {pid: split_values(items[pid].get(key)) for pid in b_ids})
+        ranges = _range_diff(key, a_res, b_res) if key in RANGE_FIELDS else None
+        same = not names["only_a"] and not names["only_b"] and (
+            ranges is None or (not ranges["only_a"] and not ranges["only_b"]))
+        fields.append({"field": key, "label": label, "same": same, "names": names, "ranges": ranges})
+
+    return {"a": _ref(a_item), "b": [_ref(items[pid]) for pid in b_ids], "fields": fields}
