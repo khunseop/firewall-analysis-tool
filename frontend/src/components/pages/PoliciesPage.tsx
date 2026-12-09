@@ -47,6 +47,10 @@ import { EditChangesPanel } from '@/components/pages/policies/EditChangesPanel'
 import { PENDING_STATUS_META, formatCSVField } from '@/components/pages/policies/policyCellUtils'
 import { buildPolicyColumnDefs, type EditablePolicyRow } from '@/components/pages/policies/policyColumns'
 
+// 사용이력 내보내기: 한 번도 사용 안 된 정책 표기 (기존 실무 관례 — 날짜 열은 날짜로 유지)
+const NEVER_HIT_UNUSED_DAYS = 99999
+const NEVER_HIT_DATE = '1900-01-01'
+
 /** 편집모드에서 그리드 필드명 ↔ 백엔드(PendingPolicyChange payload) 필드명 매핑 (diff 대상 필드).
  *  from_zone/to_zone은 Palo Alto만 수집하는 필드라 다른 벤더 정책은 항상 빈 값으로 시작함. */
 const EDITABLE_FIELD_MAP: Record<string, string> = {
@@ -567,12 +571,17 @@ export function PoliciesPage() {
   const handleExportUsage = async () => {
     if (policies.length === 0) { toast.warning('내보낼 데이터가 없습니다.'); return }
     try {
-      const exportData = policies.map(p => ({
-        'Vsys': p.vsys,
-        'Rule Name': p.rule_name,
-        'Last Hit Date': p.last_hit_date,
-        'Unused Days': daysSinceHit(p.last_hit_date),
-      }))
+      // 사용됨 → 날짜·경과일 / 한 번도 사용 안 됨(unused_days 99999) → 1900-01-01·99999 / 이력 미수집 → 빈칸
+      // (삭제 워크플로우 DB 추출 usage 시트와 같은 규칙 — export_service.usage_row)
+      const exportData = policies.map(p => {
+        const neverHit = !p.last_hit_date && (p.unused_days ?? 0) >= NEVER_HIT_UNUSED_DAYS
+        return {
+          'Vsys': p.vsys,
+          'Rule Name': p.rule_name,
+          'Last Hit Date': neverHit ? NEVER_HIT_DATE : p.last_hit_date,
+          'Unused Days': neverHit ? NEVER_HIT_UNUSED_DAYS : daysSinceHit(p.last_hit_date),
+        }
+      })
       await exportAction.run(() => exportToExcel(exportData, '사용이력_반영용'))
     }
     catch (e: unknown) { toast.error(errorMessage(e, '사용이력 내보내기에 실패했습니다. 다시 시도하세요.')) }

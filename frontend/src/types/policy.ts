@@ -16,6 +16,8 @@ export interface Policy {
   description: string | null
   last_hit_date: string | null
   hit_count: number | null
+  /** 동기화 시점 기준 미사용 일수. 99999 = 장비가 '한 번도 사용 안 됨'으로 알려준 정책 */
+  unused_days?: number | null
   is_active: boolean
   last_seen_at: string | null
   from_zone: string | null

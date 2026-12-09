@@ -32,6 +32,23 @@ class RedundancyResultMissingError(ExportDataError):
     """기준일에 완료된 중복 분석 결과가 없을 때 발생합니다 (분석을 새로 실행하면 해소 가능)."""
 
 
+# 한 번도 사용되지 않은 정책 표기 — 장비(Palo Alto·NGF)가 unused_days=99999로 알려준다.
+# 날짜 열은 날짜로 유지해야 정렬·필터·병합(max)이 되므로 문자 대신 1900-01-01을 쓴다(기존 실무 관례).
+NEVER_HIT_UNUSED_DAYS = 99999
+NEVER_HIT_DATE = "1900-01-01"
+
+
+def usage_row(p, today: datetime.date) -> dict:
+    """usage 시트 한 행. 사용됨 → 날짜·경과일 / 한 번도 사용 안 됨 → 1900-01-01·99999 / 이력 미수집 → 빈칸."""
+    if p.last_hit_date:
+        last_hit, unused = p.last_hit_date.strftime("%Y-%m-%d"), (today - p.last_hit_date.date()).days
+    elif p.unused_days is not None and p.unused_days >= NEVER_HIT_UNUSED_DAYS:
+        last_hit, unused = NEVER_HIT_DATE, NEVER_HIT_UNUSED_DAYS
+    else:
+        last_hit, unused = None, None
+    return {"Vsys": p.vsys, "Rule Name": p.rule_name, "Last Hit Date": last_hit, "Unused Days": unused}
+
+
 def df_to_xlsx_bytes(sheets: dict) -> bytes:
     """sheets = {sheet_name: DataFrame} → in-memory xlsx bytes (동기 — executor에서 호출)."""
     buf = io.BytesIO()
@@ -72,12 +89,7 @@ async def build_device_export(
     } for p in policies]
 
     # usage 시트 (last_hit_date → Last Hit Date + Unused Days)
-    usage_rows = [{
-        "Vsys": p.vsys,
-        "Rule Name": p.rule_name,
-        "Last Hit Date": p.last_hit_date.strftime("%Y-%m-%d") if p.last_hit_date else None,
-        "Unused Days": (today - p.last_hit_date.date()).days if p.last_hit_date else None,
-    } for p in policies]
+    usage_rows = [usage_row(p, today) for p in policies]
 
     addr_result = await db.execute(
         select(NetworkObject).filter(NetworkObject.device_id == device_id, NetworkObject.is_active == True)
