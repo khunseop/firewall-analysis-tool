@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useExportAction } from '@/hooks/useExportAction'
 import { errorMessage } from '@/lib/errorMessage'
-import { X, Search, Pencil, PanelRightOpen, ChevronUp, ChevronDown } from 'lucide-react'
+import { X, Search, Pencil, PanelRightOpen, ChevronUp, ChevronDown, GitCompare } from 'lucide-react'
 import type { CellValueChangedEvent, RowClickedEvent } from '@ag-grid-community/core'
 import { AgGridWrapper, type AgGridWrapperHandle } from '@/components/shared/AgGridWrapper'
 import { rowIdFromId } from '@/lib/utils'
@@ -46,9 +46,12 @@ import { PolicySummaryBar, type SummaryFilter } from '@/components/pages/policie
 import { EditChangesPanel } from '@/components/pages/policies/EditChangesPanel'
 import { PENDING_STATUS_META, formatCSVField } from '@/components/pages/policies/policyCellUtils'
 import { buildPolicyColumnDefs, type EditablePolicyRow } from '@/components/pages/policies/policyColumns'
+import { PolicyCompareDialog } from '@/components/pages/policies/PolicyCompareDialog'
 
 // 사용이력 내보내기: 한 번도 사용 안 된 정책 표기 (기존 실무 관례 — 날짜 열은 날짜로 유지)
 const NEVER_HIT_UNUSED_DAYS = 99999
+// 일반·편집모드 공통 다중 선택 — 편집모드 일괄 작업과 정책 비교에 쓴다.
+const GRID_ROW_SELECTION = { mode: 'multiRow', checkboxes: true, headerCheckbox: true, selectAll: 'filtered' } as const
 const NEVER_HIT_DATE = '1900-01-01'
 
 /** 편집모드에서 그리드 필드명 ↔ 백엔드(PendingPolicyChange payload) 필드명 매핑 (diff 대상 필드).
@@ -131,6 +134,9 @@ export function PoliciesPage() {
   const editDevice = devices.find((d) => d.id === editDeviceId)
   const canEdit = !!editDeviceId && (editDevice?.vendor ?? '').toLowerCase() === 'paloalto'
   const [selectedPolicyIds, setSelectedPolicyIds] = useState<number[]>([])
+  // 비교용 — 체크한 순서를 유지한다(처음 체크한 정책이 기본 A). 일반 모드에서도 선택 가능.
+  const [selectedRows, setSelectedRows] = useState<EditablePolicyRow[]>([])
+  const [showCompare, setShowCompare] = useState(false)
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showFormModal, setShowFormModal] = useState(false)
   const [showModifyModal, setShowModifyModal] = useState(false)
@@ -232,6 +238,34 @@ export function PoliciesPage() {
     }))
   }, [editDeviceId, pendingChangesQuery.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const handleSelectionChanged = useCallback((rows: EditablePolicyRow[]) => {
+    setSelectedPolicyIds(rows.map((r) => r.id))
+    setSelectedRows((prev) => {
+      const byId = new Map(rows.map((r) => [r.id, r]))
+      const kept = prev.filter((r) => byId.has(r.id)).map((r) => byId.get(r.id)!)
+      const keptIds = new Set(kept.map((r) => r.id))
+      return [...kept, ...rows.filter((r) => !keptIds.has(r.id))]
+    })
+  }, [])
+
+  const compareRows = useMemo(() => selectedRows.filter((r) => r._pendingStatus !== 'deleted'), [selectedRows])
+  const compareBlockReason =
+    compareRows.length < 2 ? '같은 장비의 정책을 2개 이상 선택하세요.'
+    : new Set(compareRows.map((r) => r.device_id)).size > 1 ? '같은 장비의 정책만 비교할 수 있습니다.'
+    : compareRows.length > 51 ? '한 번에 51개까지 비교할 수 있습니다(A 1개 + B 50개).'
+    : null
+  const compareButton = (
+    <button
+      type="button"
+      onClick={() => setShowCompare(true)}
+      disabled={compareBlockReason !== null}
+      title={compareBlockReason ?? '선택한 정책을 필드별로 비교합니다'}
+      className="shrink-0 flex items-center gap-1 px-2 py-1 rounded text-11 font-semibold border border-ds-outline-variant/30 hover:bg-ds-surface-container-high disabled:opacity-40 disabled:cursor-not-allowed"
+    >
+      <GitCompare className="w-3.5 h-3.5" /> 비교{compareRows.length >= 2 ? ` (${compareRows.length})` : ''}
+    </button>
+  )
+
   const handleCellValueChanged = useCallback((event: CellValueChangedEvent<EditablePolicyRow>) => {
     if (!event.data || !event.colDef.field) return
     applyFieldChange(event.data.id, event.colDef.field, String(event.oldValue ?? ''), String(event.newValue ?? ''))
@@ -290,6 +324,11 @@ export function PoliciesPage() {
     setSelectedPolicyIds([])
     gridRef.current?.gridApi?.deselectAll()
   }
+
+  // 일반 모드에서 비교용으로 체크한 행이 편집모드의 삭제·이동 대상으로 넘어가지 않도록, 모드가 바뀌면 선택을 비운다.
+  useEffect(() => {
+    gridRef.current?.gridApi?.deselectAll()
+  }, [editMode])
 
   // 선택 정책 중 하나라도 활성이면 활성 정책을 모두 비활성화, 전부 비활성이면 모두 활성화한다.
   const handleToggleDisable = async () => {
@@ -708,11 +747,12 @@ export function PoliciesPage() {
                   · 비활성 {editScopeDisabledCount.toLocaleString()}건은 삭제·활성화·이동만 가능 (셀 수정 불가)
                 </span>
               )}
+              <span className="ml-auto">{compareButton}</span>
               <button
                 type="button"
                 onClick={() => setSearchChromeOpen((v) => !v)}
                 aria-expanded={searchChromeOpen}
-                className="ml-auto flex items-center gap-1 px-2 py-0.5 rounded font-semibold hover:bg-amber-100"
+                className="flex items-center gap-1 px-2 py-0.5 rounded font-semibold hover:bg-amber-100"
               >
                 {searchChromeOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                 검색 조건 {searchChromeOpen ? '접기' : '펼치기'}
@@ -750,6 +790,7 @@ export function PoliciesPage() {
                   </button>
                 )}
               </div>
+              {!editMode && compareButton}
               {summaryFilter && (
                 <button onClick={() => setSummaryFilter(null)} className="shrink-0 flex items-center gap-1 text-11 font-semibold text-ds-tertiary px-2 py-1 rounded hover:bg-ds-tertiary/10">
                   요약 필터 해제 <X className="w-3 h-3" />
@@ -771,8 +812,8 @@ export function PoliciesPage() {
             quickFilterText={quickFilterText}
             onRowClicked={handleRowClick}
             rowHeight={34}
-            rowSelection={editMode ? { mode: 'multiRow', checkboxes: true, headerCheckbox: true, selectAll: 'filtered' } : undefined}
-            onSelectionChanged={editMode ? (rows) => setSelectedPolicyIds(rows.map((r) => r.id)) : undefined}
+            rowSelection={GRID_ROW_SELECTION}
+            onSelectionChanged={handleSelectionChanged}
             onCellValueChanged={editMode ? handleCellValueChanged : undefined}
             getRowStyle={editMode ? (p): Record<string, string> | undefined => {
               const status = p.data?._pendingStatus
@@ -817,6 +858,9 @@ export function PoliciesPage() {
       </div>
 
       {ConfirmDialogElement}
+      {showCompare && compareRows.length >= 2 && (
+        <PolicyCompareDialog deviceId={compareRows[0].device_id} rows={compareRows} onClose={() => setShowCompare(false)} />
+      )}
 
       {objectModal && (
         <ObjectDetailModal

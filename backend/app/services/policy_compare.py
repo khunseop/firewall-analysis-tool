@@ -212,13 +212,34 @@ def _ref(item: dict) -> dict:
             "pending_status": item.get("pending_status")}
 
 
-async def compare_policies(db: AsyncSession, device_id: int, a_id: int, b_ids: List[int]) -> dict:
-    """정책 A와 B들(대기 변경 반영 — 음수 id는 대기 신규 정책)을 필드별로 비교한다."""
+# 정책 그리드 필드 → Settings 기본값(policy_builder_defaults) 키
+_DEFAULT_KEYS = {
+    "from_zone": "from_zone", "source": "source", "user": "source_user", "to_zone": "to_zone",
+    "destination": "destination", "service": "service", "application": "application",
+}
+
+
+def _apply_defaults(item: dict, defaults: Optional[dict]) -> dict:
+    """대기 신규 정책의 빈 필드를 CLI 생성 때와 같은 기본값으로 채운 사본."""
+    if item.get("pending_status") != "new" or not defaults:
+        return item
+    filled = dict(item)
+    for field, key in _DEFAULT_KEYS.items():
+        if not (filled.get(field) or "").strip() and (defaults.get(key) or "").strip():
+            filled[field] = defaults[key].strip()
+    return filled
+
+
+async def compare_policies(
+    db: AsyncSession, device_id: int, a_id: int, b_ids: List[int], defaults: Optional[dict] = None,
+) -> dict:
+    """정책 A와 B들(대기 변경 반영 — 음수 id는 대기 신규 정책)을 필드별로 비교한다.
+    defaults: Settings의 정책 생성 기본값 — 신규 정책의 빈 필드는 CLI에서 이 값이 되므로 비교도 같게 한다."""
     if not b_ids:
         raise ValueError("비교할 정책(B)을 1개 이상 고르세요.")
     if a_id in b_ids:
         raise ValueError("A로 고른 정책이 B에도 들어 있습니다.")
-    items = {it["id"]: it for it in await build_full_order(db, device_id)}
+    items = {it["id"]: _apply_defaults(it, defaults) for it in await build_full_order(db, device_id)}
     for pid in [a_id, *b_ids]:
         if pid not in items:
             raise ValueError(f"정책을 찾을 수 없습니다: {pid}")

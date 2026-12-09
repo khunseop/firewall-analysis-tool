@@ -252,3 +252,50 @@ export function newPolicyRowDefaults(rowIndex: number): NewPolicyRow {
     log_setting: '',
   }
 }
+
+// ─── 정책 비교 ────────────────────────────────────────────────────────────────
+
+export interface PolicyCompareRef {
+  id: number
+  rule_name: string
+  seq: number | null
+  pending_status: string | null
+}
+
+export interface SourcedValue {
+  value: string
+  /** 이 값을 가진 B 정책 id들 */
+  sources: number[]
+}
+
+export interface PolicyNameDiff {
+  only_a: string[]
+  common: SourcedValue[]
+  only_b: SourcedValue[]
+}
+
+export interface PolicyRangeDiff extends PolicyNameDiff {
+  /** 범위로 풀 수 없는 항목(FQDN·IPv6·application-default 등) — 범위 비교에서 빠진다 */
+  unresolved_a: string[]
+  unresolved_b: SourcedValue[]
+}
+
+export interface PolicyFieldDiff {
+  field: string
+  label: string
+  same: boolean
+  names: PolicyNameDiff
+  ranges: PolicyRangeDiff | null
+}
+
+export interface PolicyCompareResult {
+  a: PolicyCompareRef
+  b: PolicyCompareRef[]
+  fields: PolicyFieldDiff[]
+}
+
+/** 정책 A와 B(1개 이상)를 필드별로 비교한다. 음수 id는 편집모드의 대기 신규 정책. */
+export const comparePolicies = async (deviceId: number, aId: number, bIds: number[]): Promise<PolicyCompareResult> => {
+  const { data } = await apiClient.post<PolicyCompareResult>(`/policy-builder/${deviceId}/compare`, { a_id: aId, b_ids: bIds })
+  return data
+}

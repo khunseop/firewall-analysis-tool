@@ -17,7 +17,7 @@ from app.services.policy_compare import compare_policies
 A, B1 = 1, 2
 
 
-def _run(a_id, b_ids, extra_changes=()):
+def _run(a_id, b_ids, extra_changes=(), defaults=None):
     async def main():
         engine = create_async_engine("sqlite+aiosqlite://")
         async with engine.begin() as conn:
@@ -46,7 +46,7 @@ def _run(a_id, b_ids, extra_changes=()):
                     *extra_changes,
                 ])
                 await db.commit()
-                return await compare_policies(db, 1, a_id=a_id, b_ids=b_ids)
+                return await compare_policies(db, 1, a_id=a_id, b_ids=b_ids, defaults=defaults)
         finally:
             await engine.dispose()
     return asyncio.run(main())
@@ -112,3 +112,11 @@ def test_request_limits_b_count():
 def test_result_fits_response_schema():
     from app.schemas import PolicyCompareResult
     PolicyCompareResult.model_validate(_run(A, [B1, -8]))
+
+
+def test_blank_fields_of_pending_new_policy_use_cli_defaults():
+    # 신규 정책의 빈 필드는 CLI 생성 때 Settings 기본값으로 채워진다 — 비교도 같은 값으로 해야 한다.
+    r = _run(A, [-8], defaults={"source_user": "any", "from_zone": "trust"})
+    user = _field(r, "user")
+    assert user["names"]["only_b"] == [{"value": "any", "sources": [-8]}]
+    assert _field(r, "from_zone")["names"]["only_b"] == [{"value": "trust", "sources": [-8]}]
