@@ -666,15 +666,6 @@ class PaloAltoAPI(FirewallInterface):
 
         return pd.DataFrame(all_results)
 
-    # PAN-OS 리소스 한도 키 → Device threshold 필드명 매핑
-    _RESOURCE_LIMIT_KEY_MAP = {
-        "max-policy-rule": "policy_threshold",
-        "max-address": "network_object_threshold",
-        "max-address-group": "network_group_threshold",
-        "max-service": "service_threshold",
-        "max-service-group": "service_group_threshold",
-    }
-
     def export_resource_limits(self) -> dict:
         """
         SSH를 통해 장비의 리소스 한도(최대 정책/주소/서비스 개수 등)를 조회합니다.
@@ -719,17 +710,7 @@ class PaloAltoAPI(FirewallInterface):
             channel.send("show system state filter cfg.general.max*\n")
             output = read_until_prompt(timeout=30)
 
-            limits = {}
-            for line in output.splitlines():
-                match = re.match(r'^cfg\.general\.(max-[\w-]+):\s*(\d+)', line.strip())
-                if not match:
-                    continue
-                pan_key, value = match.group(1), match.group(2)
-                field = self._RESOURCE_LIMIT_KEY_MAP.get(pan_key)
-                if field:
-                    limits[field] = int(value)
-
-            return limits
+            return parse_resource_limits(output)
 
         except paramiko.AuthenticationException:
             self.logger.error(f"SSH 인증 실패: {self.hostname}")
@@ -827,3 +808,29 @@ class PaloAltoAPI(FirewallInterface):
             if ssh:
                 ssh.close()
                 self.logger.info(f"SSH 연결 종료: {self.hostname}")
+
+
+# PAN-OS 리소스 한도 키 → Device threshold 필드명 매핑
+_RESOURCE_LIMIT_KEY_MAP = {
+    "max-policy-rule": "policy_threshold",
+    "max-address": "network_object_threshold",
+    "max-address-group": "network_group_threshold",
+    "max-service": "service_threshold",
+    "max-service-group": "service_group_threshold",
+}
+
+# 값은 10진수(4000) 또는 16진수(0x9c40)로 섞여 나온다. 16진수를 먼저 시도해야 '0x…'의 '0'만 읽지 않는다.
+_RESOURCE_LIMIT_LINE = re.compile(r'^cfg\.general\.(max-[\w-]+):\s*(0[xX][0-9a-fA-F]+|\d+)\s*$')
+
+
+def parse_resource_limits(output: str) -> dict:
+    """`show system state filter cfg.general.max*` 출력 → Device threshold 필드명: 값."""
+    limits = {}
+    for line in output.splitlines():
+        match = _RESOURCE_LIMIT_LINE.match(line.strip())
+        if not match:
+            continue
+        field = _RESOURCE_LIMIT_KEY_MAP.get(match.group(1))
+        if field:
+            limits[field] = int(match.group(2), 0) if match.group(2)[:2].lower() == "0x" else int(match.group(2))
+    return limits
