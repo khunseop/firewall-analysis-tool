@@ -10,13 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import crud
 from app.models.device import Device
 from app.schemas.system_import import (
-    ApplyRequest, ApplyResult, FieldChange, SystemImportPreview, UnmatchedDevice, UnmatchedRow,
+    ApplyRequest, ApplyResult, DashboardRow, FieldChange, SystemImportPreview, UnmatchedDevice, UnmatchedRow,
 )
 from app.services.audit_log import log_activity
 from app.services.system_import.client import fetch_assets
 from app.services.system_import.differ import build_diff, to_text
 from app.services.system_import.ha_pairing import classify_ha
 from app.services.system_import.matcher import match_devices
+from app.services.system_import.paste import parse_pasted_text
 from app.services.system_import.vendor_map import map_vendor
 
 
@@ -29,6 +30,18 @@ async def build_preview(
 ) -> SystemImportPreview:
     """대시보드를 읽어 FAT 장비와의 차이를 계산한다. 읽기 실패는 DashboardFetchError로 전파된다."""
     rows = await fetch_assets(base_url, transport=transport)
+    return await _preview_from_rows(db, rows)
+
+
+async def build_preview_from_paste(db: AsyncSession, text: str) -> SystemImportPreview:
+    """현황 엑셀을 복사해 붙여넣은 텍스트로 미리보기를 만든다. 해석 실패는 PasteParseError로 전파된다."""
+    rows, parse_warnings = parse_pasted_text(text)
+    preview = await _preview_from_rows(db, rows)
+    preview.warnings = parse_warnings + preview.warnings
+    return preview
+
+
+async def _preview_from_rows(db: AsyncSession, rows: list[DashboardRow]) -> SystemImportPreview:
     targets = [r for r in rows if map_vendor(r.vendor, r.model)]
     devices = await crud.device.get_devices(db)
 

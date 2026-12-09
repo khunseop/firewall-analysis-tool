@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
 import { queryKeys } from '@/api/queryKeys'
 import {
@@ -15,15 +16,20 @@ import {
 import { errorMessage } from '@/lib/errorMessage'
 import { SystemImportPreviewView } from './SystemImportPreviewView'
 
+type Source = 'dashboard' | 'paste'
+const SOURCE_LABELS: Record<Source, string> = { dashboard: '대시보드에서 읽기', paste: '엑셀 붙여넣기' }
+
 const countDevices = (changes: FieldChange[]) => new Set(changes.map((c) => c.device_id)).size
 
-/** 시스템 현황 대시보드를 읽어 FAT 장비 정보를 갱신한다. 미리보기 → 선택 적용 → (필요 시) 되돌리기. */
+/** 시스템 현황(대시보드 또는 붙여넣은 현황 엑셀)으로 FAT 장비 정보를 갱신한다. 미리보기 → 선택 적용 → (필요 시) 되돌리기. */
 export function SystemImportDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient()
   const { confirm, ConfirmDialogElement } = useConfirm()
   const saved = useQuery({ queryKey: queryKeys.systemDashboardUrl, queryFn: getSavedDashboardUrl })
   const [urlEdit, setUrlEdit] = useState<string | null>(null)
   const url = urlEdit ?? saved.data ?? ''
+  const [source, setSource] = useState<Source>('dashboard')
+  const [pasted, setPasted] = useState('')
 
   const [preview, setPreview] = useState<SystemImportPreview | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -34,7 +40,8 @@ export function SystemImportDialog({ onClose }: { onClose: () => void }) {
 
   const previewMutation = useMutation({
     mutationFn: async () => {
-      const data = await previewSystemImport(url.trim())
+      if (source === 'paste') return previewSystemImport({ pastedText: pasted })
+      const data = await previewSystemImport({ baseUrl: url.trim() })
       // 읽기에 성공한 주소만 저장한다 (잘못된 주소가 설정에 남지 않게)
       if (url.trim() && url.trim() !== (saved.data ?? '')) {
         await saveDashboardUrl(url)
@@ -49,7 +56,10 @@ export function SystemImportDialog({ onClose }: { onClose: () => void }) {
       setConfirmConnection(false)
       setResult(null)
     },
-    onError: (e: unknown) => toast.error(errorMessage(e, '대시보드를 읽지 못했습니다. 주소와 네트워크를 확인하세요.')),
+    onError: (e: unknown) => toast.error(errorMessage(
+      e,
+      source === 'paste' ? '붙여넣은 내용을 읽지 못했습니다.' : '대시보드를 읽지 못했습니다. 주소와 네트워크를 확인하세요.',
+    )),
   })
 
   const selectedChanges = useMemo(
@@ -111,6 +121,46 @@ export function SystemImportDialog({ onClose }: { onClose: () => void }) {
           <DialogTitle className="font-headline text-ds-on-surface">시스템 현황 가져오기</DialogTitle>
         </DialogHeader>
 
+        <div role="radiogroup" aria-label="가져올 곳" className="flex gap-1 rounded-md bg-ds-surface-container-low p-1 self-start">
+          {(Object.keys(SOURCE_LABELS) as Source[]).map((s) => (
+            <button
+              key={s}
+              type="button"
+              role="radio"
+              aria-checked={source === s}
+              onClick={() => setSource(s)}
+              className={`rounded px-3 py-1 text-xs font-semibold transition-colors ${
+                source === s ? 'bg-white text-ds-on-surface shadow-sm' : 'text-ds-on-surface-variant hover:text-ds-on-surface'
+              }`}
+            >
+              {SOURCE_LABELS[s]}
+            </button>
+          ))}
+        </div>
+
+        {source === 'paste' ? (
+          <form
+            className="space-y-2"
+            onSubmit={(e) => { e.preventDefault(); if (pasted.trim()) previewMutation.mutate() }}
+          >
+            <Textarea
+              value={pasted}
+              onChange={(e) => setPasted(e.target.value)}
+              placeholder="현황 파일에서 머리글 줄부터 A~AP 열을 통째로 복사해 붙여넣으세요."
+              aria-label="현황 엑셀 붙여넣기"
+              spellCheck={false}
+              className="h-32 resize-y bg-white border-ds-outline-variant/30 font-mono text-xs whitespace-pre"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-11 text-ds-on-surface-variant">
+                {pasted.trim() ? `${pasted.trim().split('\n').length.toLocaleString()}줄` : '열 위치(A~AP)로 읽습니다. 일부 열만 복사하면 값이 다른 칸으로 들어갑니다.'}
+              </span>
+              <Button type="submit" variant="gradient" size="auto" disabled={!pasted.trim() || previewMutation.isPending} className="shrink-0 px-4 py-2 text-sm font-bold rounded-md">
+                {previewMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : '미리보기'}
+              </Button>
+            </div>
+          </form>
+        ) : (
         <form
           className="flex items-center gap-2"
           onSubmit={(e) => { e.preventDefault(); if (url.trim()) previewMutation.mutate() }}
@@ -126,8 +176,9 @@ export function SystemImportDialog({ onClose }: { onClose: () => void }) {
             {previewMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : '불러오기'}
           </Button>
         </form>
+        )}
         <p className="text-11 text-ds-on-surface-variant">
-          읽기만 하며, 아래 미리보기에서 고른 항목만 FAT에 반영됩니다. 반영 후에는 되돌릴 수 있습니다.
+          FAT에 이미 있는 장비의 정보만 고치며 새 장비는 등록하지 않습니다. 아래 미리보기에서 고른 항목만 반영되고, 반영 후에는 되돌릴 수 있습니다.
         </p>
 
         {preview && <SystemImportPreviewView preview={preview} selected={selected} onToggle={toggle} />}

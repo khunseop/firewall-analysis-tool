@@ -53,8 +53,14 @@ export interface ApplyResult {
   reverse: FieldChange[]
 }
 
-export const previewSystemImport = async (baseUrl?: string): Promise<SystemImportPreview> => {
-  const res = await apiClient.post<SystemImportPreview>('/system-import/preview', { base_url: baseUrl || null })
+/** 대시보드 주소 또는 붙여넣은 현황 엑셀(A~AP) 텍스트로 미리보기. 붙여넣기가 있으면 대시보드는 읽지 않는다. */
+export const previewSystemImport = async (
+  source: { baseUrl?: string; pastedText?: string },
+): Promise<SystemImportPreview> => {
+  const res = await apiClient.post<SystemImportPreview>('/system-import/preview', {
+    base_url: source.baseUrl || null,
+    pasted_text: source.pastedText || null,
+  })
   return res.data
 }
 

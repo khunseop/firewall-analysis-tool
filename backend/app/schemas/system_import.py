@@ -1,7 +1,7 @@
 """시스템 현황 대시보드 → FAT 장비 정보 가져오기: 요청·응답·내부 모델."""
 from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class DashboardRow(BaseModel):
@@ -79,6 +79,8 @@ class SystemImportPreview(BaseModel):
 
 class PreviewRequest(BaseModel):
     base_url: Optional[str] = None
+    # 현황 엑셀(A~AP)을 복사해 붙여넣은 텍스트. 있으면 대시보드를 읽지 않고 이것으로 미리보기를 만든다.
+    pasted_text: Optional[str] = Field(None, max_length=10_000_000)
 
 
 class ApplyRequest(BaseModel):

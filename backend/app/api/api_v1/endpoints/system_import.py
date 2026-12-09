@@ -10,7 +10,10 @@ from app.db.session import get_db
 from app.core.auth import get_current_user
 from app.schemas.system_import import ApplyRequest, ApplyResult, PreviewRequest, SystemImportPreview
 from app.services.system_import.client import DashboardFetchError
-from app.services.system_import.service import ConfirmationRequired, apply_changes, build_preview
+from app.services.system_import.paste import PasteParseError
+from app.services.system_import.service import (
+    ConfirmationRequired, apply_changes, build_preview, build_preview_from_paste,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -31,7 +34,12 @@ async def resolve_base_url(db: AsyncSession, requested: Optional[str]) -> str:
 
 @router.post("/preview", response_model=SystemImportPreview)
 async def preview_system_import(req: PreviewRequest, db: AsyncSession = Depends(get_db)):
-    """대시보드를 읽어 변경 내용을 미리 계산한다 (DB는 바뀌지 않음)."""
+    """대시보드(또는 붙여넣은 현황 엑셀)를 읽어 변경 내용을 미리 계산한다 (DB는 바뀌지 않음)."""
+    if req.pasted_text and req.pasted_text.strip():
+        try:
+            return await build_preview_from_paste(db, req.pasted_text)
+        except PasteParseError as e:
+            raise HTTPException(status_code=400, detail=str(e))
     base_url = await resolve_base_url(db, req.base_url)
     try:
         return await build_preview(db, base_url)
