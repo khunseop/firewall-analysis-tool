@@ -1,4 +1,4 @@
-import { apiClient } from './client'
+import { apiClient, filenameFromDisposition } from './client'
 import { useAuthStore } from '@/store/authStore'
 
 // ── 프로젝트 실행 관련 타입 ──────────────────────────────────────────────────
@@ -59,8 +59,7 @@ export const extractDeviceData = async (
 
   const blob = await res.blob()
   const disposition = res.headers.get('content-disposition') || ''
-  const match = disposition.match(/filename="?([^";]+)"?/)
-  const filename = match ? match[1] : `policy_${deviceId}.xlsx`
+  const filename = filenameFromDisposition(disposition, `policy_${deviceId}.xlsx`)
   return { blob, filename }
 }
 
@@ -83,8 +82,7 @@ export const exportRedundancyData = async (
 
   const blob = await res.blob()
   const disposition = res.headers.get('content-disposition') || ''
-  const match = disposition.match(/filename="?([^";]+)"?/)
-  const filename = match ? match[1] : `redundancy_${deviceId}.xlsx`
+  const filename = filenameFromDisposition(disposition, `redundancy_${deviceId}.xlsx`)
   return { blob, filename }
 }
 
@@ -183,8 +181,7 @@ export const downloadTaskFile = async (
   }
   const blob = await res.blob()
   const disposition = res.headers.get('content-disposition') || ''
-  const match = disposition.match(/filename="?([^";]+)"?/)
-  const filename = match ? match[1] : `task${taskId}_${slot}.xlsx`
+  const filename = filenameFromDisposition(disposition, `task${taskId}_${slot}.xlsx`)
   return { blob, filename }
 }
 
@@ -230,8 +227,7 @@ export const completeProject = async (
   }
   const blob = await res.blob()
   const disposition = res.headers.get('content-disposition') || ''
-  const match = disposition.match(/filename\*=UTF-8''([^;]+)/i) || disposition.match(/filename="?([^";]+)"?/)
-  const filename = match ? decodeURIComponent(match[1]) : `project_${projectId}_완료결과.zip`
+  const filename = filenameFromDisposition(disposition, `project_${projectId}_완료결과.zip`)
   return { blob, filename }
 }
 
@@ -281,8 +277,7 @@ export const executeDeletionTask = async (
 
   const blob = await res.blob()
   const disposition = res.headers.get('content-disposition') || ''
-  const match = disposition.match(/filename="?([^";]+)"?/)
-  const filename = match ? match[1] : `task${taskId}_result.xlsx`
+  const filename = filenameFromDisposition(disposition, `task${taskId}_result.xlsx`)
 
   return { blob, filename }
 }

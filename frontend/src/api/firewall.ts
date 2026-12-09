@@ -146,9 +146,6 @@ export const exportToExcel = async (data: Record<string, unknown>[], filename: s
 
 /** 검색 조건 그대로 서버에서 엑셀을 만들어 받는다 — 화면에 띄우기엔 큰 결과(장비 여러 대·조건 없음)용 */
 export const exportPoliciesOnServer = async (req: PolicySearchRequest): Promise<void> => {
-  // 서버 응답의 파일명과 같은 형식(방화벽정책_YYYYMMDD_HHMM.xlsx) — 다운로드 헬퍼는 서버 파일명을 읽지 않는다.
-  const d = new Date()
-  const p2 = (n: number) => String(n).padStart(2, '0')
-  const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}`
-  await downloadBlobPost('/api/v1/firewall/policies/export', req, `방화벽정책_${stamp}.xlsx`)
+  // 파일명은 서버가 정한다(방화벽정책_YYYYMMDD_HHMM.xlsx)
+  await downloadBlobPost('/api/v1/firewall/policies/export', req, '방화벽정책.xlsx')
 }

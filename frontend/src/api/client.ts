@@ -26,6 +26,18 @@ apiClient.interceptors.response.use(
   }
 )
 
+/** Content-Disposition에서 서버가 정한 파일명을 꺼낸다. 한글 파일명은 filename*(UTF-8)에만 온전히
+ *  들어 있으므로(filename="..."은 ASCII로 깎인 값일 수 있음) filename*를 먼저 본다. 없으면 fallback. */
+export function filenameFromDisposition(header: string | null | undefined, fallback: string): string {
+  if (!header) return fallback
+  const star = header.match(/filename\*\s*=\s*UTF-8''([^;]+)/i)
+  if (star) {
+    try { return decodeURIComponent(star[1].trim().replace(/^"|"$/g, '')) } catch { /* 잘못된 인코딩이면 아래로 */ }
+  }
+  const plain = header.match(/filename\s*=\s*(?:"([^"]+)"|([^;]+))/i)
+  return (plain?.[1] ?? plain?.[2])?.trim() || fallback
+}
+
 /** Blob을 브라우저 파일 다운로드로 저장 (blob → a.click 패턴 공통화) */
 export function saveBlob(blob: Blob, filename: string): void {
   const objectUrl = URL.createObjectURL(blob)
@@ -51,12 +63,13 @@ export async function downloadBlob(url: string, defaultFilename: string): Promis
     } catch { /* 응답 본문이 JSON이 아니면 기본 메시지 사용 */ }
     throw new Error(detail)
   }
-  saveBlob(await res.blob(), defaultFilename)
+  saveBlob(await res.blob(), filenameFromDisposition(res.headers.get('content-disposition'), defaultFilename))
 }
 
 export async function downloadBlobPost(
   url: string,
   body: object,
+  /** 서버가 Content-Disposition으로 파일명을 주지 않을 때만 쓰인다 */
   defaultFilename: string,
   timeoutMs = 660_000,
 ): Promise<void> {
@@ -81,7 +94,7 @@ export async function downloadBlobPost(
       } catch { /* 응답 본문이 JSON이 아니면 기본 메시지 사용 */ }
       throw new Error(detail)
     }
-    saveBlob(await res.blob(), defaultFilename)
+    saveBlob(await res.blob(), filenameFromDisposition(res.headers.get('content-disposition'), defaultFilename))
   } finally {
     clearTimeout(timerId)
   }

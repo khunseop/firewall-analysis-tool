@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime
 import pandas as pd
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
@@ -112,6 +113,9 @@ async def export_to_excel(data: dict):
             output = _build_styled_excel(data)
         else:
             output = _build_flat_excel(data)
+            # 표 그대로 내보내기(정책·객체·사용이력)는 이름에 날짜가 없어 받을 때마다 같은 이름이 된다 —
+            # 날짜·시각을 붙인다. 분석결과·정책비교(styled/sheets)는 호출 쪽 이름에 이미 기준 날짜가 있다.
+            filename = f"{filename}_{datetime.now():%Y%m%d_%H%M}"
 
         output.seek(0)
         encoded_name = quote(f"{filename}.xlsx", safe="")

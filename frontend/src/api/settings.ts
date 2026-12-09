@@ -1,4 +1,4 @@
-import { apiClient, downloadBlob } from './client'
+import { apiClient, downloadBlob, filenameFromDisposition } from './client'
 import type { ExceptionItem } from '@/components/pages/settings/ExceptionTable'
 
 export interface Setting {
@@ -35,8 +35,7 @@ export const updateDeletionWorkflowConfig = async (config: Record<string, unknow
 export const exportDeletionWorkflowConfig = async (): Promise<{ blob: Blob; filename: string }> => {
   const res = await apiClient.get('/settings/deletion-workflow/config/export', { responseType: 'blob' })
   const disposition = res.headers['content-disposition'] ?? ''
-  const match = disposition.match(/filename="([^"]+)"/)
-  const filename = match?.[1] ?? 'deletion_workflow_config.json'
+  const filename = filenameFromDisposition(disposition, 'deletion_workflow_config.json')
   return { blob: res.data as Blob, filename }
 }
 
