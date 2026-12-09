@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "frontend/src/components/pages/docs/MarkdownView.tsx"
+        ],
+        "createdAt": "2026-12-09T05:24:19.576Z",
+        "reason": "Claude triage: markdown <blockquote> left rule in the guide renderer is the standard quotation convention, not a card side-tab; predates this session (8fb36e3)"
+      }
+    ]
+  }
+}
