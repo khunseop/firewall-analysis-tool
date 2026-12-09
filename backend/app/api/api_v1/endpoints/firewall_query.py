@@ -1,4 +1,7 @@
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
 
@@ -6,6 +9,7 @@ from app import crud, schemas, models
 from app.db.session import get_db
 from sqlalchemy.future import select
 from sqlalchemy import desc
+from app.services.policy_export import build_policy_export
 from app.services.policy_indexer import rebuild_policy_indices
 from app.services.live_policy_diff import get_live_running_candidate_diff, LivePolicyDiffError
 from app.models.change_log import ChangeLog
@@ -85,6 +89,21 @@ async def search_policies(req: schemas.PolicySearchRequest, db: AsyncSession = D
         valid_object_names.update(group.name for group in service_groups)
 
     return schemas.PolicySearchResponse(policies=policies, valid_object_names=list(valid_object_names))
+
+
+@router.post("/policies/export")
+async def export_policies(req: schemas.PolicySearchRequest, db: AsyncSession = Depends(get_db)):
+    """검색 조건 그대로 서버에서 엑셀을 만들어 내려준다(결과를 화면으로 보내지 않음).
+    장비 여러 대를 조건 없이 받는 것처럼 화면에 띄우기엔 큰 결과용."""
+    if not req.device_ids:
+        raise HTTPException(status_code=400, detail="장비를 선택하세요.")
+    content = await build_policy_export(db, req)
+    name = quote(f"방화벽정책_{datetime.now():%Y%m%d_%H%M}.xlsx", safe="")
+    return Response(
+        content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"},
+    )
 
 
 @router.get("/{device_id}/network-objects", response_model=List[schemas.NetworkObject])

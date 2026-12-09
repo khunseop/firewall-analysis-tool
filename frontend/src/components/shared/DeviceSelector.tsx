@@ -48,12 +48,45 @@ function DeviceItem({ d, selected, single, onSelect }: {
   )
 }
 
+/** 그룹 머리글 — 누르면 그룹 장비를 모두 선택(일부만 선택된 상태 포함), 모두 선택돼 있으면 모두 해제 */
+function GroupHeader({ name, ids, selectedIds, onSetIds }: {
+  name: string; ids: number[]; selectedIds: number[]; onSetIds: (ids: number[]) => void
+}) {
+  const count = ids.filter((id) => selectedIds.includes(id)).length
+  const all = count === ids.length
+  const toggle = () => {
+    const groupSet = new Set(ids)
+    onSetIds(all ? selectedIds.filter((id) => !groupSet.has(id)) : [...selectedIds, ...ids.filter((id) => !selectedIds.includes(id))])
+  }
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-pressed={all ? true : count > 0 ? 'mixed' : false}
+      title={all ? `${name} 그룹 선택 해제` : `${name} 그룹 장비 ${ids.length}대 모두 선택`}
+      className="w-full flex items-center gap-2 px-2 pt-2 pb-0.5 text-left text-11 font-semibold text-ds-on-surface-variant hover:text-ds-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 rounded"
+    >
+      <span className={cn(
+        'w-3.5 h-3.5 border rounded shrink-0 flex items-center justify-center',
+        count > 0 ? 'bg-ds-tertiary border-ds-tertiary' : 'border-ds-outline-variant/40'
+      )}>
+        {all && <span className="w-1.5 h-1.5 bg-white rounded-sm" />}
+        {!all && count > 0 && <span className="w-2 h-0.5 bg-white rounded-sm" />}
+      </span>
+      <span className="truncate">{name}</span>
+      <span className="ml-auto tabular-nums font-normal">{count}/{ids.length}</span>
+    </button>
+  )
+}
+
 interface BaseProps {
   mode: 'single' | 'multi'
   selectedIds: number[]
   onSelect: (id: number) => void
   onClear: () => void
   onSelectAll?: (ids: number[]) => void
+  /** multi 모드: 그룹 머리글 체크로 그룹 단위 선택/해제 — 선택 목록 전체를 이 값으로 바꾼다 */
+  onSetIds?: (ids: number[]) => void
   triggerLabel: string
   showClearInTrigger?: boolean
   /** multi 모드에서 그룹 내 선택 장비를 앞으로 정렬 */
@@ -63,7 +96,7 @@ interface BaseProps {
 }
 
 function DeviceDropdownBase({
-  mode, selectedIds, onSelect, onClear, onSelectAll, triggerLabel, showClearInTrigger, sortSelectedFirst, disabled,
+  mode, selectedIds, onSelect, onClear, onSelectAll, onSetIds, triggerLabel, showClearInTrigger, sortSelectedFirst, disabled,
 }: BaseProps) {
   const single = mode === 'single'
   const [open, setOpen] = useState(false)
@@ -214,9 +247,16 @@ function DeviceDropdownBase({
             ) : grouped ? (
               Array.from(grouped.entries()).map(([groupName, groupDevices]) => (
                 <div key={groupName}>
-                  {grouped.size > 1 && (
+                  {grouped.size > 1 && (!single && onSetIds ? (
+                    <GroupHeader
+                      name={groupName}
+                      ids={groupDevices.map((d) => d.id)}
+                      selectedIds={selectedIds}
+                      onSetIds={onSetIds}
+                    />
+                  ) : (
                     <p className="text-11 font-semibold text-ds-on-surface-variant px-2 pt-2 pb-0.5">{groupName}</p>
-                  )}
+                  ))}
                   {groupDevices.map(renderItem)}
                 </div>
               ))
@@ -251,7 +291,7 @@ function DeviceDropdownBase({
 
 /** 멀티 선택 — 전역 deviceStore와 연동 */
 export function DeviceSelector({ disabled }: { disabled?: boolean } = {}) {
-  const { selectedIds, toggleId, clearSelection, selectAll } = useDeviceStore()
+  const { selectedIds, toggleId, clearSelection, selectAll, setSelectedIds } = useDeviceStore()
   return (
     <DeviceDropdownBase
       mode="multi"
@@ -259,6 +299,7 @@ export function DeviceSelector({ disabled }: { disabled?: boolean } = {}) {
       onSelect={toggleId}
       onClear={clearSelection}
       onSelectAll={selectAll}
+      onSetIds={setSelectedIds}
       triggerLabel={selectedIds.length > 0 ? `장비 ${selectedIds.length}개 선택됨` : '장비 선택'}
       sortSelectedFirst
       disabled={disabled}

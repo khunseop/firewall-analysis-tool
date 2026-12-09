@@ -10,7 +10,7 @@ import { AgGridWrapper, type AgGridWrapperHandle } from '@/components/shared/AgG
 import { rowIdFromId } from '@/lib/utils'
 import { listDevices } from '@/api/devices'
 import {
-  searchPolicies, exportToExcel,
+  searchPolicies, exportToExcel, exportPoliciesOnServer,
   type Policy, type PolicySearchRequest,
 } from '@/api/firewall'
 import { daysSinceHit } from '@/lib/utils'
@@ -50,6 +50,9 @@ import { PolicyCompareDialog } from '@/components/pages/policies/PolicyCompareDi
 
 // 사용이력 내보내기: 한 번도 사용 안 된 정책 표기 (기존 실무 관례 — 날짜 열은 날짜로 유지)
 const NEVER_HIT_UNUSED_DAYS = 99999
+/** 장비 2대 이상인데 조건이 없으면 화면 조회 대신 서버 엑셀로만 받게 한다 */
+const needsFilterForScreen = (req: PolicySearchRequest) => req.device_ids.length > 1 && !req.filter_expression
+
 // 일반·편집모드 공통 다중 선택 — 편집모드 일괄 작업과 정책 비교에 쓴다.
 const GRID_ROW_SELECTION = { mode: 'multiRow', checkboxes: true, headerCheckbox: true, selectAll: 'filtered' } as const
 const NEVER_HIT_DATE = '1900-01-01'
@@ -91,7 +94,10 @@ export function PoliciesPage() {
 
   // 검색 결과는 React Query 캐시가 단일 소스 — searchRequest가 persist되므로
   // 새로고침 시에도 쿼리가 자동으로 재실행된다.
-  const searched = searchRequest !== null
+  // 장비 여러 대를 조건 없이 조회하면 결과가 너무 커서 화면이 멈춘다 — 이런 요청은 화면 조회를 막고
+  // 서버 엑셀로만 받게 한다. 예전에 저장된(persist) 요청이 새로고침 때 자동 재실행되는 것도 막는다.
+  const searchBlocked = searchRequest !== null && needsFilterForScreen(searchRequest)
+  const searched = searchRequest !== null && !searchBlocked
   const searchQuery = useQuery({
     queryKey: queryKeys.policySearch(searchRequest),
     enabled: searched,
@@ -548,9 +554,22 @@ export function PoliciesPage() {
     return payload as unknown as PolicySearchRequest
   }
 
-  const handleSearch = () => {
+  const handleSearch = async () => {
     if (deviceIds.length === 0) { toast.warning('장비를 선택하세요.'); return }
     const req = buildRequest()
+    if (needsFilterForScreen(req)) {
+      const ok = await confirm({
+        title: '조건 없이 여러 장비를 조회할 수 없습니다',
+        description: `장비 ${req.device_ids.length}대의 정책 전체는 화면에 띄우면 느려지거나 멈춥니다. 조건을 1개 이상 넣어 다시 검색하거나, 전체 목록이 필요하면 엑셀로 받으세요. 엑셀은 서버에서 바로 만들어지며 정책 수에 따라 시간이 걸릴 수 있습니다.`,
+        confirmLabel: '엑셀로 받기',
+        cancelLabel: '닫기',
+      })
+      if (ok) {
+        try { await exportAction.run(() => exportPoliciesOnServer(req)) }
+        catch (e: unknown) { toast.error(errorMessage(e, '엑셀 내보내기에 실패했습니다. 다시 시도하세요.')) }
+      }
+      return
+    }
     setSearchRequest(req)
     // 동일 조건으로 다시 검색해도 서버를 재조회하도록 캐시를 무효화
     queryClient.invalidateQueries({ queryKey: queryKeys.policySearch(req) })

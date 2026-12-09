@@ -143,3 +143,8 @@ export const exportStyledToExcel = async (payload: StyledExcelPayload): Promise<
 export const exportToExcel = async (data: Record<string, unknown>[], filename: string): Promise<void> => {
   await downloadBlobPost('/api/v1/firewall/export/excel', { data, filename }, `${filename}.xlsx`)
 }
+
+/** 검색 조건 그대로 서버에서 엑셀을 만들어 받는다 — 화면에 띄우기엔 큰 결과(장비 여러 대·조건 없음)용 */
+export const exportPoliciesOnServer = async (req: PolicySearchRequest): Promise<void> => {
+  await downloadBlobPost('/api/v1/firewall/policies/export', req, '방화벽정책.xlsx')
+}
