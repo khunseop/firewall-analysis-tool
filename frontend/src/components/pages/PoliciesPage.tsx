@@ -10,7 +10,7 @@ import { AgGridWrapper, type AgGridWrapperHandle } from '@/components/shared/AgG
 import { rowIdFromId } from '@/lib/utils'
 import { listDevices } from '@/api/devices'
 import {
-  searchPolicies, exportToExcel, exportPoliciesOnServer,
+  searchPoliciesWithProgress, exportToExcel, exportPoliciesOnServer,
   type Policy, type PolicySearchRequest,
 } from '@/api/firewall'
 import { daysSinceHit } from '@/lib/utils'
@@ -98,11 +98,18 @@ export function PoliciesPage() {
   // 서버 엑셀로만 받게 한다. 예전에 저장된(persist) 요청이 새로고침 때 자동 재실행되는 것도 막는다.
   const searchBlocked = searchRequest !== null && needsFilterForScreen(searchRequest)
   const searched = searchRequest !== null && !searchBlocked
+  // 장비 여러 대 검색의 진행률 (장비 단위). 한 대면 null.
+  const [searchProgress, setSearchProgress] = useState<{ done: number; total: number } | null>(null)
   const searchQuery = useQuery({
     queryKey: queryKeys.policySearch(searchRequest),
     enabled: searched,
-    queryFn: async () => {
-      const policyRes = await searchPolicies(searchRequest!)
+    queryFn: async ({ signal }) => {
+      setSearchProgress(null)
+      const policyRes = await searchPoliciesWithProgress(
+        searchRequest!,
+        (done, total) => setSearchProgress({ done, total }),
+        signal,
+      )
       return { policyRes }
     },
   })
@@ -835,7 +842,11 @@ export function PoliciesPage() {
             getRowId={rowIdFromId}
             height={editMode ? (searchChromeOpen ? 'calc(100vh - 330px)' : 'calc(100vh - 200px)') : 'calc(100vh - 300px)'}
             loading={editMode ? applyingChanges : searchQuery.isFetching}
-            loadingLabel={editMode ? '변경사항 적용 중…' : '정책 검색 중…'}
+            loadingLabel={
+              editMode ? '변경사항 적용 중…'
+                : searchProgress ? `정책 검색 중… ${searchProgress.done}/${searchProgress.total}대 완료`
+                  : '정책 검색 중…'
+            }
             noRowsText="장비를 선택하고 검색 버튼을 클릭하세요."
             defaultColDefOverride={GRID_DEFAULT_COL_DEF_OVERRIDE}
             fitColumns

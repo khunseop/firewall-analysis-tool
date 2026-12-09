@@ -34,9 +34,51 @@ export type {
   ObjectSearchResponse,
 } from '@/types/object'
 
-export const searchPolicies = async (payload: PolicySearchRequest): Promise<PolicySearchResponse> => {
-  const res = await apiClient.post<PolicySearchResponse>('/firewall/policies/search', payload)
+export const searchPolicies = async (payload: PolicySearchRequest, signal?: AbortSignal): Promise<PolicySearchResponse> => {
+  const res = await apiClient.post<PolicySearchResponse>('/firewall/policies/search', payload, { signal })
   return res.data
+}
+
+// 장비별 검색을 동시에 몇 대까지 보낼지 — 서버(SQLite)를 과하게 붙잡지 않는 선
+const SEARCH_CONCURRENCY = 3
+
+/**
+ * 장비가 여러 대면 장비마다 따로 검색해 "N/M대 완료" 진행률을 알리고 결과를 합친다.
+ * 서버가 장비 ID 오름차순으로 정렬하므로 장비 ID 순으로 이어 붙이면 한 번에 검색한 결과와 같다.
+ * limit은 전체 결과 기준이라 나누면 의미가 바뀌므로 그때는 한 번에 보낸다.
+ */
+export const searchPoliciesWithProgress = async (
+  payload: PolicySearchRequest,
+  onProgress: (done: number, total: number) => void,
+  signal?: AbortSignal,
+): Promise<PolicySearchResponse> => {
+  const ids = [...payload.device_ids].sort((x, y) => x - y)
+  if (ids.length <= 1 || payload.limit) return searchPolicies(payload, signal)
+
+  // 한 대라도 실패하면 나머지 요청도 멈춘다 (새 검색으로 React Query가 취소할 때도 같이 멈춤)
+  const controller = new AbortController()
+  signal?.addEventListener('abort', () => controller.abort(), { once: true })
+  const results: PolicySearchResponse[] = new Array(ids.length)
+  let next = 0
+  let done = 0
+  onProgress(0, ids.length)
+  const worker = async () => {
+    while (next < ids.length) {
+      const i = next++
+      results[i] = await searchPolicies({ ...payload, device_ids: [ids[i]] }, controller.signal)
+      onProgress(++done, ids.length)
+    }
+  }
+  try {
+    await Promise.all(Array.from({ length: Math.min(SEARCH_CONCURRENCY, ids.length) }, worker))
+  } catch (e) {
+    controller.abort()
+    throw e
+  }
+  return {
+    policies: results.flatMap((r) => r.policies),
+    valid_object_names: [...new Set(results.flatMap((r) => r.valid_object_names))],
+  }
 }
 
 export const getPolicyCount = async (deviceId: number): Promise<{ total: number; disabled: number }> => {
