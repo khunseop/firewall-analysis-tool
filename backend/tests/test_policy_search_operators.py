@@ -56,9 +56,11 @@ def _search(*leaves, join="AND"):
                 db.add(Device(name="FW", ip_address="10.0.0.1", vendor="paloalto", username="u", password="p"))
                 await db.flush()
                 for pid, attrs in POLICIES.items():
-                    db.add(Policy(id=pid, device_id=1, source="any", destination="x", service="x",
+                    db.add(Policy(id=pid, device_id=1, source="any", destination=", ".join(DST[pid]), service="x",
                                   is_active=True, **attrs))
                     for ip in DST[pid]:
+                        if ip == "any":
+                            continue  # 실제 인덱서처럼 주소 any는 멤버 행을 만들지 않는다
                         _, s, e = parse_ipv4_numeric(ip)
                         db.add(PolicyAddressMember(device_id=1, policy_id=pid, direction="destination",
                                                    token=ip, token_type="ipv4_range", ip_start=s, ip_end=e))
@@ -159,3 +161,34 @@ def test_many_comma_values():
     assert _search(L("dst_ip", "overlaps", ips)) == {1, 2, 3}
     svcs = ", ".join(["tcp/443"] + [f"udp/{i % 60000 + 1000}" for i in range(n)])
     assert _search(L("service", "equals", svcs)) == {1}
+
+
+def test_negated_condition_matching_nothing_inside_or():
+    # '아님' 조건에 맞는 정책이 하나도 없으면 그 조건은 '모두 참'이다. 예전에는 조건을 버려서
+    # OR 안에서 결과가 오히려 줄었다 (web-010 OR (목적지 ≠ 172.16.0.1) → web-010만 나옴).
+    assert _search(L("rule_name", "equals", "web-010"), L("dst_ip", "equals", "172.16.0.1", negate=True), join="OR") == {1, 2, 3}
+    assert _search(L("rule_name", "equals", "web-010"), L("dst_ip", "equals", "잘못된값", negate=True), join="OR") == {1, 2, 3}
+    assert _search(L("rule_name", "equals", "web-010"), L("dst_ip", "equals", "잘못된값"), join="OR") == {2}
+
+
+def test_any_address_is_full_range():
+    # 주소 any는 인덱스에 행이 없다 — 전체 범위로 보고 판정한다 (서비스 any와 같은 규칙)
+    assert 3 in _search(L("dst_ip", "overlaps", "10.9.9.9"))
+    assert 3 not in _search(L("dst_ip", "within", "10.0.0.0/8"))
+    assert 3 in _search(L("dst_ip", "equals", "any"))
+    assert 3 in _search(L("dst_ip", "equals", "0.0.0.0/0"))
+    assert 3 in _search(L("dst_ip", "only_within", "0.0.0.0/0"))
+    assert 3 not in _search(L("dst_ip", "overlaps", "10.9.9.9", negate=True))
+
+
+
+def test_only_within_excludes_policy_that_also_has_any():
+    # 목적지 '10.1.1.5, any' — any가 범위 밖이므로 '안에만 10.1.0.0/16'에 들면 안 된다
+    DST[4], SVC[4] = ["10.1.1.5", "any"], [("tcp", 443, 443)]
+    POLICIES[4] = dict(rule_name="mixed", application=None, user=None, description=None, vsys=None,
+                       action="allow", last_hit_date=None)
+    try:
+        assert 4 not in _search(L("dst_ip", "only_within", "10.1.0.0/16"))
+        assert 4 in _search(L("dst_ip", "only_within", "0.0.0.0/0"))
+    finally:
+        del DST[4], SVC[4], POLICIES[4]

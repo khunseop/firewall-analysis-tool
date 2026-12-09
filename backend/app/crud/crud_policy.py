@@ -2,7 +2,7 @@ import logging
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import delete, update, func, or_, and_, case, union, false
+from sqlalchemy import delete, update, func, or_, and_, case, union, false, true
 from sqlalchemy.sql import exists
 from sqlalchemy.sql.elements import ClauseElement
 
@@ -26,6 +26,7 @@ def _escape_like(value: str) -> str:
 # 한 줄 OR은 이 개수 이하로 끊는다. 한 줄 OR이 가장 빠르므로(인덱스 최적화·단락 평가) 상한에 여유만 두고 크게 잡는다
 # (WHERE의 다른 AND/OR 조건도 깊이를 쓴다).
 _OR_CHUNK = 800
+IPV4_MAX = 2 ** 32 - 1
 # 하위 쿼리 안의 OR 묶음 크기 — 바깥 쿼리 깊이까지 더해져 800이면 SQLite 식 깊이 한도(1000)를 넘었다
 _SUBQ_OR_CHUNK = 400
 
@@ -412,8 +413,19 @@ async def _evaluate_leaf(
         return None
     if field in ('src_ip', 'dst_ip'):
         ids_q = _addr_ids_query(device_ids, 'source' if field == 'src_ip' else 'destination', vals, mode)
-        if ids_q is None:      # 해석되는 IP가 없으면 맞는 정책도 없다 (부정이면 조건 없음)
-            return None if negate else false()
+        if ids_q is None:      # 해석되는 IP가 없으면 맞는 정책이 없다 — 부정이면 모두 맞음
+            return true() if negate else false()
+        # 주소 any는 인덱스에 행이 없다(인덱서 규칙) — 전체 범위(0.0.0.0/0)로 보고 판정한다.
+        # 겹침은 늘 해당, =·안에 있음·안에만은 입력도 전체 범위일 때만 해당(안에만은 그 밖엔 제외).
+        full = any(parse_ipv4_numeric(v)[1:] == (0, IPV4_MAX) for v in vals)
+        clause = Policy.id.in_(ids_q)
+        has_any = _name_list_exact_clause(
+            func.coalesce(Policy.source if field == 'src_ip' else Policy.destination, ''), ['any'])
+        if mode == 'overlaps' or full:
+            clause = or_(clause, has_any)
+        elif mode == 'only_within':
+            clause = and_(clause, ~has_any)   # any 항목은 범위 밖 — '안에만'에서 뺀다
+        return ~clause if negate else clause
     elif field == 'service':
         ids_q = _svc_ids_query(device_ids, vals, mode)
         if ids_q is None:
