@@ -248,24 +248,6 @@ export function PoliciesPage() {
     })
   }, [])
 
-  const compareRows = useMemo(() => selectedRows.filter((r) => r._pendingStatus !== 'deleted'), [selectedRows])
-  const compareBlockReason =
-    compareRows.length < 2 ? '같은 장비의 정책을 2개 이상 선택하세요.'
-    : new Set(compareRows.map((r) => r.device_id)).size > 1 ? '같은 장비의 정책만 비교할 수 있습니다.'
-    : compareRows.length > 51 ? '한 번에 51개까지 비교할 수 있습니다(A 1개 + B 50개).'
-    : null
-  const compareButton = (
-    <button
-      type="button"
-      onClick={() => setShowCompare(true)}
-      disabled={compareBlockReason !== null}
-      title={compareBlockReason ?? '선택한 정책을 필드별로 비교합니다'}
-      className="shrink-0 flex items-center gap-1 px-2 py-1 rounded text-11 font-semibold border border-ds-outline-variant/30 hover:bg-ds-surface-container-high disabled:opacity-40 disabled:cursor-not-allowed"
-    >
-      <GitCompare className="w-3.5 h-3.5" /> 비교{compareRows.length >= 2 ? ` (${compareRows.length})` : ''}
-    </button>
-  )
-
   const handleCellValueChanged = useCallback((event: CellValueChangedEvent<EditablePolicyRow>) => {
     if (!event.data || !event.colDef.field) return
     applyFieldChange(event.data.id, event.colDef.field, String(event.oldValue ?? ''), String(event.newValue ?? ''))
@@ -651,10 +633,39 @@ export function PoliciesPage() {
     return { editRows: rows, editScopeCount: scoped.length, editScopeDisabledCount: scoped.filter((r) => r.id > 0 && r.enable === false).length }
   }, [mergedPolicies, policies, searched, summaryFilter])
 
+  // 체크 시점의 행 사본 대신 지금 표에 있는 행을 쓴다 — 셀을 고친 뒤에도 이름·상태가 최신이도록.
+  const currentRows = editMode ? editRows : displayedPolicies
+  const compareCandidates = useMemo(() => {
+    const byId = new Map(currentRows.map((r) => [r.id, r as EditablePolicyRow]))
+    return selectedRows.map((r) => byId.get(r.id) ?? r)
+  }, [selectedRows, currentRows])
+  const compareRows = useMemo(() => compareCandidates.filter((r) => r._pendingStatus !== 'deleted'), [compareCandidates])
+  const excludedDeleted = compareCandidates.length - compareRows.length
+  const compareBlockReason =
+    compareRows.length < 2
+      ? (excludedDeleted > 0 ? `삭제 예정 정책 ${excludedDeleted}건은 비교에서 제외됩니다. 비교할 정책을 2개 이상 선택하세요.` : '같은 장비의 정책을 2개 이상 선택하세요.')
+    : new Set(compareRows.map((r) => r.device_id)).size > 1 ? '같은 장비의 정책만 비교할 수 있습니다.'
+    : compareRows.length > 51 ? '한 번에 51개까지 비교할 수 있습니다(A 1개 + B 50개).'
+    : null
+  const compareButton = (
+    <button
+      type="button"
+      onClick={() => setShowCompare(true)}
+      disabled={compareBlockReason !== null}
+      title={compareBlockReason ?? '선택한 정책을 필드별로 비교합니다'}
+      className="shrink-0 flex items-center gap-1 px-2 py-1 rounded text-11 font-semibold border border-ds-outline-variant/30 hover:bg-ds-surface-container-high disabled:opacity-40 disabled:cursor-not-allowed"
+    >
+      <GitCompare className="w-3.5 h-3.5" /> 비교{compareRows.length >= 2 ? ` (${compareRows.length})` : ''}
+    </button>
+  )
+
+
   const policyNameById = useMemo(() => new Map(mergedPolicies.map((r) => [r.id, r.rule_name ?? ''])), [mergedPolicies])
 
   const handleRowClick = useCallback((event: RowClickedEvent<Policy>) => {
     if (editMode) return // 편집모드에서는 행 클릭이 상세 모달 대신 셀 편집/체크박스 선택에 쓰임
+    // 체크박스 칸의 여백을 눌러도 상세 모달이 열리지 않게 한다(체크 의도).
+    if ((event.event?.target as HTMLElement | null)?.closest?.('.ag-cell:has(.ag-selection-checkbox)')) return
     if (event.data) setDetailModal(event.data)
   }, [editMode])
 

@@ -144,3 +144,16 @@ def test_without_pending_uses_device_state():
     assert src["ranges"]["common"] == [{"value": "10.1.1.5", "sources": [B1]}]
     with pytest.raises(ValueError):
         _run(A, [-8], apply_pending=False)
+
+
+def test_unresolved_address_shows_object_name_with_value():
+    # FQDN 객체는 값만 보이면 어느 객체인지 알 수 없다 — '객체명 (값)'으로 보여준다.
+    extra = [
+        NetworkObject(device_id=1, name="web-fqdn", ip_address="www.example.com", type="fqdn", is_active=True),
+        Policy(id=3, device_id=1, seq=3, rule_name="C", action="allow", source="h1", destination="web-fqdn",
+               service="tcp-443", application="any", is_active=True, enable=True),
+    ]
+    dst = _field(_run(3, [B1], extra), "destination")
+    assert dst["ranges"]["unresolved_a"] == ["web-fqdn (www.example.com)"]
+    # 이름과 값이 같으면 한 번만
+    assert dst["ranges"]["unresolved_b"] == [{"value": "web.example.com", "sources": [B1]}]

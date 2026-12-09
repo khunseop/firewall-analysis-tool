@@ -92,7 +92,7 @@ export function PolicyCompareDialog({ deviceId, applyPending, rows, onClose }: P
         <div className="overflow-y-auto flex-1 px-6 py-4 space-y-3">
           {isLoading && <p className="text-xs text-ds-on-surface-variant">비교 중…</p>}
           {error && <p className="text-xs text-ds-error">{errorMessage(error, '정책 비교에 실패했습니다.')}</p>}
-          {data?.fields.map((f) => <FieldCard key={f.field} field={f} sourceChips={sourceChips} />)}
+          {data?.fields.map((f) => <FieldCard key={`${aId}-${f.field}`} field={f} sourceChips={sourceChips} />)}
         </div>
       </DialogContent>
     </Dialog>

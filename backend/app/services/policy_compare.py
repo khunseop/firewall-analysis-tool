@@ -11,7 +11,12 @@ from typing import Dict, Iterable, List, Optional, Tuple
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import crud
-from app.services.policy_builder.insertion_analyzer import _policy_to_item, build_full_order, load_policies_for_builder
+from sqlalchemy import select
+
+from app.models.policy import Policy
+from app.services.policy_builder.insertion_analyzer import (
+    _apply_modify_overlay, _create_payload_to_item, _policy_to_item, sort_modify_changes,
+)
 from app.services.policy_builder.member_resolver import GROUP_MARKER_PREFIX, compute_policy_member_rows
 from app.services.policy_indexer import Resolver
 
@@ -141,10 +146,21 @@ async def _load_resolver_maps(db: AsyncSession, device_id: int, changes) -> tupl
             objs.append(SimpleNamespace(name=o["name"], ip_address=o["ip_address"]))
         elif o.get("object_kind") == "service" and o.get("protocol") and o.get("port"):
             svcs.append(SimpleNamespace(name=o["name"], protocol=o["protocol"], port=o["port"]))
-    return Resolver().pre_resolve_objects(objs, grps, svcs, svc_grps)
+    addr_map, svc_map = Resolver().pre_resolve_objects(objs, grps, svcs, svc_grps)
+    # 범위로 못 푸는 주소(FQDN 등)는 값만으로는 어느 객체인지 알기 어려워 값 → 객체명을 함께 돌려준다.
+    names_by_value: Dict[str, List[str]] = defaultdict(list)
+    for o in objs:
+        if o.ip_address and o.name != o.ip_address:
+            names_by_value[o.ip_address].append(o.name)
+    return addr_map, svc_map, names_by_value
 
 
-def _resolve_policy(item: dict, addr_map, svc_map, port_cache) -> dict:
+def _unresolved_label(value: str, names_by_value: Dict[str, List[str]]) -> str:
+    names = sorted(set(names_by_value.get(value, [])))
+    return f"{', '.join(names)} ({value})" if names else value
+
+
+def _resolve_policy(item: dict, addr_map, svc_map, port_cache, names_by_value=None) -> dict:
     """정책 1건 → {"source"|"destination": (범위, 미해석), "service": ({proto: 범위}, 미해석)}"""
     addr_rows, svc_rows = compute_policy_member_rows(
         item.get("source") or "", item.get("destination") or "", item.get("service") or "",
@@ -161,7 +177,7 @@ def _resolve_policy(item: dict, addr_map, svc_map, port_cache) -> dict:
             elif (r.get("token") or "").lower() == "any":
                 ranges.append(IP_ANY)
             else:
-                unresolved.append(r["token"])
+                unresolved.append(_unresolved_label(r["token"], names_by_value or {}))
         out[direction] = (ranges, sorted(set(unresolved)))
 
     by_proto: Dict[str, List[Range]] = defaultdict(list)
@@ -233,6 +249,23 @@ def _apply_defaults(item: dict, defaults: Optional[dict]) -> dict:
     return filled
 
 
+async def _load_items(db: AsyncSession, device_id: int, ids: List[int], changes) -> Dict[int, dict]:
+    """고른 정책만 읽는다(장비 전체를 읽지 않음). changes가 있으면 편집모드 그리드(build_full_order)와
+    같은 방식으로 대기 수정을 덧씌우고, 음수 id(-change.id)는 대기 신규 정책으로 만든다."""
+    real_ids = [i for i in ids if i > 0]
+    items: Dict[int, dict] = {}
+    if real_ids:
+        stmt = select(Policy).where(Policy.device_id == device_id, Policy.is_active == True, Policy.id.in_(real_ids))  # noqa: E712
+        items = {p.id: _policy_to_item(p) for p in (await db.execute(stmt)).scalars().all()}
+    for c in sort_modify_changes([c for c in changes if c.change_type == "modify" and c.target_policy_id in items]):
+        _apply_modify_overlay(items[c.target_policy_id], c.payload or {})
+        items[c.target_policy_id]["pending_status"] = "modified"
+    for c in changes:
+        if c.change_type == "create" and -c.id in ids:
+            items[-c.id] = _create_payload_to_item(c, device_id)
+    return items
+
+
 async def compare_policies(
     db: AsyncSession, device_id: int, a_id: int, b_ids: List[int], defaults: Optional[dict] = None,
     apply_pending: bool = True,
@@ -244,22 +277,19 @@ async def compare_policies(
         raise ValueError("비교할 정책(B)을 1개 이상 고르세요.")
     if a_id in b_ids:
         raise ValueError("A로 고른 정책이 B에도 들어 있습니다.")
-    if apply_pending:
-        rows = await build_full_order(db, device_id)
-    else:
-        rows = [_policy_to_item(p) for p in await load_policies_for_builder(db, device_id)]
-    items = {it["id"]: _apply_defaults(it, defaults) for it in rows}
+    b_ids = list(dict.fromkeys(b_ids))
+    changes = await crud.pending_policy_change.get_by_device(db, device_id) if apply_pending else []
+    items = await _load_items(db, device_id, [a_id, *b_ids], changes)
+    items = {pid: _apply_defaults(it, defaults) for pid, it in items.items()}
     for pid in [a_id, *b_ids]:
         if pid not in items:
             raise ValueError(f"정책을 찾을 수 없습니다: {pid}")
-    b_ids = list(dict.fromkeys(b_ids))
 
-    changes = await crud.pending_policy_change.get_by_device(db, device_id) if apply_pending else []
-    addr_map, svc_map = await _load_resolver_maps(db, device_id, changes)
+    addr_map, svc_map, names_by_value = await _load_resolver_maps(db, device_id, changes)
     port_cache: dict = {}
     a_item = items[a_id]
-    a_res = _resolve_policy(a_item, addr_map, svc_map, port_cache)
-    b_res = {pid: _resolve_policy(items[pid], addr_map, svc_map, port_cache) for pid in b_ids}
+    a_res = _resolve_policy(a_item, addr_map, svc_map, port_cache, names_by_value)
+    b_res = {pid: _resolve_policy(items[pid], addr_map, svc_map, port_cache, names_by_value) for pid in b_ids}
 
     fields = []
     for key, label in FIELDS:
