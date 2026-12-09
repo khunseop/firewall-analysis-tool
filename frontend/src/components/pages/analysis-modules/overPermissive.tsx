@@ -5,6 +5,10 @@ import { makePolicyCols } from './policyColumns'
 import { PolicyMultiSelect } from './PolicyMultiSelect'
 import type { QuickAnalysisModule, QuickModuleParamsContext } from './types'
 
+// 출발지·목적지 범위가 IPv4 전체(any, 0.0.0.0/0)면 숫자 대신 'any'로 보여준다 — 정렬·필터는 숫자 그대로
+const IPV4_ALL = 2 ** 32
+const formatAddressRange = (v: number | null | undefined) => (v === IPV4_ALL ? 'any' : formatNumber(v))
+
 export const overPermissiveModule: QuickAnalysisModule = {
   kind: 'quick',
   type: 'over_permissive',
@@ -32,8 +36,8 @@ export const overPermissiveModule: QuickAnalysisModule = {
     return { targetPolicyIds: targetPolicyIds.length > 0 ? targetPolicyIds : undefined }
   },
   columns: (onRuleNameClick): ColDef[] => [
-    { field: 'source_range_size', headerName: '출발지 범위', filter: 'agNumberColumnFilter', width: 130, valueFormatter: (p) => formatNumber(p.value) },
-    { field: 'destination_range_size', headerName: '목적지 범위', filter: 'agNumberColumnFilter', width: 130, valueFormatter: (p) => formatNumber(p.value) },
+    { field: 'source_range_size', headerName: '출발지 범위', filter: 'agNumberColumnFilter', width: 130, valueFormatter: (p) => formatAddressRange(p.value) },
+    { field: 'destination_range_size', headerName: '목적지 범위', filter: 'agNumberColumnFilter', width: 130, valueFormatter: (p) => formatAddressRange(p.value) },
     { field: 'service_range_size', headerName: '서비스 범위', filter: 'agNumberColumnFilter', width: 130, valueFormatter: (p) => formatNumber(p.value) },
     ...makePolicyCols(onRuleNameClick),
   ],

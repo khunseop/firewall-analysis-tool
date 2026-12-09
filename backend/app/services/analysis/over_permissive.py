@@ -9,6 +9,13 @@ from app.models import Policy, AnalysisTask
 
 logger = logging.getLogger(__name__)
 
+# IPv4 전체 주소 수 — 출발지/목적지 'any'의 범위
+IPV4_ALL = 2 ** 32
+
+
+def _has_any(field: Optional[str]) -> bool:
+    return any(t.strip().lower() == "any" for t in (field or "").split(","))
+
 
 class OverPermissiveAnalyzer:
     """
@@ -135,6 +142,25 @@ class OverPermissiveAnalyzer:
         
         return total_size
     
+    def _address_size(self, policy: Policy, direction: str) -> int:
+        """출발지·목적지 주소 수. 'any'는 인덱스에 주소 행이 없으므로(다른 분석과 같은 규칙)
+        정책 필드에서 직접 확인해 IPv4 전체로 계산한다 — 안 그러면 가장 넓은 정책이 0으로 나온다."""
+        if _has_any(policy.source if direction == 'source' else policy.destination):
+            return IPV4_ALL
+        ranges = [
+            (m.ip_start, m.ip_end) for m in policy.address_members
+            if m.direction == direction and m.ip_start is not None and m.ip_end is not None
+        ]
+        return self._calculate_ip_range_size(ranges)
+
+    def _policy_sizes(self, policy: Policy) -> Tuple[int, int, int]:
+        """(출발지 범위, 목적지 범위, 서비스 범위)"""
+        return (
+            self._address_size(policy, 'source'),
+            self._address_size(policy, 'destination'),
+            self._calculate_service_range_size(policy.service_members),
+        )
+
     async def _get_policies_with_members(self) -> List[Policy]:
         """분석에 필요한 정책과 멤버 데이터를 DB에서 조회합니다."""
         logger.info("분석 대상 정책 데이터 조회 시작...")
@@ -177,34 +203,14 @@ class OverPermissiveAnalyzer:
         results = []
         
         for policy in policies:
-            # 출발지 IP 범위 수집
-            source_ranges = []
-            for member in policy.address_members:
-                if member.direction == 'source' and member.ip_start is not None and member.ip_end is not None:
-                    source_ranges.append((member.ip_start, member.ip_end))
-            
-            # 목적지 IP 범위 수집
-            destination_ranges = []
-            for member in policy.address_members:
-                if member.direction == 'destination' and member.ip_start is not None and member.ip_end is not None:
-                    destination_ranges.append((member.ip_start, member.ip_end))
-            
-            # 출발지 IP 범위 크기 계산
-            source_range_size = self._calculate_ip_range_size(source_ranges)
-            
-            # 목적지 IP 범위 크기 계산
-            destination_range_size = self._calculate_ip_range_size(destination_ranges)
-            
-            # 서비스 포트 범위 크기 계산
-            service_range_size = self._calculate_service_range_size(policy.service_members)
-            
+            source_range_size, destination_range_size, service_range_size = self._policy_sizes(policy)
             results.append({
                 "policy": policy,
                 "source_range_size": source_range_size,
                 "destination_range_size": destination_range_size,
                 "service_range_size": service_range_size
             })
-        
+
         logger.info(f"{len(results)}개의 정책이 분석되었습니다.")
         return results
 
