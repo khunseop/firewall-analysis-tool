@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import datetime
 import pandas as pd
@@ -8,6 +9,8 @@ from urllib.parse import quote
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
+
+from app.core.executors import CPU_EXECUTOR
 
 router = APIRouter()
 
@@ -32,24 +35,36 @@ def _write_sheet(ws, columns: list, rows: list) -> None:
     for i, col in enumerate(columns):
         ws.column_dimensions[get_column_letter(i + 1)].width = col.get("width", 15)
 
+    # 셀마다 스타일 객체를 새로 만들면 수만 행에서 매우 느리다 — 같은 값의 객체를 재사용한다.
+    align = Alignment(vertical="center")
+    fills: dict = {}
+    fonts: dict = {}
+    # ws.max_row·ws[행]은 호출할 때마다 지금까지 쓴 모든 셀을 훑는다(openpyxl) — 행마다 부르면 행 수의
+    # 제곱으로 느려져 수만 행에서 몇 분씩 걸렸다. 행 번호는 직접 세고 셀은 ws.cell로 집는다.
+    row_idx = ws.max_row
+    n_cols = len(columns)
     for row_data in rows:
         values = row_data.get("values", [])
         row_bg = row_data.get("rowBg")
         cell_colors = row_data.get("cellFontColors", [])
 
         ws.append(values)
-        row_idx = ws.max_row
+        row_idx += 1
         ws.row_dimensions[row_idx].height = 18
 
-        bg_fill = PatternFill(start_color=_hex(row_bg), end_color=_hex(row_bg), fill_type="solid") if row_bg else None
+        bg_fill = None
+        if row_bg:
+            bg_fill = fills.get(row_bg) or fills.setdefault(
+                row_bg, PatternFill(start_color=_hex(row_bg), end_color=_hex(row_bg), fill_type="solid"))
 
-        for col_idx, cell in enumerate(ws[row_idx]):
-            cell.alignment = Alignment(vertical="center")
+        for col_idx in range(max(n_cols, len(values))):
+            cell = ws.cell(row=row_idx, column=col_idx + 1)
+            cell.alignment = align
             if bg_fill:
                 cell.fill = bg_fill
             font_color = cell_colors[col_idx] if col_idx < len(cell_colors) else None
             if font_color:
-                cell.font = Font(color=_hex(font_color), bold=True)
+                cell.font = fonts.get(font_color) or fonts.setdefault(font_color, Font(color=_hex(font_color), bold=True))
 
 
 def _build_styled_excel(data: dict) -> BytesIO:
@@ -107,12 +122,16 @@ def _build_flat_excel(data: dict) -> BytesIO:
 async def export_to_excel(data: dict):
     try:
         filename = data.get("filename", "export")
+        # openpyxl로 셀마다 쓰고 꾸미는 작업은 수만 행이면 수십 초 걸린다 — 이벤트 루프에서 돌리면 그동안
+        # FAT 서버 전체(다른 화면·동기화·WebSocket)가 멈추므로 CPU_EXECUTOR에서 만든다.
         if "sheets" in data:
-            output = _build_multi_sheet_excel(data)
+            builder = _build_multi_sheet_excel
         elif "columns" in data and "rows" in data:
-            output = _build_styled_excel(data)
+            builder = _build_styled_excel
         else:
-            output = _build_flat_excel(data)
+            builder = _build_flat_excel
+        output = await asyncio.get_running_loop().run_in_executor(CPU_EXECUTOR, builder, data)
+        if builder is _build_flat_excel:
             # 표 그대로 내보내기(정책·객체·사용이력)는 이름에 날짜가 없어 받을 때마다 같은 이름이 된다 —
             # 날짜·시각을 붙인다. 분석결과·정책비교(styled/sheets)는 호출 쪽 이름에 이미 기준 날짜가 있다.
             filename = f"{filename}_{datetime.now():%Y%m%d_%H%M}"
