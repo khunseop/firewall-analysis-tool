@@ -18,6 +18,7 @@ from openpyxl.styles import Font, PatternFill, Alignment
 
 from app import crud, models
 from app.core.config import PROJECT_ROOT
+from app.core.excel_safe import excel_safe
 from app.core.executors import IO_EXECUTOR
 from app.db.session import SessionLocal
 from app.services.sync.collector import create_collector_from_device
@@ -98,14 +99,14 @@ def _now_kst() -> datetime:
 
 
 def _write_df_to_ws(ws, df: pd.DataFrame) -> None:
-    ws.append(list(df.columns))
+    ws.append([excel_safe(c) for c in df.columns])
     for cell in ws[1]:
         cell.fill = _HEADER_FILL
         cell.font = _HEADER_FONT
         cell.alignment = _HEADER_ALIGN
     ws.row_dimensions[1].height = 20
     for row in df.itertuples(index=False):
-        ws.append(list(row))
+        ws.append([excel_safe(v) for v in row])
     for col in ws.columns:
         max_len = max((len(str(cell.value or "")) for cell in col), default=8)
         ws.column_dimensions[col[0].column_letter].width = min(max_len + 2, 40)

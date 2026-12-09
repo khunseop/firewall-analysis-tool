@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import crud, schemas
 from app.core.executors import CPU_EXECUTOR
+from app.core.excel_safe import excel_safe_df
 from app.models.device import Device
 
 POLICY_EXPORT_COLUMNS = [
@@ -46,7 +47,7 @@ def policy_export_rows(policies, device_names: Dict[int, str]) -> List[dict]:
 def _rows_to_xlsx(rows: List[dict]) -> bytes:
     """동기 — 수십만 행이면 수십 초 걸리므로 CPU_EXECUTOR에서 호출한다."""
     buf = BytesIO()
-    df = pd.DataFrame(rows, columns=POLICY_EXPORT_COLUMNS)
+    df = excel_safe_df(pd.DataFrame(rows, columns=POLICY_EXPORT_COLUMNS))
     with pd.ExcelWriter(buf, engine="openpyxl") as writer:
         df.to_excel(writer, index=False, sheet_name="방화벽정책")
         ws = writer.sheets["방화벽정책"]

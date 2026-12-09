@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import crud
+from app.core.excel_safe import excel_safe_df
 from app.models.policy import Policy
 from app.models.network_object import NetworkObject
 from app.models.network_group import NetworkGroup
@@ -55,7 +56,7 @@ def df_to_xlsx_bytes(sheets: dict) -> bytes:
     with pd.ExcelWriter(buf, engine="openpyxl") as writer:
         for sheet_name, df in sheets.items():
             if df is not None and not df.empty:
-                df.to_excel(writer, sheet_name=sheet_name, index=False)
+                excel_safe_df(df).to_excel(writer, sheet_name=sheet_name, index=False)
     return buf.getvalue()
 
 

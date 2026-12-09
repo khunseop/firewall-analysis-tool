@@ -11,6 +11,7 @@ from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
 from app.core.executors import CPU_EXECUTOR
+from app.core.excel_safe import excel_safe, excel_safe_df
 
 router = APIRouter()
 
@@ -25,7 +26,7 @@ def _hex(color: str) -> str:
 
 def _write_sheet(ws, columns: list, rows: list) -> None:
     """한 시트에 헤더 + 데이터 행을 채운다. _build_styled_excel/_build_multi_sheet_excel이 공유."""
-    ws.append([col["header"] for col in columns])
+    ws.append([excel_safe(col["header"]) for col in columns])
     for cell in ws[1]:
         cell.fill = HEADER_FILL
         cell.font = HEADER_FONT
@@ -48,7 +49,7 @@ def _write_sheet(ws, columns: list, rows: list) -> None:
         row_bg = row_data.get("rowBg")
         cell_colors = row_data.get("cellFontColors", [])
 
-        ws.append(values)
+        ws.append([excel_safe(v) for v in values])
         row_idx += 1
         ws.row_dimensions[row_idx].height = 18
 
@@ -99,7 +100,7 @@ def _build_flat_excel(data: dict) -> BytesIO:
     if not rows:
         raise HTTPException(status_code=400, detail="No data to export")
 
-    df = pd.DataFrame(rows)
+    df = excel_safe_df(pd.DataFrame(rows))
     output = BytesIO()
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         df.to_excel(writer, index=False, sheet_name="Sheet1")
