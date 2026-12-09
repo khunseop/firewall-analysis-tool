@@ -2,7 +2,7 @@ import logging
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import delete, update, func, or_, and_, case
+from sqlalchemy import delete, update, func, or_, and_, case, union, false
 from sqlalchemy.sql import exists
 from sqlalchemy.sql.elements import ClauseElement
 
@@ -26,6 +26,8 @@ def _escape_like(value: str) -> str:
 # 한 줄 OR은 이 개수 이하로 끊는다. 한 줄 OR이 가장 빠르므로(인덱스 최적화·단락 평가) 상한에 여유만 두고 크게 잡는다
 # (WHERE의 다른 AND/OR 조건도 깊이를 쓴다).
 _OR_CHUNK = 800
+# 하위 쿼리 안의 OR 묶음 크기 — 바깥 쿼리 깊이까지 더해져 800이면 SQLite 식 깊이 한도(1000)를 넘었다
+_SUBQ_OR_CHUNK = 400
 
 
 def _chunks(items: list, size: int = _OR_CHUNK) -> list:
@@ -281,27 +283,57 @@ def _svc_member_cond(proto: Optional[str], start: int, end: int, mode: str) -> C
     return and_(port, mproto.in_(allowed))
 
 
-async def _svc_ids(db: AsyncSession, device_ids: List[int], tokens: list, mode: str) -> Optional[set]:
-    """서비스 조건에 맞는 정책 ID 집합. 포트로 해석되는 값이 하나도 없으면 None(조건 없음)."""
+# ─── 상세검색(필터 트리)용: 맞는 정책 ID를 '하위 쿼리'로 돌려준다 ─────────────────────────
+# 예전에는 맞는 정책 ID를 먼저 모두 읽어 최종 쿼리에 값(?)으로 넣었다. 장비가 많고 조건이 넓으면
+# (예: 125대에서 서비스 8080 — any 서비스·넓은 포트 범위가 모두 걸림) ID가 수만 개가 되어
+# SQLite 바인딩 변수 한도(Windows 기본 32,766)를 넘겨 검색이 실패했다. 하위 쿼리는 값 개수와 무관하다.
+
+def _union_ids(selects: list):
+    """정책 ID select 목록의 합집합. 묶음마다 한 줄 OR이라 인덱스 최적화가 유지된다."""
+    return selects[0] if len(selects) == 1 else union(*selects)
+
+
+def _addr_ids_query(device_ids: List[int], direction: str, ip_list: list, mode: str):
+    """IP 조건에 맞는 정책 ID 하위 쿼리. 해석되는 IP가 없으면 None."""
+    M = models.PolicyAddressMember
+    base = (M.device_id.in_(device_ids), M.direction == direction)
+    ranges = [r for r in (parse_ipv4_numeric(v)[1:] for v in ip_list) if None not in r]
+    if not ranges:
+        return None
+    if mode != 'only_within':
+        conds = [_range_cond(M.ip_start, M.ip_end, start, end, mode) for start, end in ranges]
+        return _union_ids([select(M.policy_id).where(*base, or_(*c)) for c in _chunks(conds, _SUBQ_OR_CHUNK)])
+    # 모든 멤버가 범위 안: 토큰마다 '범위 안 멤버 보유' 이면서 '범위 밖(또는 미해석) 멤버 없음'
+    selects = []
+    for start, end in ranges:
+        outside = or_(M.ip_start.is_(None), M.ip_end.is_(None), M.ip_start < start, M.ip_end > end)
+        selects.append(select(M.policy_id).where(
+            *base, M.ip_start >= start, M.ip_end <= end,
+            M.policy_id.notin_(select(M.policy_id).where(*base, outside)),
+        ))
+    return _union_ids(selects)
+
+
+def _svc_ids_query(device_ids: List[int], tokens: list, mode: str):
+    """서비스 조건에 맞는 정책 ID 하위 쿼리. 포트로 해석되는 값이 없으면 None(조건 없음)."""
     M = models.PolicyServiceMember
     parsed = [t for t in (_svc_token(x) for x in tokens) if t]
     if not parsed:
         return None
     base = (M.device_id.in_(device_ids),)
     if mode != 'only_within':
-        ids: set = set()
-        for chunk in _chunks(parsed):  # 묶음별 조회 (_addr_policy_ids 참고)
-            q = select(M.policy_id).where(*base, or_(*[_svc_member_cond(*t, mode) for t in chunk])).distinct()
-            ids |= set((await db.execute(q)).scalars().all())
-        return ids
-    ids: set = set()
-    for t in parsed:  # 토큰마다 '범위 안 멤버 보유' - '범위 밖 멤버 보유'
+        return _union_ids([
+            select(M.policy_id).where(*base, or_(*[_svc_member_cond(*t, mode) for t in chunk]))
+            for chunk in _chunks(parsed, _SUBQ_OR_CHUNK)
+        ])
+    selects = []
+    for t in parsed:
         inside = _svc_member_cond(*t, 'within')
-        has = set((await db.execute(select(M.policy_id).where(*base, inside).distinct())).scalars().all())
-        out = set((await db.execute(select(M.policy_id).where(
-            *base, or_(M.port_start.is_(None), ~inside)).distinct())).scalars().all())
-        ids |= has - out
-    return ids
+        selects.append(select(M.policy_id).where(
+            *base, inside,
+            M.policy_id.notin_(select(M.policy_id).where(*base, or_(M.port_start.is_(None), ~inside))),
+        ))
+    return _union_ids(selects)
 
 
 # 이전 버전 화면이 보내던 부정 연산자 → (연산자, negate)
@@ -379,20 +411,16 @@ async def _evaluate_leaf(
     if mode not in ('equals', 'within', 'overlaps', 'only_within'):
         return None
     if field in ('src_ip', 'dst_ip'):
-        direction = 'source' if field == 'src_ip' else 'destination'
-        if mode == 'only_within':
-            ids = await _addr_only_within_ids(db, device_ids, direction, vals)
-        else:
-            ids = await _addr_policy_ids(db, device_ids, direction, vals, mode=mode)
+        ids_q = _addr_ids_query(device_ids, 'source' if field == 'src_ip' else 'destination', vals, mode)
+        if ids_q is None:      # 해석되는 IP가 없으면 맞는 정책도 없다 (부정이면 조건 없음)
+            return None if negate else false()
     elif field == 'service':
-        ids = await _svc_ids(db, device_ids, vals, mode)
-        if ids is None:
+        ids_q = _svc_ids_query(device_ids, vals, mode)
+        if ids_q is None:
             return None
     else:
         return None
-    if negate:
-        return _id_notin_clause(ids) if ids else None
-    return _id_in_clause(ids)
+    return Policy.id.notin_(ids_q) if negate else Policy.id.in_(ids_q)
 
 
 async def _evaluate_expr_tree(
