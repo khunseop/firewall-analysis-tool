@@ -1,3 +1,4 @@
+import type { ICellRendererComp, ICellRendererParams } from '@ag-grid-community/core'
 import { daysSinceHit } from '@/lib/utils'
 
 /** 액션 칸 글자색 — 배지 없이 차단·거부만 색으로 드러낸다(허용은 기본 글자색). */
@@ -10,18 +11,42 @@ export const ACTION_TEXT: Record<string, string> = {
 const splitNames = (value: string | null | undefined) =>
   (value ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 
-/** 출발지·목적지·서비스 칸 — 앞의 max개 이름 + 나머지 개수 ("a, b +3") */
-export function formatTagList(value: string | null | undefined, max = 2): string {
-  const names = splitNames(value)
-  if (names.length === 0) return '-'
-  const extra = names.length - max
-  return names.slice(0, max).join(', ') + (extra > 0 ? ` +${extra}` : '')
-}
+/**
+ * 출발지·목적지·서비스·사용자 칸 렌더러 — 이름 목록은 칸 폭에 맞춰 말줄임하고, 생략 개수(+N)는 항상 오른쪽에 보이게 한다.
+ * React 컴포넌트가 아닌 순수 DOM 렌더러라 스크롤 때 셀마다 React 트리를 만들지 않는다.
+ * cellRendererParams: { max: 보일 이름 수(기본 2), csv: true면 따옴표 CSV 파싱(LDAP DN 등) }
+ */
+export class NameListRenderer implements ICellRendererComp {
+  private eGui!: HTMLSpanElement
 
-/** 잘린 목록일 때만 전체 이름을 툴팁으로 */
-export function tagListTooltip(value: string | null | undefined, max = 2): string | undefined {
-  const names = splitNames(value)
-  return names.length > max ? names.join(', ') : undefined
+  init(params: ICellRendererParams & { max?: number; csv?: boolean }) {
+    this.eGui = document.createElement('span')
+    this.eGui.className = 'flex items-center gap-1 min-w-0 w-full'
+    this.render(params)
+  }
+
+  getGui() { return this.eGui }
+
+  refresh(params: ICellRendererParams & { max?: number; csv?: boolean }) {
+    this.render(params)
+    return true
+  }
+
+  private render({ value, max = 2, csv = false }: ICellRendererParams & { max?: number; csv?: boolean }) {
+    const names = csv ? (value ? parseCSVTokens(String(value)) : []) : splitNames(value)
+    this.eGui.replaceChildren()
+    this.eGui.title = names.length > max ? names.join(', ') : ''
+    const list = document.createElement('span')
+    list.className = 'truncate'
+    list.textContent = names.length ? names.slice(0, max).join(', ') : '-'
+    this.eGui.append(list)
+    if (names.length > max) {
+      const extra = document.createElement('span')
+      extra.className = 'shrink-0 font-semibold text-ds-on-surface-variant'
+      extra.textContent = `+${names.length - max}`
+      this.eGui.append(extra)
+    }
+  }
 }
 
 /** 마지막 사용일 — 글자와 글자색 */

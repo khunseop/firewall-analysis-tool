@@ -2,7 +2,7 @@ import { Pencil, RotateCcw } from 'lucide-react'
 import type { ColDef } from '@ag-grid-community/core'
 import type { Policy } from '@/api/firewall'
 import {
-  ACTION_TEXT, PENDING_STATUS_META, formatTagList, lastHitClass, lastHitText, parseCSVTokens, tagListTooltip,
+  ACTION_TEXT, NameListRenderer, PENDING_STATUS_META, lastHitClass, lastHitText,
   type PendingStatus,
 } from './policyCellUtils'
 
@@ -77,12 +77,12 @@ export function buildPolicyColumnDefs({
     cellClass: (p) => `uppercase ${ACTION_TEXT[String(p.value ?? '').toLowerCase()] ?? 'font-semibold'}`,
   },
   {
-    // 활성은 기본값이라 비워 두고, 비활성만 글자로 — 행 전체는 row-disabled로 흐려진다
+    // 비활성은 굵게 — 행 전체도 row-disabled로 흐려진다
     field: 'enable', headerName: '활성', width: 62, suppressSizeToFit: true,
     // boolean 필드는 AG Grid가 체크박스 렌더러를 자동으로 붙이므로 끈다
     cellDataType: false,
-    cellClass: 'text-ds-on-surface-muted',
-    valueFormatter: (p) => (p.value === false ? '비활성' : ''),
+    cellClass: (p) => (p.value === false ? 'font-semibold' : 'text-ds-on-surface-variant'),
+    valueFormatter: (p) => (p.value === false ? '비활성' : '활성'),
   },
   ...(['source', 'destination', 'service'] as const).map((field): ColDef<Policy> => ({
     field,
@@ -92,17 +92,13 @@ export function buildPolicyColumnDefs({
     maxWidth: field === 'service' ? 220 : 260,
     editable: isRowEditable,
     cellClass: 'cell-mono',
-    valueFormatter: (p) => formatTagList(p.value),
-    tooltipValueGetter: (p) => tagListTooltip(p.value),
+    cellRenderer: NameListRenderer,
   })),
   {
     field: 'user', headerName: '사용자', width: 110, minWidth: 100, maxWidth: 160, suppressSizeToFit: true, editable: isRowEditable,
     cellClass: 'cell-mono',
-    valueFormatter: (p) => {
-      if (!p.value) return '-'
-      const users = parseCSVTokens(p.value)
-      return users.length > 1 ? `${users[0]} +${users.length - 1}` : users[0]
-    },
+    cellRenderer: NameListRenderer,
+    cellRendererParams: { max: 1, csv: true },
   },
   { field: 'application', headerName: '애플리케이션', width: 130, suppressSizeToFit: true, hide: !editMode, editable: isRowEditable },
   { field: 'from_zone', headerName: 'from(존)', width: 110, suppressSizeToFit: true, hide: !editMode, editable: isRowEditable },

@@ -183,8 +183,6 @@ function AgGridWrapperInner<T>(
         onCellValueChanged={onCellValueChanged}
         defaultColDef={defaultColDef}
         enableCellTextSelection
-        // 셀 툴팁은 브라우저 기본 title로 — 툴팁 컴포넌트를 띄우지 않는다
-        enableBrowserTooltips
         // 수만 행 정렬·필터 때 행 이동 애니메이션은 비용만 크고 위치 추적을 방해한다
         animateRows={false}
         overlayNoRowsTemplate={`
