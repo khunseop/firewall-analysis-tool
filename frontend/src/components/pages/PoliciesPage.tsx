@@ -80,6 +80,11 @@ const GRID_DEFAULT_COL_DEF_OVERRIDE = { filter: false }
 
 // 편집모드 행 스타일 — 비활성 기존 정책은 수정할 수 없다는 신호로 옅은 회색 바탕(대기중 변경이 있으면 그 틴트가 우선).
 // 모듈 수준 함수로 두어, 페이지가 렌더될 때마다 AG Grid가 보이는 모든 행의 스타일을 다시 적용하지 않게 한다.
+// 비활성 정책은 행 글자 전체를 흐리게 — 배경은 편집모드 대기중 틴트·선택·hover용으로 비워 둔다.
+const POLICY_ROW_CLASS_RULES = {
+  'row-disabled': (p: { data?: EditablePolicyRow }) => p.data?.enable === false,
+}
+
 function editRowStyle(p: { data?: EditablePolicyRow }): Record<string, string> | undefined {
   const status = p.data?._pendingStatus
   if (!status) return p.data && p.data.id > 0 && p.data.enable === false ? { backgroundColor: 'rgba(169, 180, 185, 0.14)' } : undefined
@@ -871,6 +876,7 @@ export function PoliciesPage() {
             onSelectionChanged={handleSelectionChanged}
             onCellValueChanged={editMode ? handleCellValueChanged : undefined}
             getRowStyle={editMode ? editRowStyle : undefined}
+            rowClassRules={POLICY_ROW_CLASS_RULES}
             skipAutoSizeOnDataChange={editMode}
           />
         </div>

@@ -3,7 +3,7 @@ import { AgGridReact } from '@ag-grid-community/react'
 import {
   ModuleRegistry,
   type ColDef, type GridApi, type GridReadyEvent,
-  type RowClassParams, type RowStyle, type RowClickedEvent,
+  type RowClassParams, type RowClassRules, type RowStyle, type RowClickedEvent,
   type IRowNode, type CellValueChangedEvent, type FilterChangedEvent,
 } from '@ag-grid-community/core'
 import { ClientSideRowModelModule } from '@ag-grid-community/client-side-row-model'
@@ -25,6 +25,8 @@ interface AgGridWrapperProps<T> {
   getRowId?: (params: { data: T }) => string
   onGridReady?: (params: GridReadyEvent<T>) => void
   getRowStyle?: (params: RowClassParams<T>) => RowStyle | undefined
+  /** 행 클래스 규칙 — 렌더마다 재평가되지 않도록 모듈 상수로 넘길 것 */
+  rowClassRules?: RowClassRules<T>
   quickFilterText?: string
   height?: string | number
   domLayout?: 'normal' | 'autoHeight' | 'print'
@@ -63,6 +65,7 @@ function AgGridWrapperInner<T>(
     getRowId,
     onGridReady,
     getRowStyle,
+    rowClassRules,
     quickFilterText,
     height = 'calc(100vh - 200px)',
     domLayout,
@@ -168,6 +171,7 @@ function AgGridWrapperInner<T>(
         onFirstDataRendered={handleFirstDataRendered}
         onGridSizeChanged={handleGridSizeChanged}
         getRowStyle={getRowStyle}
+        rowClassRules={rowClassRules}
         quickFilterText={quickFilterText}
         onRowClicked={onRowClicked}
         rowSelection={rowSelection}
@@ -179,6 +183,8 @@ function AgGridWrapperInner<T>(
         onCellValueChanged={onCellValueChanged}
         defaultColDef={defaultColDef}
         enableCellTextSelection
+        // 셀 툴팁은 브라우저 기본 title로 — 툴팁 컴포넌트를 띄우지 않는다
+        enableBrowserTooltips
         // 수만 행 정렬·필터 때 행 이동 애니메이션은 비용만 크고 위치 추적을 방해한다
         animateRows={false}
         overlayNoRowsTemplate={`

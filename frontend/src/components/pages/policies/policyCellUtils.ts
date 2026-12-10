@@ -1,8 +1,44 @@
-export const ACTION_BADGE: Record<string, string> = {
-  allow:  'bg-green-100 text-green-700',
-  deny:   'bg-red-100 text-status-danger',
-  drop:   'bg-red-100 text-status-danger',
-  reject: 'bg-orange-100 text-orange-700',
+import { daysSinceHit } from '@/lib/utils'
+
+/** 액션 칸 글자색 — 배지 없이 차단·거부만 색으로 드러낸다(허용은 기본 글자색). */
+export const ACTION_TEXT: Record<string, string> = {
+  deny:   'text-status-danger font-bold',
+  drop:   'text-status-danger font-bold',
+  reject: 'text-orange-700 font-semibold',
+}
+
+const splitNames = (value: string | null | undefined) =>
+  (value ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+
+/** 출발지·목적지·서비스 칸 — 앞의 max개 이름 + 나머지 개수 ("a, b +3") */
+export function formatTagList(value: string | null | undefined, max = 2): string {
+  const names = splitNames(value)
+  if (names.length === 0) return '-'
+  const extra = names.length - max
+  return names.slice(0, max).join(', ') + (extra > 0 ? ` +${extra}` : '')
+}
+
+/** 잘린 목록일 때만 전체 이름을 툴팁으로 */
+export function tagListTooltip(value: string | null | undefined, max = 2): string | undefined {
+  const names = splitNames(value)
+  return names.length > max ? names.join(', ') : undefined
+}
+
+/** 마지막 사용일 — 글자와 글자색 */
+export function lastHitText(value: string | null | undefined): string {
+  if (!value) return '사용 기록 없음'
+  const days = daysSinceHit(value)
+  if (days === null) return '-'
+  return days >= 90 ? `${days}일 미사용` : `${days}일 전`
+}
+
+export function lastHitClass(value: string | null | undefined): string {
+  if (!value) return 'text-status-warn font-medium'
+  const days = daysSinceHit(value)
+  if (days === null) return 'text-ds-on-surface-muted'
+  if (days >= 90) return 'text-ds-error font-semibold'
+  if (days >= 30) return 'text-status-warn font-medium'
+  return 'text-ds-on-surface-variant'
 }
 
 export type PendingStatus = 'new' | 'modified' | 'deleted' | 'moved'

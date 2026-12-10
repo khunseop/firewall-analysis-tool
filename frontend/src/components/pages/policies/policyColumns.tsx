@@ -1,8 +1,10 @@
 import { Pencil, RotateCcw } from 'lucide-react'
 import type { ColDef } from '@ag-grid-community/core'
 import type { Policy } from '@/api/firewall'
-import { InlineTagCell, LastHitCell } from './policyCells'
-import { ACTION_BADGE, PENDING_STATUS_META, parseCSVTokens, type PendingStatus } from './policyCellUtils'
+import {
+  ACTION_TEXT, PENDING_STATUS_META, formatTagList, lastHitClass, lastHitText, parseCSVTokens, tagListTooltip,
+  type PendingStatus,
+} from './policyCellUtils'
 
 export interface EditablePolicyRow extends Policy {
   _pendingStatus?: PendingStatus
@@ -42,7 +44,7 @@ export function buildPolicyColumnDefs({
               {PENDING_STATUS_META[p.data._pendingStatus].label}
             </span>
           )}
-          <span title={p.value ?? undefined} className={`min-w-0 font-mono text-xs font-semibold truncate ${p.data?._pendingStatus === 'deleted' ? 'text-ds-on-surface-variant line-through' : 'text-ds-on-surface'}`}>{p.value ?? '-'}</span>
+          <span title={p.value ?? undefined} className={`min-w-0 font-mono text-xs font-semibold truncate ${p.data?._pendingStatus === 'deleted' ? 'text-ds-on-surface-variant line-through' : ''}`}>{p.value ?? '-'}</span>
           {editMode && (
             <button
               type="button"
@@ -69,36 +71,37 @@ export function buildPolicyColumnDefs({
       )
     },
   },
+  // 아래 칸들은 모두 글자 + cellClass — 셀마다 React 컴포넌트를 만들지 않는다
   {
-    field: 'action', headerName: '액션', width: 72, suppressSizeToFit: true,
-    cellRenderer: (p: { value: string }) => {
-      const cls = ACTION_BADGE[p.value?.toLowerCase()] ?? 'bg-ds-surface-container text-ds-on-surface-variant'
-      return <span className={`inline-flex items-center px-2 py-0.5 rounded text-11 font-bold uppercase ${cls}`}>{p.value}</span>
-    },
+    field: 'action', headerName: '액션', width: 84, suppressSizeToFit: true,
+    cellClass: (p) => `uppercase ${ACTION_TEXT[String(p.value ?? '').toLowerCase()] ?? 'font-semibold'}`,
   },
   {
+    // 활성은 기본값이라 비워 두고, 비활성만 글자로 — 행 전체는 row-disabled로 흐려진다
     field: 'enable', headerName: '활성', width: 62, suppressSizeToFit: true,
-    cellRenderer: (p: { value: boolean }) => (
-      <span className={`inline-flex items-center px-2 py-0.5 rounded text-11 font-bold ${p.value ? 'bg-green-100 text-green-700' : 'bg-ds-surface-container text-ds-on-surface-variant'}`}>
-        {p.value ? '활성' : '비활성'}
-      </span>
-    ),
+    // boolean 필드는 AG Grid가 체크박스 렌더러를 자동으로 붙이므로 끈다
+    cellDataType: false,
+    cellClass: 'text-ds-on-surface-muted',
+    valueFormatter: (p) => (p.value === false ? '비활성' : ''),
   },
-  { field: 'source',      headerName: '출발지', width: 180, minWidth: 160, maxWidth: 260, editable: isRowEditable, cellRenderer: (p: { value: string }) => <InlineTagCell value={p.value} /> },
-  { field: 'destination', headerName: '목적지', width: 180, minWidth: 160, maxWidth: 260, editable: isRowEditable, cellRenderer: (p: { value: string }) => <InlineTagCell value={p.value} /> },
-  { field: 'service',     headerName: '서비스', width: 150, minWidth: 130, maxWidth: 220, editable: isRowEditable, cellRenderer: (p: { value: string }) => <InlineTagCell value={p.value} /> },
+  ...(['source', 'destination', 'service'] as const).map((field): ColDef<Policy> => ({
+    field,
+    headerName: field === 'source' ? '출발지' : field === 'destination' ? '목적지' : '서비스',
+    width: field === 'service' ? 150 : 180,
+    minWidth: field === 'service' ? 130 : 160,
+    maxWidth: field === 'service' ? 220 : 260,
+    editable: isRowEditable,
+    cellClass: 'cell-mono',
+    valueFormatter: (p) => formatTagList(p.value),
+    tooltipValueGetter: (p) => tagListTooltip(p.value),
+  })),
   {
     field: 'user', headerName: '사용자', width: 110, minWidth: 100, maxWidth: 160, suppressSizeToFit: true, editable: isRowEditable,
-    cellRenderer: (p: { value: string | null }) => {
-      if (!p.value) return <span className="text-11 text-ds-on-surface-variant">-</span>
+    cellClass: 'cell-mono',
+    valueFormatter: (p) => {
+      if (!p.value) return '-'
       const users = parseCSVTokens(p.value)
-      const first = users[0]
-      const extra = users.length - 1
-      return (
-        <span className="font-mono text-xs text-ds-on-surface">
-          {first}{extra > 0 && <span className="text-ds-on-surface-variant"> +{extra}</span>}
-        </span>
-      )
+      return users.length > 1 ? `${users[0]} +${users.length - 1}` : users[0]
     },
   },
   { field: 'application', headerName: '애플리케이션', width: 130, suppressSizeToFit: true, hide: !editMode, editable: isRowEditable },
@@ -107,8 +110,8 @@ export function buildPolicyColumnDefs({
   { field: 'log_setting', headerName: 'log-setting', width: 120, suppressSizeToFit: true, hide: !editMode },
   {
     field: 'security_profile', headerName: '보안 프로파일', width: 130, suppressSizeToFit: true,
-    cellRenderer: (p: { value: string | null }) =>
-      p.value ? <span className="inline-flex items-center px-1.5 py-0.5 rounded text-11 font-semibold bg-purple-100 text-purple-700">{p.value}</span> : <span className="text-11 text-ds-on-surface-variant">-</span>,
+    cellClass: (p) => (p.value ? '' : 'text-ds-on-surface-muted'),
+    valueFormatter: (p) => p.value || '-',
   },
   {
     field: 'category', headerName: '카테고리', width: 100, suppressSizeToFit: true,
@@ -122,7 +125,8 @@ export function buildPolicyColumnDefs({
   },
   {
     field: 'last_hit_date', headerName: '마지막 사용일', width: 130, minWidth: 120, suppressSizeToFit: true,
-    cellRenderer: (p: { value: string | null }) => <LastHitCell value={p.value} />,
+    cellClass: (p) => lastHitClass(p.value),
+    valueFormatter: (p) => lastHitText(p.value),
   },
   {
     field: 'hit_count', headerName: '히트 횟수', width: 100, suppressSizeToFit: true,

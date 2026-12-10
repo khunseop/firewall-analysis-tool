@@ -253,6 +253,11 @@
   font-size: 11px !important;
 }
 
+/* 비활성 정책 행 — 칸별 글자색(차단 빨강 등)보다 우선해 행 전체를 흐리게 */
+.ag-theme-quartz .ag-row.row-disabled .ag-cell {
+  color: #7c878c !important;
+}
+
 /* Sort icon — 정렬이 걸린 컬럼에만 표시되므로 강조색 */
 .ag-theme-quartz .ag-sort-indicator-icon {
   color: #005bc4 !important;
