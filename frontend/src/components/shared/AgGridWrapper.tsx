@@ -179,6 +179,8 @@ function AgGridWrapperInner<T>(
         onCellValueChanged={onCellValueChanged}
         defaultColDef={defaultColDef}
         enableCellTextSelection
+        // 수만 행 정렬·필터 때 행 이동 애니메이션은 비용만 크고 위치 추적을 방해한다
+        animateRows={false}
         overlayNoRowsTemplate={`
           <div class="flex flex-col items-center gap-3">
             <div class="p-3 bg-ds-surface-container rounded-full">

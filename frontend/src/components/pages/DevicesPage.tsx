@@ -45,6 +45,16 @@ interface ExportTaskInfo {
   resultFilename?: string | null
 }
 
+// 그리드 옵션은 모듈 상수로 — 렌더마다 새 객체·함수를 넘기면 AG Grid가 컬럼 정의를 다시 만들고(defaultColDef)
+// 선택 상태를 재계산(rowSelection)하며, 행 스타일을 다시 적용(getRowStyle)한다. 동기화 중에는 WebSocket 메시지마다 렌더된다.
+const DEVICE_GRID_ROW_SELECTION = { mode: 'multiRow', checkboxes: true, headerCheckbox: true, selectAll: 'filtered' } as const
+const DEVICE_GRID_DEFAULT_COL_DEF = { resizable: true, sortable: true }
+// 한쪽 테두리 대신 행 전체 틴트 — 셀 내용이 밀리지 않고, 상태 컬럼의 '실패' 글자가 의미를 전달한다
+const deviceRowStyle = (p: { data?: Device }) => {
+  const s = p.data?.last_sync_status
+  return s === 'failure' || s === 'error' ? { backgroundColor: '#fef3f2' /* status-danger-bg */ } : undefined
+}
+
 const EXPORT_TYPE_LABEL: Record<DirectExportType, string> = { policies: '정책', objects: '객체', hit_dates: '사용이력' }
 const exportTypeLabel = (type: DirectExportType | null) => type ? EXPORT_TYPE_LABEL[type] : '작업'
 
@@ -595,19 +605,14 @@ export function DevicesPage() {
           noRowsText={devices.length === 0
             ? "등록된 장비가 없습니다. 우측 상단 '장비 등록'에서 직접 입력하거나 Excel로 일괄 등록하세요."
             : '조건에 맞는 장비가 없습니다. 검색어나 필터를 확인하세요.'}
-          rowSelection={{ mode: 'multiRow', checkboxes: true, headerCheckbox: true, selectAll: 'filtered' }}
-          onSelectionChanged={(rows) => setSelectedDevices(rows)}
+          rowSelection={DEVICE_GRID_ROW_SELECTION}
+          onSelectionChanged={setSelectedDevices}
           onFilterChanged={handleFilterChanged}
-          defaultColDefOverride={{ resizable: true, sortable: true }}
+          defaultColDefOverride={DEVICE_GRID_DEFAULT_COL_DEF}
           fitColumns
           isExternalFilterPresent={isExternalFilterPresent}
           doesExternalFilterPass={doesExternalFilterPass}
-          getRowStyle={(p) => {
-            const s = p.data?.last_sync_status
-            // 한쪽 테두리 대신 행 전체 틴트 — 셀 내용이 밀리지 않고, 상태 컬럼의 '실패' 글자가 의미를 전달한다
-            if (s === 'failure' || s === 'error') return { backgroundColor: '#fef3f2' /* status-danger-bg */ }
-            return undefined
-          }}
+          getRowStyle={deviceRowStyle}
         />
       </div>
 

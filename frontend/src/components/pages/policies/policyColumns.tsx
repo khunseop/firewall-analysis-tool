@@ -25,15 +25,12 @@ export function buildPolicyColumnDefs({
     suppressSizeToFit: true,
     pinned: 'left',
     valueGetter: (p) => deviceNameMap.get(p.data?.device_id ?? -1) ?? String(p.data?.device_id ?? '-'),
-    cellRenderer: (p: { value: string }) => (
-      <span className="text-11 font-semibold text-ds-tertiary font-mono">{p.value}</span>
-    ),
+    // 글자만 꾸미는 셀은 React 렌더러 대신 cellClass로 — 스크롤 때 셀마다 컴포넌트를 마운트하지 않는다
+    cellClass: 'cell-mono font-semibold text-ds-tertiary',
   },
   {
     field: 'seq', headerName: '#', width: 52, suppressSizeToFit: true,
-    cellRenderer: (p: { value: number }) => (
-      <span className="font-mono text-xs text-ds-on-surface-variant tabular-nums">{p.value}</span>
-    ),
+    cellClass: 'cell-mono text-ds-on-surface-variant tabular-nums',
   },
   {
     field: 'rule_name', headerName: '정책명', width: 220, maxWidth: 260, suppressSizeToFit: true,
@@ -115,14 +112,13 @@ export function buildPolicyColumnDefs({
   },
   {
     field: 'category', headerName: '카테고리', width: 100, suppressSizeToFit: true,
-    cellRenderer: (p: { value: string | null }) =>
-      p.value ? <span className="text-11 text-ds-on-surface-variant">{p.value}</span> : <span className="text-11 text-ds-on-surface-variant">-</span>,
+    cellClass: 'text-ds-on-surface-variant',
+    valueFormatter: (p) => p.value || '-',
   },
   {
     field: 'description', headerName: '설명', flex: 1, minWidth: 120,
-    cellRenderer: (p: { value: string | null }) => (
-      <span className="text-xs text-ds-on-surface-variant">{p.value ?? '-'}</span>
-    ),
+    cellClass: '!text-xs text-ds-on-surface-variant',
+    valueFormatter: (p) => p.value ?? '-',
   },
   {
     field: 'last_hit_date', headerName: '마지막 사용일', width: 130, minWidth: 120, suppressSizeToFit: true,
@@ -130,9 +126,8 @@ export function buildPolicyColumnDefs({
   },
   {
     field: 'hit_count', headerName: '히트 횟수', width: 100, suppressSizeToFit: true,
-    cellRenderer: (p: { value: number | null }) => (
-      <span className="text-11 text-ds-on-surface-variant tabular-nums">{p.value ?? '-'}</span>
-    ),
+    cellClass: 'text-ds-on-surface-variant tabular-nums',
+    valueFormatter: (p) => (p.value == null ? '-' : String(p.value)),
   },
   { field: 'vsys', headerName: 'VSYS', width: 72, hide: true },
 ]

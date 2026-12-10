@@ -185,7 +185,7 @@ The system follows an **8px base unit**. A typical page structure:
 </div>
 ```
 
-**Navbar**: `h-13` (3.25rem), `bg-white/80 backdrop-blur-xl shadow-navbar` — glassmorphism. Logo: `text-[15px] font-extrabold text-ds-tertiary font-headline`. Menu labels are Korean and identical to each page's `PageHeader` title, grouped 대시보드 | 장비·정책·객체 | 분석·정책 비교 | 스케줄 with thin dividers; 가이드·알림·설정·로그아웃 sit on the right. Every nav link has a `focus-visible` ring.
+**Navbar**: `h-13` (3.25rem), `bg-white shadow-navbar` — solid (no backdrop blur: fixed headers re-blur every scroll frame, which stutters under software rendering/VDI). Logo: `text-[15px] font-extrabold text-ds-tertiary font-headline`. Menu labels are Korean and identical to each page's `PageHeader` title, grouped 대시보드 | 장비·정책·객체 | 분석·정책 비교 | 스케줄 with thin dividers; 가이드·알림·설정·로그아웃 sit on the right. Every nav link has a `focus-visible` ring.
 
 ## Elevation & Depth
 
@@ -193,7 +193,7 @@ Depth is communicated through **Tonal Layers** and **Ambient Shadows**:
 
 1. **Level 0 (Background)**: `#f4f7fa` with radial blue gradient — base canvas.
 2. **Level 1 (Cards/Surface)**: `bg-white rounded-xl border border-ds-outline-variant/8 shadow-sm` — subtle 1px tinted border, no heavy shadow.
-3. **Level 2 (Dropdowns/Modals)**: `bg-white/90 backdrop-blur-xl shadow-ambient-md` — lifted with pronounced shadow.
+3. **Level 2 (Dropdowns/Modals)**: `bg-white border border-ds-outline-variant/30 shadow-ambient-md` — solid, lifted with pronounced shadow. Avoid `backdrop-blur` on anything that sits over a grid.
 
 Avoid heavy borders; use 1px strokes at low opacity only when distinct separation is required at the same elevation.
 

@@ -62,7 +62,7 @@ export function Navbar() {
   }
 
   return (
-    <header className="h-full w-full flex items-center px-4 md:px-6 gap-6 bg-white/80 backdrop-blur-xl shadow-navbar">
+    <header className="h-full w-full flex items-center px-4 md:px-6 gap-6 bg-white shadow-navbar">
       {/* Logo */}
       <span className="text-[15px] font-extrabold tracking-tight text-ds-tertiary font-headline shrink-0">
         FAT

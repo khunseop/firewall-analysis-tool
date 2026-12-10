@@ -105,7 +105,7 @@ FAT(Firewall Analysis Tool)의 프론트엔드 디자인 언어 문서입니다.
 
 ### Navbar
 - 높이: `h-13` (3.25rem, `spacing.13` 커스텀 값)
-- 스타일: `bg-white/80 backdrop-blur-xl shadow-navbar` — 글래스모피즘
+- 스타일: `bg-white shadow-navbar` — 불투명. 고정 헤더의 backdrop-blur는 스크롤마다 재계산돼 VDI·소프트웨어 렌더링에서 끊김
 - 로고 타이포: `text-[15px] font-extrabold text-ds-tertiary font-headline`
 - 활성 링크: `text-ds-tertiary` + `after:` pseudo로 하단 2px 파랑 언더라인
 - 비활성 링크: `text-ds-on-surface-variant`, 호버 시 `hover:text-ds-on-surface`
@@ -396,7 +396,6 @@ cellRenderer: (p: { data: Row }) => (
 | `.ambient-shadow-md` | 더 진한 그림자 |
 | `.ambient-shadow-sm` | 가벼운 그림자 |
 | `.ghost-border` | `border: 1px solid rgba(169,180,185,0.2)` — 얇은 구분선 |
-| `.glass-panel` | `bg-white/82 backdrop-blur-xl saturate(1.4)` — 글래스모피즘 |
 | `.btn-primary-gradient` | `linear-gradient(135deg, #005bc4, #004fad)` — 파랑 버튼 배경 |
 
 > **참고**: 최근 리팩토링 이후 카드 스타일은 `.ambient-shadow` + `.ghost-border` 조합 대신  
@@ -407,7 +406,7 @@ cellRenderer: (p: { data: Row }) => (
 ## 13. 드롭다운 패널 (글래스)
 
 ```tsx
-<div className="absolute right-0 top-full mt-2 w-72 bg-white/90 backdrop-blur-xl rounded-xl border border-white/60 shadow-ambient-md z-50">
+<div className="absolute right-0 top-full mt-2 w-72 bg-white rounded-xl border border-ds-outline-variant/30 shadow-ambient-md z-50">
 ```
 
 ---

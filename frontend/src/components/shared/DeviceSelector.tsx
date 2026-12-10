@@ -217,7 +217,7 @@ function DeviceDropdownBase({
       </button>
 
       {open && !disabled && (
-        <div role="group" aria-label="장비 선택" className="absolute right-0 top-full mt-2 w-72 bg-white/90 backdrop-blur-xl rounded-xl border border-white/60 shadow-ambient-md z-50">
+        <div role="group" aria-label="장비 선택" className="absolute right-0 top-full mt-2 w-72 bg-white rounded-xl border border-ds-outline-variant/30 shadow-ambient-md z-50">
           <div className="px-3 pt-3 pb-1.5">
             <p className="text-11 font-semibold text-ds-on-surface-variant mb-2">
               장비 선택

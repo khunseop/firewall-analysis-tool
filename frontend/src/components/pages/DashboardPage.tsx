@@ -93,6 +93,9 @@ function countBy(rows: DeviceRow[], pick: (r: DeviceRow) => string | null | unde
   return [...counts.entries()].sort((a, b) => b[1] - a[1])
 }
 
+// 모듈 상수 — 인라인 객체면 렌더마다 AG Grid가 컬럼 정의를 다시 만든다
+const GRID_DEFAULT_COL_DEF = { resizable: true, sortable: true, filter: false }
+
 const COLUMN_DEFS: ColDef<DeviceRow>[] = [
   // 기본 정렬 — 문제가 심한 장비를 위로(숨김 컬럼), 같은 수준에서는 이름순
   { colId: 'problem_rank', field: 'problem_rank', hide: true, sort: 'desc', sortIndex: 0 },
@@ -405,7 +408,7 @@ export function DashboardPage() {
             rowHeight={40}
             loading={isLoading}
             noRowsText="등록된 장비가 없습니다."
-            defaultColDefOverride={{ resizable: true, sortable: true, filter: false }}
+            defaultColDefOverride={GRID_DEFAULT_COL_DEF}
             fitColumns
             isExternalFilterPresent={isExternalFilterPresent}
             doesExternalFilterPass={doesExternalFilterPass}
