@@ -113,7 +113,7 @@ function StatePanel({ tone, icon, title, children, action, role }: {
   role?: 'alert' | 'status'
 }) {
   const cls = {
-    ok: 'border-emerald-300 bg-emerald-50 text-emerald-900',
+    ok: 'border-emerald-300 bg-status-ok-bg text-emerald-900',
     error: 'border-ds-error/25 bg-ds-error/5 text-ds-error',
     neutral: 'border-ds-outline-variant/30 bg-ds-surface-container-low text-ds-on-surface',
     running: 'border-ds-tertiary/30 bg-ds-tertiary/5 text-ds-tertiary',

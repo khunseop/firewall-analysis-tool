@@ -17,7 +17,7 @@ export const riskyPortsModule: QuickAnalysisModule = {
   paramsToValues: (p) => ({ targetPolicyIds: Array.isArray(p.target_policy_ids) ? p.target_policy_ids : [] }),
   renderParams: (ctx: QuickModuleParamsContext) => (
     <div className="space-y-1.5">
-      <label className="text-10 font-bold uppercase tracking-widest text-ds-primary">분석 대상 정책 (미선택 시 전체)</label>
+      <label className="text-10 font-bold uppercase tracking-widest text-ds-slate">분석 대상 정책 (미선택 시 전체)</label>
       <PolicyMultiSelect
         deviceId={ctx.deviceId}
         value={(ctx.values.targetPolicyIds as number[] | undefined) ?? []}

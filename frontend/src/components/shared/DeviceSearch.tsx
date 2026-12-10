@@ -264,7 +264,7 @@ export function DeviceSearch() {
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) closeSearch() }}
     >
       <div className="relative">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ds-on-surface-variant/70" />
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ds-on-surface-muted" />
         <input
           ref={inputRef}
           value={sshUser ?? (target ? target.name : query)}
@@ -283,7 +283,7 @@ export function DeviceSearch() {
           autoComplete="off"
           className={cn(
             'w-48 pl-8 pr-8 py-1.5 text-xs rounded-lg border bg-white outline-none transition-colors',
-            'border-ds-outline-variant/30 placeholder:text-ds-on-surface-variant/70',
+            'border-ds-outline-variant/30 placeholder:text-ds-on-surface-muted',
             'focus:border-ds-tertiary/60 focus:ring-2 focus:ring-ds-tertiary/20',
             target && 'font-semibold text-ds-tertiary'
           )}
@@ -335,7 +335,7 @@ export function DeviceSearch() {
           ) : (
             <>
               {!query.trim() && recentIds.length > 0 && (
-                <div className="px-3 pt-1 pb-1 text-10 font-bold uppercase tracking-widest text-ds-on-surface-variant/70">
+                <div className="px-3 pt-1 pb-1 text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted">
                   최근 · 전체
                 </div>
               )}

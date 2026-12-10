@@ -38,7 +38,7 @@ export function DeviceStatusStrip({
   return (
     <div className="shrink-0 card rounded-xl px-3 py-1.5 flex items-center gap-1 flex-wrap">
       <span className="text-13 font-bold tabular-nums text-ds-on-surface pr-2">전체 {val(counts.total)}대</span>
-      {chip('success', '완료', counts.synced, <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />, 'text-ds-on-surface-variant')}
+      {chip('success', '완료', counts.synced, <CheckCircle2 className="w-3.5 h-3.5 text-status-ok shrink-0" />, 'text-ds-on-surface-variant')}
       {chip('syncing', '진행', counts.syncing, <Loader2 className={`w-3.5 h-3.5 shrink-0 ${counts.syncing > 0 ? 'text-ds-tertiary animate-spin' : 'text-ds-on-surface-variant'}`} />, counts.syncing > 0 ? 'text-ds-tertiary font-semibold' : 'text-ds-on-surface-variant')}
       {chip('error', '오류', counts.error, <AlertCircle className={`w-3.5 h-3.5 shrink-0 ${counts.error > 0 ? 'text-ds-error' : 'text-ds-on-surface-variant'}`} />, counts.error > 0 ? 'text-ds-error font-semibold' : 'text-ds-on-surface-variant')}
     </div>

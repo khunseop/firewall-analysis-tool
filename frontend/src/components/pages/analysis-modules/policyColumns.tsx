@@ -15,7 +15,7 @@ export function makePolicyCols(onRuleNameClick?: (name: string) => void): ColDef
         cellRenderer: (p: { value: string }) => {
           if (!p.value) return null
           return (
-            <button className="text-ds-primary underline-offset-2 hover:underline text-left w-full truncate" onClick={() => onRuleNameClick(p.value)}>
+            <button className="text-ds-slate underline-offset-2 hover:underline text-left w-full truncate" onClick={() => onRuleNameClick(p.value)}>
               {p.value}
             </button>
           )

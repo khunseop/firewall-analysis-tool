@@ -3,47 +3,44 @@ name: Enterprise Sleek Design System (Precision Sentinel)
 colors:
   # Surface (배경 레이어)
   surface: '#f7f9fb'
-  surface-dim: '#cfdce3'
-  surface-bright: '#f7f9fb'
   surface-container-lowest: '#ffffff'
   surface-container-low: '#f0f4f7'
   surface-container: '#e8eff3'
   surface-container-high: '#e1e9ee'
-  surface-container-highest: '#d9e4ea'
-  surface-variant: '#d9e4ea'
-  # On-Surface (텍스트)
+  # On-Surface (텍스트) — 텍스트에 opacity(/40~/80)를 쓰지 말고 아래 실색만 쓴다
   on-surface: '#2a3439'
   on-surface-variant: '#566166'
-  # Primary (뮤트 슬레이트 — 보조 UI 요소)
-  primary: '#565e74'
-  on-primary: '#f7f7ff'
-  primary-container: '#dae2fd'
-  on-primary-container: '#4a5167'
-  # Secondary (뮤트 블루-그레이)
-  secondary: '#526075'
-  on-secondary: '#f8f8ff'
+  on-surface-muted: '#647075'   # 보조 텍스트·placeholder. 흰 배경 5.1:1
+  # 중립 강조 (예전 이름 primary — shadcn primary(파랑)와 혼동돼 slate로 변경)
+  slate: '#565e74'
   secondary-container: '#d5e3fd'
-  on-secondary-container: '#455367'
-  # Tertiary = 브랜드 액션 컬러 (Blue)
+  # Tertiary = 브랜드 액션 컬러 (Blue). shadcn `primary`도 이 색
   tertiary: '#005bc4'
   on-tertiary: '#f9f8ff'
-  tertiary-container: '#4388fd'
-  on-tertiary-container: '#000311'
   # Error
-  error: '#9f403d'
-  on-error: '#fff7f6'
-  error-container: '#fe8983'
-  on-error-container: '#752121'
+  error: '#b42318'
   # Outline
   outline: '#717c82'
   outline-variant: '#a9b4b9'
-  # Inverse
-  inverse-surface: '#0b0f10'
-  inverse-on-surface: '#9a9d9f'
-  inverse-primary: '#dae2fd'
-  surface-tint: '#565e74'
   background: '#f4f7fa'
   on-background: '#2a3439'
+  # Status (의미 색) — tailwind `status-*`
+  status-ok: '#047857'
+  status-ok-bg: '#ecfdf5'
+  status-ok-line: '#a7f3d0'
+  status-ok-dot: '#10b981'
+  status-warn: '#b45309'
+  status-warn-bg: '#fffbeb'
+  status-warn-line: '#fcd34d'
+  status-warn-dot: '#f59e0b'
+  status-danger: '#b42318'
+  status-danger-bg: '#fef3f2'
+  status-danger-line: '#fecdca'
+  status-info: '#005bc4'
+  status-info-bg: '#eff6ff'
+  status-draft: '#92400e'       # 편집모드 — 장비에 반영되지 않는 변경 계획
+  status-draft-bg: '#fffbeb'
+  status-draft-line: '#f59e0b'
 typography:
   h1:
     fontFamily: Manrope
@@ -145,11 +142,11 @@ The target audience consists of data analysts, system administrators, and execut
 
 ## Colors
 
-The palette uses a **muted blue-gray slate** for structural elements (`primary`, `secondary`), with **Brand Blue** (`tertiary: #005bc4`) reserved exclusively for interactive actions, active links, and progress indicators. Surface tiers create logical depth without heavy borders.
+The palette uses a **muted blue-gray slate** (`ds-slate`) for neutral emphasis, with **Brand Blue** (`ds-tertiary: #005bc4`) reserved for interactive actions, active links, and progress indicators. Surface tiers create logical depth without heavy borders.
 
-Green is **not part of the core palette tokens** — success/positive states use Tailwind's `emerald-500/600` directly. Error states use a dark, desaturated red (`#9f403d`) with matching containers.
+State meaning lives in the **`status-*` tokens** (ok / warn / danger / info / draft), not in raw Tailwind palettes. `draft` is reserved for policy edit mode — changes that are *not* applied to the device.
 
-All colors must maintain a 4.5:1 contrast ratio against their respective backgrounds.
+All text must maintain a 4.5:1 contrast ratio. **Never lower text contrast with opacity** (`text-ds-on-surface-variant/60` etc.); use `text-ds-on-surface-muted` for secondary text and placeholders. Minimum text size is 10px; badges 11px.
 
 **Background**: Base canvas is `#f4f7fa` with a subtle radial gradient — `radial-gradient(ellipse 80% 50% at 50% -10%, rgba(0,91,196,0.08) 0%, transparent 70%)` — casting a faint blue glow from the top center.
 
@@ -163,8 +160,8 @@ The system uses **four font families**:
 | Role | Font | Usage |
 |---|---|---|
 | Headlines / Page titles | **Manrope** | h1–h4, page titles |
-| Body / Data / UI labels | **Inter** | All other text |
-| Korean fallback | **Pretendard** | Automatically applied when Korean characters are present |
+| Body / Data / UI labels | **Pretendard** | All other text (Latin glyphs are Inter-based, so Korean/Latin metrics match) |
+| Fallback | **Inter** | Only if Pretendard fails to load |
 | Numbers / Code / IPs | **JetBrains Mono** | IPs, timestamps, code, technical identifiers |
 
 Visual hierarchy is established through extreme weight variance. Table headers use `text-[10px] font-bold uppercase tracking-widest` (all-caps, wide letter-spacing) to distinguish them from interactive body content. KPI numbers use `text-2xl font-bold tabular-nums`.
@@ -188,7 +185,7 @@ The system follows an **8px base unit**. A typical page structure:
 </div>
 ```
 
-**Navbar**: `h-13` (3.25rem), `bg-white/80 backdrop-blur-xl shadow-navbar` — glassmorphism. Logo: `text-[15px] font-extrabold text-ds-tertiary font-headline`.
+**Navbar**: `h-13` (3.25rem), `bg-white/80 backdrop-blur-xl shadow-navbar` — glassmorphism. Logo: `text-[15px] font-extrabold text-ds-tertiary font-headline`. Menu labels are Korean and identical to each page's `PageHeader` title, grouped 대시보드 | 장비·정책·객체 | 분석·정책 비교 | 스케줄 with thin dividers; 가이드·알림·설정·로그아웃 sit on the right. Every nav link has a `focus-visible` ring.
 
 ## Elevation & Depth
 
@@ -247,11 +244,13 @@ Dot + text pattern (not pill):
 </span>
 ```
 
-States: `success → emerald`, `in_progress → ds-tertiary + animate-pulse`, `pending → ds-outline`, `failure/error → ds-error`.
+States: `success → status-ok`, `in_progress → ds-tertiary + animate-pulse`, `pending → ds-outline`, `failure/error → status-danger`. When the label is hidden, keep an `sr-only` label and `title`.
+
+Card state borders: `.card` draws its border with an inset box-shadow, so `border-*` color utilities have no effect on it. Use `.card-draft` (edit mode) or `.card-ok` instead.
 
 ### Badges / Tags
 
-Vendor badges: `bg-orange-50 text-orange-600 border border-orange-100` pattern — `inline-flex px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide`.
+Vendor badges: `VENDOR_BADGE` in `components/pages/devices/constants.ts` (e.g. `bg-orange-50 text-orange-700 border border-orange-100`) — `inline-flex px-2 py-0.5 rounded text-11 font-bold uppercase tracking-wide`.
 
 Group tags: `bg-ds-tertiary/10 text-ds-tertiary`.
 
@@ -264,10 +263,10 @@ Height: `h-1` (4px). Fully rounded. Fill: `bg-emerald-500` (success) or `bg-ds-t
 ```tsx
 <div className="flex items-center gap-1.5 bg-ds-surface-container-low rounded-lg px-2.5 py-1.5 border border-ds-outline-variant/10">
   <Search className="w-3 h-3 text-ds-on-surface-variant" />
-  <input className="text-[12px] bg-transparent outline-none placeholder:text-ds-on-surface-variant/40" />
+  <input className="text-[12px] bg-transparent outline-none placeholder:text-ds-on-surface-muted" />
 </div>
 ```
 
 ### Alert Banners
 
-`bg-ds-error/4 border border-ds-error/15 rounded-xl` — icon `w-4 h-4 text-ds-error`, title `text-[13px] font-semibold text-ds-error`, description `text-[11px] text-ds-error/60`.
+`bg-ds-error/4 border border-ds-error/15 rounded-xl` — icon `w-4 h-4 text-ds-error`, title `text-[13px] font-semibold text-ds-error`, description `text-[11px] text-ds-on-surface-variant`.

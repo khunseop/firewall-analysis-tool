@@ -121,6 +121,14 @@ function AgGridWrapperInner<T>(
     return () => cancelAnimationFrame(id)
   }, [rowData]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 빈 상태 문구가 바뀌어도(예: 검색 전 → 검색 후 → 편집모드) 이미 떠 있는 오버레이는 갱신되지 않으므로 다시 띄운다
+  useEffect(() => {
+    const api = gridApiRef.current
+    if (!api || loading || api.getDisplayedRowCount() > 0) return
+    const id = requestAnimationFrame(() => api.showNoRowsOverlay())
+    return () => cancelAnimationFrame(id)
+  }, [noRowsText]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleGridSizeChanged = useCallback(() => {
     if (fitColumns) {
       gridApiRef.current?.sizeColumnsToFit()
@@ -174,7 +182,7 @@ function AgGridWrapperInner<T>(
         overlayNoRowsTemplate={`
           <div class="flex flex-col items-center gap-3">
             <div class="p-3 bg-ds-surface-container rounded-full">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-ds-on-surface-variant/60"><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-ds-on-surface-muted"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
             </div>
             <span class="text-ds-on-surface-variant font-medium text-sm">${noRowsText}</span>
           </div>

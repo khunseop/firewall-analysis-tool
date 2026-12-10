@@ -62,10 +62,10 @@ export function ObjectGapPanel({ deviceId, rows, newObjects, onChange }: {
   return (
     <div className="space-y-2">
       <p className="text-xs font-semibold text-ds-on-surface-variant">
-        부족한 오브젝트 {isFetching ? '(확인 중…)' : `(${missing.length}건)`}
+        부족한 객체 {isFetching ? '(확인 중…)' : `(${missing.length}건)`}
       </p>
       {missing.length === 0 && !isFetching && (
-        <p className="text-xs text-emerald-600">신규 정책이 참조하는 오브젝트가 모두 장비에 존재합니다.</p>
+        <p className="text-xs text-status-ok">신규 정책이 참조하는 객체가 모두 장비에 존재합니다.</p>
       )}
       <div className="space-y-2">
         {missing.map((item) => {

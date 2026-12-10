@@ -97,7 +97,7 @@ export function Task0Section({
             FAT DB에서 정책·객체 데이터와 사용이력(last_hit_date)을 추출합니다.
           </p>
           {task0done && (
-            <p className="text-xs text-emerald-600 mt-1 ml-6">✓ {task0file?.filename}</p>
+            <p className="text-xs text-status-ok mt-1 ml-6">✓ {task0file?.filename}</p>
           )}
         </div>
         <div className="flex items-center gap-2 shrink-0 ml-3">
@@ -145,7 +145,7 @@ export function Task0Section({
                 HA Secondary 장비의 히트카운트를 병합합니다.
               </p>
               {task1done && (
-                <p className="text-11 text-emerald-600 mt-0.5 ml-5">✓ {task1file?.filename}</p>
+                <p className="text-11 text-status-ok mt-0.5 ml-5">✓ {task1file?.filename}</p>
               )}
             </div>
             <button
@@ -161,11 +161,11 @@ export function Task0Section({
           <div className="ml-5 flex items-center gap-2 text-xs">
             <span className="text-ds-on-surface-variant">📋 HA Secondary 히트카운트 Excel:</span>
             {haSecFile ? (
-              <span className="text-emerald-600 flex items-center gap-1">
+              <span className="text-status-ok flex items-center gap-1">
                 <CheckCircle2 className="w-3 h-3" /> {haSecFile.filename}
               </span>
             ) : (
-              <span className="text-ds-on-surface-variant/60">(선택)</span>
+              <span className="text-ds-on-surface-muted">(선택)</span>
             )}
             <button
               onClick={() => fileRef.current?.click()}

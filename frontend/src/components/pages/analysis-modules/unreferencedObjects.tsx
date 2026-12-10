@@ -5,7 +5,7 @@ import type { QuickAnalysisModule } from './types'
 export const unreferencedObjectsModule: QuickAnalysisModule = {
   kind: 'quick',
   type: 'unreferenced_objects',
-  label: '미참조 오브젝트 분석',
+  label: '미참조 객체 분석',
   icon: Unlink,
   description: '어떤 정책에도 사용되지 않는 네트워크/서비스 객체를 탐지합니다.',
   multiDevice: true,

@@ -4,16 +4,30 @@ import { useAuthStore } from '@/store/authStore'
 import { DeviceSearch } from '@/components/shared/DeviceSearch'
 import { cn } from '@/lib/utils'
 
-const NAV_ITEMS = [
-  { to: '/', label: 'Dashboard', end: true },
-  { to: '/devices', label: 'Devices' },
-  { to: '/policies', label: 'Policies' },
-  { to: '/objects', label: 'Objects' },
-  { to: '/analysis', label: 'Analysis' },
-  { to: '/policy-diff', label: 'Policy Diff' },
-  { to: '/schedules', label: 'Schedules' },
-  { to: '/docs', label: 'Guide' },
+// 메뉴 라벨은 각 화면의 PageHeader 제목과 같은 말을 쓴다(메뉴 → 화면 제목 매칭).
+// 업무 흐름에 따라 조회 | 분석 | 운영으로 묶고, 그룹 사이에 구분선을 둔다.
+const NAV_GROUPS: { to: string; label: string; end?: boolean }[][] = [
+  [{ to: '/', label: '대시보드', end: true }],
+  [
+    { to: '/devices', label: '장비' },
+    { to: '/policies', label: '정책' },
+    { to: '/objects', label: '객체' },
+  ],
+  [
+    { to: '/analysis', label: '분석' },
+    { to: '/policy-diff', label: '정책 비교' },
+  ],
+  [{ to: '/schedules', label: '스케줄' }],
 ]
+
+const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary focus-visible:ring-inset'
+
+const utilLinkClass = ({ isActive }: { isActive: boolean }) =>
+  cn(
+    'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors',
+    FOCUS_RING,
+    isActive ? 'text-ds-tertiary bg-ds-tertiary/8' : 'text-ds-on-surface-variant hover:bg-black/5 hover:text-ds-on-surface'
+  )
 
 export function Navbar() {
   const logout = useAuthStore((s) => s.logout)
@@ -57,23 +71,29 @@ export function Navbar() {
       {/* Nav */}
       <div className="relative flex-1 min-w-0 h-full">
         <nav ref={navRef} className="nav-scroll flex items-center overflow-x-auto min-w-0 h-full">
-          {NAV_ITEMS.map(({ to, label, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                cn(
-                  'relative flex items-center h-full px-3.5 text-xs font-medium whitespace-nowrap transition-colors',
-                  'after:absolute after:bottom-0 after:left-3 after:right-3 after:h-[2px] after:rounded-full after:transition-all',
-                  isActive
-                    ? 'text-ds-tertiary after:bg-ds-tertiary'
-                    : 'text-ds-on-surface-variant hover:text-ds-on-surface after:bg-transparent'
-                )
-              }
-            >
-              {label}
-            </NavLink>
+          {NAV_GROUPS.map((group, gi) => (
+            <div key={gi} className="flex items-center h-full">
+              {gi > 0 && <span aria-hidden className="w-px h-3.5 bg-ds-outline-variant/40 mx-1.5 shrink-0" />}
+              {group.map(({ to, label, end }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  className={({ isActive }) =>
+                    cn(
+                      'relative flex items-center h-full px-3 text-13 font-medium whitespace-nowrap transition-colors',
+                      'after:absolute after:bottom-0 after:left-3 after:right-3 after:h-[2px] after:rounded-full after:transition-all',
+                      FOCUS_RING,
+                      isActive
+                        ? 'text-ds-tertiary font-semibold after:bg-ds-tertiary'
+                        : 'text-ds-on-surface-variant hover:text-ds-on-surface after:bg-transparent'
+                    )
+                  }
+                >
+                  {label}
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
         {/* 스크롤 가능함을 알리는 좌우 페이드 힌트 */}
@@ -99,37 +119,17 @@ export function Navbar() {
 
         <div className="w-px h-4 bg-ds-outline-variant/20 mx-2" />
 
-        <NavLink
-          to="/notifications"
-          className={({ isActive }) =>
-            cn(
-              'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors',
-              isActive ? 'text-ds-tertiary bg-ds-tertiary/8' : 'text-ds-on-surface-variant hover:bg-black/5 hover:text-ds-on-surface'
-            )
-          }
-        >
-          Notifications
-        </NavLink>
-
-        <NavLink
-          to="/settings"
-          className={({ isActive }) =>
-            cn(
-              'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors',
-              isActive ? 'text-ds-tertiary bg-ds-tertiary/8' : 'text-ds-on-surface-variant hover:bg-black/5 hover:text-ds-on-surface'
-            )
-          }
-        >
-          Settings
-        </NavLink>
+        <NavLink to="/docs" className={utilLinkClass}>가이드</NavLink>
+        <NavLink to="/notifications" className={utilLinkClass}>알림</NavLink>
+        <NavLink to="/settings" className={utilLinkClass}>설정</NavLink>
 
         <div className="w-px h-4 bg-ds-outline-variant/20 mx-2" />
 
         <button
           onClick={handleLogout}
-          className="px-3 py-1.5 text-xs font-medium rounded-lg transition-colors text-ds-on-surface-variant/60 hover:bg-ds-error/8 hover:text-ds-error"
+          className={cn('px-3 py-1.5 text-xs font-medium rounded-lg transition-colors text-ds-on-surface-muted hover:bg-ds-error/8 hover:text-ds-error', FOCUS_RING)}
         >
-          Logout
+          로그아웃
         </button>
       </div>
     </header>

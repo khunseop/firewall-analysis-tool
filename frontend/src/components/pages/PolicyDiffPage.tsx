@@ -211,7 +211,7 @@ export function PolicyDiffPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader docSlug="policy-diff"
-        title="정책 변경 비교 (Diff)"
+        title="정책 비교"
         description={
           <>
             두 시점의 정책을 비교해 추가·수정·삭제된 정책과 바뀐 필드를 보여줍니다.
@@ -223,7 +223,7 @@ export function PolicyDiffPage() {
       {/* 비교 설정 */}
       <div className="card rounded-xl px-5 py-5 space-y-5">
         <div className="space-y-1.5 max-w-sm">
-          <span className="block text-xs font-semibold text-ds-primary">장비</span>
+          <span className="block text-xs font-semibold text-ds-slate">장비</span>
           <DeviceSelectorSingle value={selectedDeviceId} onChange={handleDeviceChange} />
         </div>
 
@@ -349,7 +349,7 @@ export function PolicyDiffPage() {
       {diffResult && (
         <div className={cn('card rounded-xl', isStale && 'opacity-70')}>
           {isStale && (
-            <p role="status" className="px-5 py-2 text-xs font-medium text-amber-800 bg-amber-50 border-b border-amber-100 rounded-t-xl">
+            <p role="status" className="px-5 py-2 text-xs font-medium text-status-warn bg-status-warn-bg border-b border-amber-100 rounded-t-xl">
               선택이 바뀌었습니다. 아래는 이전에 비교한 결과입니다. 새 선택으로 보려면 다시 비교하세요.
             </p>
           )}
@@ -394,7 +394,7 @@ export function PolicyDiffPage() {
                       className={cn(
                         'px-3 py-1 rounded-full text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40',
                         filterTab === key
-                          ? 'bg-ds-primary text-white'
+                          ? 'bg-ds-slate text-white'
                           : 'bg-ds-surface-container text-ds-on-surface-variant hover:bg-ds-surface-container-high'
                       )}
                     >
@@ -409,7 +409,7 @@ export function PolicyDiffPage() {
                     onClick={() => setRiskOnly((v) => !v)}
                     className={cn(
                       'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40',
-                      riskOnly ? 'bg-red-600 border-red-600 text-white' : 'bg-red-50 border-red-200 text-red-700 hover:bg-red-100'
+                      riskOnly ? 'bg-red-600 border-red-600 text-white' : 'bg-status-danger-bg border-status-danger-line text-status-danger hover:bg-red-100'
                     )}
                   >
                     <ShieldAlert className="w-3.5 h-3.5" />위험 변경 {riskCount.toLocaleString()}

@@ -168,16 +168,16 @@ export function AnalysisListPage() {
 
       {/* 필터 */}
       <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex items-center gap-1.5 bg-ds-surface-container-low rounded-lg px-3 py-2 flex-1 min-w-48 max-w-xs">
+        <div className="flex items-center gap-1.5 h-9 bg-white border border-ds-outline-variant/30 rounded-md px-3 flex-1 min-w-48 max-w-xs focus-within:ring-2 focus-within:ring-ds-tertiary/40">
           <Search className="w-3.5 h-3.5 text-ds-on-surface-variant shrink-0" aria-hidden="true" />
           <input
             value={searchInput} onChange={(e) => setSearchInput(e.target.value)}
             placeholder="장비명·IP 검색…" aria-label="장비명 또는 IP 검색"
-            className="flex-1 text-13 bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-variant/70"
+            className="flex-1 text-13 bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-muted"
           />
         </div>
         <ShadSelect value={typeFilter} onValueChange={setTypeFilter}>
-          <SelectTrigger aria-label="종류 필터" className="w-48 bg-white border-ds-outline-variant/30 text-sm"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="종류 필터" className="w-48 h-9 bg-white border-ds-outline-variant/30 text-sm"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">전체 종류</SelectItem>
             {QUICK_MODULES.map((m) => <SelectItem key={m.type} value={m.type}>{m.label}</SelectItem>)}
@@ -185,14 +185,14 @@ export function AnalysisListPage() {
           </SelectContent>
         </ShadSelect>
         <ShadSelect value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusGroup | 'all')}>
-          <SelectTrigger aria-label="상태 필터" className="w-32 bg-white border-ds-outline-variant/30 text-sm"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="상태 필터" className="w-32 h-9 bg-white border-ds-outline-variant/30 text-sm"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">전체 상태</SelectItem>
             {(Object.keys(STATUS_GROUP_LABEL) as StatusGroup[]).map((g) => <SelectItem key={g} value={g}>{STATUS_GROUP_LABEL[g]}</SelectItem>)}
           </SelectContent>
         </ShadSelect>
         <ShadSelect value={periodFilter} onValueChange={setPeriodFilter}>
-          <SelectTrigger aria-label="기간 필터" className="w-32 bg-white border-ds-outline-variant/30 text-sm"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="기간 필터" className="w-32 h-9 bg-white border-ds-outline-variant/30 text-sm"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">전체 기간</SelectItem>
             <SelectItem value="7">최근 7일</SelectItem>
@@ -204,14 +204,14 @@ export function AnalysisListPage() {
 
       {/* 한쪽만 실패 — 성공한 쪽 이력은 보여주되 빠진 종류를 알린다 */}
       {!history.failedAll && history.quickEnabled && history.quick.isError && (
-        <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex items-center gap-3 text-11 text-amber-900">
+        <div role="alert" className="rounded-xl border border-status-warn-line bg-status-warn-bg px-4 py-2.5 flex items-center gap-3 text-11 text-status-warn">
           <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span className="flex-1">분석 실행 이력을 불러오지 못해 프로젝트만 표시 중입니다. ({(history.quick.error as Error).message})</span>
           <Button variant="subtle" size="auto" onClick={() => { void history.quick.refetch() }} className="px-3 py-1.5 text-xs font-semibold rounded-lg">다시 시도</Button>
         </div>
       )}
       {!history.failedAll && history.projectsEnabled && history.projects.isError && (
-        <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex items-center gap-3 text-11 text-amber-900">
+        <div role="alert" className="rounded-xl border border-status-warn-line bg-status-warn-bg px-4 py-2.5 flex items-center gap-3 text-11 text-status-warn">
           <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span className="flex-1">프로젝트 이력을 불러오지 못해 분석 실행 이력만 표시 중입니다. ({(history.projects.error as Error).message})</span>
           <Button variant="subtle" size="auto" onClick={() => { void history.projects.refetch() }} className="px-3 py-1.5 text-xs font-semibold rounded-lg">다시 시도</Button>

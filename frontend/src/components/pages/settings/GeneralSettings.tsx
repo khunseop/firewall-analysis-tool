@@ -59,15 +59,14 @@ export function GeneralSettings() {
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (dirty && !invalid) saveMutation.mutate() }}>
-      <div className="space-y-3">
+      <div className="divide-y divide-ds-outline-variant/25">
         {generalSettings.map((s) => {
           const value = edits[s.key] ?? s.value
           const err = changedKeys.includes(s.key) ? fieldError(s.key, value) : null
           const meta = SETTING_META[s.key]
           return (
-            <div key={s.key} className="bg-ds-surface-container-low/50 rounded-lg border border-ds-outline-variant/8 px-4 py-3.5">
+            <div key={s.key} className="py-4 first:pt-0">
               <label htmlFor={`${uid}-${s.key}`} className="text-13 font-semibold text-ds-on-surface">{meta?.label ?? s.key}</label>
-              {meta && <span className="ml-2 font-mono text-11 text-ds-on-surface-variant">{s.key}</span>}
               {s.description && <p id={`${uid}-${s.key}-desc`} className="text-xs text-ds-on-surface-variant mt-0.5">{s.description}</p>}
               <input
                 id={`${uid}-${s.key}`}

@@ -24,7 +24,7 @@ export function BulkGroupDialog({ open, onClose, count, existingGroups, initial,
         </DialogHeader>
         <p className="text-xs text-ds-on-surface-variant">선택된 {count}개 장비에 동일하게 적용됩니다.</p>
         <div className="space-y-1 py-2">
-          <Label className="text-10 font-bold uppercase tracking-widest text-ds-primary">그룹명</Label>
+          <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate">그룹명</Label>
           <Input
             value={group}
             onChange={(e) => setGroup(e.target.value)}

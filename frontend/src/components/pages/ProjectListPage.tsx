@@ -21,7 +21,7 @@ import { PROJECT_MODULES } from './analysis-modules'
 const STATUS_CONFIG: Record<string, { label: string; cls: string }> = {
   draft:     { label: '초안',   cls: 'bg-gray-100 text-gray-600' },
   running:   { label: '진행중', cls: 'bg-blue-50 text-blue-600' },
-  completed: { label: '완료',   cls: 'bg-emerald-50 text-emerald-600' },
+  completed: { label: '완료',   cls: 'bg-status-ok-bg text-status-ok' },
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -188,7 +188,7 @@ export default function ProjectListPage() {
                   </td>
                   <td className="py-3 px-3"><StatusBadge status={p.status} /></td>
                   <td className="py-3 px-3 text-xs">
-                    {p.reference_date ? <span className="text-amber-700 font-medium">{p.reference_date}</span> : <span className="text-ds-on-surface-variant/50">당일</span>}
+                    {p.reference_date ? <span className="text-status-warn font-medium">{p.reference_date}</span> : <span className="text-ds-on-surface-muted">당일</span>}
                   </td>
                   <td className="py-3 px-3 text-ds-on-surface-variant text-xs">{new Date(p.created_at).toLocaleDateString('ko-KR')}</td>
                   <td className="py-3 px-3">

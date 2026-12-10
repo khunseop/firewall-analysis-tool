@@ -139,7 +139,7 @@ export function QueryBuilder({ tree, onTreeChange, onSubmit }: QueryBuilderProps
                           className={`shrink-0 w-11 text-11 font-semibold py-1.5 rounded border transition-colors ${
                             cond.negate
                               ? 'bg-ds-error/10 text-ds-error border-ds-error/30'
-                              : 'bg-white text-ds-on-surface-variant/60 border-ds-outline-variant/25 hover:text-ds-error'
+                              : 'bg-white text-ds-on-surface-muted border-ds-outline-variant/25 hover:text-ds-error'
                           }`}
                         >
                           제외

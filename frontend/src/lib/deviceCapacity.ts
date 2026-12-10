@@ -9,13 +9,13 @@ export function capacityLevel(usage: number | null, threshold: number | null): C
 }
 
 export const CAPACITY_LEVEL_BAR_COLOR: Record<CapacityLevel, string> = {
-  normal: 'bg-emerald-500',
-  warning: 'bg-amber-500',
-  danger: 'bg-ds-error',
+  normal: 'bg-status-ok-dot',
+  warning: 'bg-status-warn-dot',
+  danger: 'bg-status-danger',
 }
 
 export const CAPACITY_LEVEL_TEXT_COLOR: Record<CapacityLevel, string> = {
-  normal: 'text-emerald-600',
-  warning: 'text-amber-600',
-  danger: 'text-ds-error',
+  normal: 'text-status-ok',
+  warning: 'text-status-warn',
+  danger: 'text-status-danger',
 }

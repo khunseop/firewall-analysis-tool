@@ -29,7 +29,7 @@ export function PageHeader({
               to={`/docs/${docSlug}`}
               aria-label="도움말"
               title="이 화면 도움말"
-              className="text-ds-on-surface-variant/60 hover:text-ds-tertiary transition-colors"
+              className="text-ds-on-surface-muted hover:text-ds-tertiary transition-colors"
             >
               <CircleHelp className="w-4 h-4" />
             </Link>

@@ -271,12 +271,12 @@ export function DeletionWorkflowSettings() {
           <h3 id="dw-criteria-title" className="text-sm font-semibold text-ds-on-surface">분석 기준</h3>
           <p className="mt-0.5 text-xs text-ds-on-surface-variant">정책을 신규·미사용으로 나누는 기간입니다.</p>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
           {([
             { id: 'recent', field: 'recent_policy_days', title: '신규정책 기준 (일)', desc: '이 기간 이내에 생성된 정책은 신규정책으로 분류됩니다.', invalid: recentInvalid },
             { id: 'unused', field: 'unused_threshold_days', title: '미사용 기준 (일)', desc: '이 기간 동안 hit가 없는 정책은 미사용으로 분류됩니다.', invalid: unusedInvalid },
           ] as const).map((c) => (
-            <div key={c.id} className="bg-ds-surface-container-low/50 rounded-lg border border-ds-outline-variant/8 px-4 py-3">
+            <div key={c.id} className="min-w-0">
               <label htmlFor={`dw-${c.id}`} className="text-xs font-semibold text-ds-on-surface">{c.title}</label>
               <p id={`dw-${c.id}-desc`} className="text-xs text-ds-on-surface-variant mt-0.5 mb-2">{c.desc}</p>
               <input

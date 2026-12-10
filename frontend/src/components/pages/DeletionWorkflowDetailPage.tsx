@@ -394,13 +394,13 @@ export default function DeletionWorkflowDetailPage() {
                     if (e.key === 'Enter') handleRefDateSave()
                     if (e.key === 'Escape') setEditingRefDate(false)
                   }}
-                  className="text-xs border border-amber-300 rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-amber-400 bg-amber-50"
+                  className="text-xs border border-status-warn-line rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-amber-400 bg-status-warn-bg"
                 />
                 <button
                   onClick={handleRefDateSave}
                   disabled={refDateMutation.isPending}
                   title="저장"
-                  className="p-0.5 rounded hover:bg-emerald-100 text-emerald-600 disabled:opacity-50"
+                  className="p-0.5 rounded hover:bg-emerald-100 text-status-ok disabled:opacity-50"
                 >
                   {refDateMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
                 </button>
@@ -414,7 +414,7 @@ export default function DeletionWorkflowDetailPage() {
                 {refDateInput && (
                   <button
                     onClick={() => { setRefDateInput(''); refDateMutation.mutate(null) }}
-                    className="text-10 text-ds-on-surface-variant/60 hover:text-ds-error underline"
+                    className="text-10 text-ds-on-surface-muted hover:text-ds-error underline"
                   >
                     해제
                   </button>
@@ -428,10 +428,10 @@ export default function DeletionWorkflowDetailPage() {
               >
                 <CalendarDays className="w-3 h-3 text-amber-600 shrink-0" />
                 {project.reference_date
-                  ? <span className="text-amber-700 font-medium">기준일: {project.reference_date}</span>
-                  : <span className="text-ds-on-surface-variant/50">기준일: 당일</span>
+                  ? <span className="text-status-warn font-medium">기준일: {project.reference_date}</span>
+                  : <span className="text-ds-on-surface-muted">기준일: 당일</span>
                 }
-                <Pencil className="w-2.5 h-2.5 text-ds-on-surface-variant/40 opacity-0 group-hover:opacity-100 transition-opacity" />
+                <Pencil className="w-2.5 h-2.5 text-ds-on-surface-muted opacity-0 group-hover:opacity-100 transition-opacity" />
               </button>
             )}
           </div>
@@ -439,7 +439,7 @@ export default function DeletionWorkflowDetailPage() {
         <div className="flex items-center gap-2 shrink-0">
           {/* 완료됨 배지 or 완료 버튼 */}
           {project.status === 'completed' ? (
-            <span className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-status-ok-bg text-status-ok border border-status-ok-line">
               <PackageCheck className="w-3 h-3" /> 완료됨
             </span>
           ) : canComplete && (
@@ -458,7 +458,7 @@ export default function DeletionWorkflowDetailPage() {
               onClick={stopAutoRun}
               disabled={!!serverAutoRun?.stopping}
               title={serverAutoRun?.active && serverAutoRun.started_by ? `${serverAutoRun.started_by}님이 시작한 자동실행 (서버에서 진행)` : undefined}
-              className="disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition-colors"
+              className="disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-status-warn-bg text-status-warn border border-status-warn-line hover:bg-amber-100 transition-colors"
             >
               <Square className="w-3 h-3" /> {serverAutoRun?.stopping ? '중지 중…' : '중지'}
             </button>
@@ -494,7 +494,7 @@ export default function DeletionWorkflowDetailPage() {
           <span className="text-11 font-medium text-ds-on-surface-variant whitespace-nowrap">
             {totalDone} / {totalTasks} 완료
           </span>
-          <span className="text-11 text-ds-on-surface-variant/60 whitespace-nowrap">
+          <span className="text-11 text-ds-on-surface-muted whitespace-nowrap">
             Phase1 {phase1Done}/{PHASE1_TASKS.length}
             {phase1Done === PHASE1_TASKS.length && <span className="text-emerald-500 ml-1">✓</span>}
             &nbsp;·&nbsp;
@@ -518,12 +518,12 @@ export default function DeletionWorkflowDetailPage() {
             </span>
           )}
           {!autoRunning && !remoteRun && autoRunBlockedMeta && (
-            <span className="text-11 text-amber-700 whitespace-nowrap">
+            <span className="text-11 text-status-warn whitespace-nowrap">
               ⏸ {autoRunBlockedMeta.name} — 파일 업로드 필요
             </span>
           )}
           {!autoRunning && !remoteRun && serverAutoRun?.error && (
-            <span className="text-11 text-red-600 truncate max-w-md" title={serverAutoRun.error}>
+            <span className="text-11 text-status-danger truncate max-w-md" title={serverAutoRun.error}>
               ⚠ 자동실행 중단 — {ALL_TASK_META.find((t) => t.id === serverAutoRun.failed_task_id)?.name ?? '실행'} 실패: {serverAutoRun.error}
             </span>
           )}
@@ -612,13 +612,13 @@ export default function DeletionWorkflowDetailPage() {
       {syncConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <div className="bg-white rounded-2xl shadow-xl p-6 w-96 space-y-4">
-            <div className="flex items-center gap-2 text-amber-700">
+            <div className="flex items-center gap-2 text-status-warn">
               <RefreshCcw className="w-5 h-5" />
               <span className="font-semibold">동기화 확인</span>
             </div>
             <div className="text-sm text-ds-on-surface space-y-1.5">
               <p>
-                기준일 <span className="font-semibold text-amber-700">{syncConfirm.refDate}</span>과 마지막 동기화 날짜가 다릅니다.
+                기준일 <span className="font-semibold text-status-warn">{syncConfirm.refDate}</span>과 마지막 동기화 날짜가 다릅니다.
               </p>
               <p className="text-ds-on-surface-variant text-xs">
                 마지막 동기화: {syncConfirm.lastSyncDate ?? '없음'}

@@ -24,7 +24,7 @@ export function InlineTagCell({ value }: { value: string }) {
 
 /** 마지막 사용일 스마트 렌더 */
 export function LastHitCell({ value }: { value: string | null }) {
-  if (!value) return <span className="text-11 font-medium text-amber-700">사용 기록 없음</span>
+  if (!value) return <span className="text-11 font-medium text-status-warn">사용 기록 없음</span>
   const days = daysSinceHit(value)
   if (days === null) return <span className="text-11 text-ds-on-surface-variant">-</span>
   if (days >= 90) {
@@ -34,6 +34,6 @@ export function LastHitCell({ value }: { value: string | null }) {
       </span>
     )
   }
-  if (days >= 30) return <span className="text-11 font-medium text-amber-700">{days}일 전</span>
+  if (days >= 30) return <span className="text-11 font-medium text-status-warn">{days}일 전</span>
   return <span className="text-11 text-ds-on-surface-variant">{days}일 전</span>
 }

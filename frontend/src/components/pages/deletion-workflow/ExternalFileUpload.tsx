@@ -32,11 +32,11 @@ export function ExternalFileUpload({
         {required ? '📎' : '📋'} {label}{required ? ' (필수)' : ' (선택)'}:
       </span>
       {existingFile ? (
-        <span className="text-emerald-600 flex items-center gap-1">
+        <span className="text-status-ok flex items-center gap-1">
           <CheckCircle2 className="w-3 h-3" /> {existingFile.filename}
         </span>
       ) : (
-        <span className="text-ds-on-surface-variant/60">미업로드</span>
+        <span className="text-ds-on-surface-muted">미업로드</span>
       )}
       <button
         onClick={() => fileRef.current?.click()}
@@ -50,7 +50,7 @@ export function ExternalFileUpload({
       <input ref={fileRef} type="file" className="hidden"
         onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])} />
       {hint && !existingFile && (
-        <span className="w-full text-10 text-ds-on-surface-variant/70 ml-1">ℹ️ {hint}</span>
+        <span className="w-full text-10 text-ds-on-surface-muted ml-1">ℹ️ {hint}</span>
       )}
     </div>
   )

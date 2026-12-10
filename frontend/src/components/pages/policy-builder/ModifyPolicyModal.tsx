@@ -227,7 +227,7 @@ export function ModifyPolicyModal({ deviceId, onClose, onApplied }: {
                         {row.error ? (
                           <span className="flex items-center gap-1 text-11 text-ds-error"><AlertTriangle className="w-3 h-3" />{row.error}</span>
                         ) : (
-                          <span className="text-11 text-emerald-600">확인됨</span>
+                          <span className="text-11 text-status-ok">확인됨</span>
                         )}
                       </TableCell>
                     </TableRow>

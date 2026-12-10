@@ -7,18 +7,18 @@ export const VENDOR_OPTIONS = [
 ]
 
 export const VENDOR_BADGE: Record<string, string> = {
-  paloalto: 'bg-orange-50 text-orange-600 border border-orange-100',
-  ngf:      'bg-blue-50 text-blue-600 border border-blue-100',
-  mf2:      'bg-cyan-50 text-cyan-600 border border-cyan-100',
-  mock:     'bg-gray-50 text-gray-500 border border-gray-100',
+  paloalto: 'bg-orange-50 text-orange-700 border border-orange-100',
+  ngf:      'bg-blue-50 text-blue-700 border border-blue-100',
+  mf2:      'bg-cyan-50 text-cyan-800 border border-cyan-100',
+  mock:     'bg-gray-50 text-gray-600 border border-gray-200',
 }
 
 export const STATUS_CONFIG: Record<string, { label: string; dot: string; text: string }> = {
-  success:     { label: '완료',   dot: 'bg-emerald-500',              text: 'text-emerald-700' },
+  success:     { label: '완료',   dot: 'bg-status-ok-dot',             text: 'text-status-ok' },
   in_progress: { label: '진행중', dot: 'bg-ds-tertiary animate-pulse', text: 'text-ds-tertiary' },
   pending:     { label: '대기',   dot: 'bg-ds-outline',                text: 'text-ds-on-surface-variant' },
-  failure:     { label: '실패',   dot: 'bg-ds-error',                  text: 'text-ds-error' },
-  error:       { label: '오류',   dot: 'bg-ds-error',                  text: 'text-ds-error' },
+  failure:     { label: '실패',   dot: 'bg-status-danger',             text: 'text-status-danger' },
+  error:       { label: '오류',   dot: 'bg-status-danger',             text: 'text-status-danger' },
 }
 
 /** 목록에서 숨기거나 표시할 수 있는 컬럼 — 처음에는 자주 보지 않는 컬럼만 숨긴다. */

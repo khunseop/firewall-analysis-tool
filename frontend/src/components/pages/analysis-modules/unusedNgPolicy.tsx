@@ -21,7 +21,7 @@ export const unusedNgPolicyModule: QuickAnalysisModule = {
   paramsToValues: (p) => (p.reference_date ? { referenceDate: String(p.reference_date) } : {}),
   renderParams: (ctx: QuickModuleParamsContext) => (
     <div className="space-y-1.5">
-      <label className="text-10 font-bold uppercase tracking-widest text-ds-primary">기준일 (경과일 계산 기준)</label>
+      <label className="text-10 font-bold uppercase tracking-widest text-ds-slate">기준일 (경과일 계산 기준)</label>
       <input
         type="date"
         value={String(ctx.values.referenceDate ?? todayIso())}
@@ -39,7 +39,7 @@ export const unusedNgPolicyModule: QuickAnalysisModule = {
       cellRenderer: (p: { value: string }) => {
         if (!p.value) return null
         return (
-          <button className="text-ds-primary underline-offset-2 hover:underline text-left w-full truncate" onClick={() => onRuleNameClick(p.value)}>
+          <button className="text-ds-slate underline-offset-2 hover:underline text-left w-full truncate" onClick={() => onRuleNameClick(p.value)}>
             {p.value}
           </button>
         )

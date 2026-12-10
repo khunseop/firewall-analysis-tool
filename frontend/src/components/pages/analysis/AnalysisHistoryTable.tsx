@@ -10,7 +10,7 @@ import type { HistoryRow } from './useAnalysisHistory'
 const TH = 'text-left py-2 px-3 font-semibold text-ds-on-surface-variant text-11'
 
 const RESULT_TONE = {
-  running: 'text-ds-tertiary', failure: 'text-ds-error', zero: 'text-emerald-800 font-semibold',
+  running: 'text-ds-tertiary', failure: 'text-ds-error', zero: 'text-status-ok font-semibold',
   count: 'text-ds-on-surface font-semibold', unknown: 'text-ds-on-surface-variant',
 } as const
 

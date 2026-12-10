@@ -7,18 +7,18 @@ import { FIELD_LABELS, LIST_FIELDS, SNAPSHOT_FIELDS, type DiffEntry, type FieldC
 function ActionBadge({ action }: { action: DiffEntry['action'] }) {
   if (action === 'created')
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-11 font-bold bg-emerald-50 text-emerald-700 border border-emerald-100">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-11 font-bold bg-status-ok-bg text-status-ok border border-status-ok-line">
         <Plus className="w-2.5 h-2.5" />추가
       </span>
     )
   if (action === 'deleted')
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-11 font-bold bg-red-50 text-red-700 border border-red-100">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-11 font-bold bg-status-danger-bg text-status-danger border border-status-danger-line">
         <Minus className="w-2.5 h-2.5" />삭제
       </span>
     )
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-11 font-bold bg-amber-50 text-amber-700 border border-amber-100">
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-11 font-bold bg-status-warn-bg text-status-warn border border-amber-100">
       <Edit2 className="w-2.5 h-2.5" />수정
     </span>
   )
@@ -29,8 +29,8 @@ function FieldDiffTable({ changes }: { changes: FieldChange[] }) {
     <div className="rounded-lg overflow-hidden border border-ds-outline-variant/20 bg-white/60">
       <div className="grid grid-cols-[140px_1fr_1fr] text-xs font-semibold text-ds-on-surface-variant px-3 py-2 bg-ds-surface-container border-b border-ds-outline-variant/20">
         <span>필드</span>
-        <span className="flex items-center gap-1"><Minus className="w-2.5 h-2.5 text-red-600" />이전 값</span>
-        <span className="flex items-center gap-1"><Plus className="w-2.5 h-2.5 text-emerald-600" />이후 값</span>
+        <span className="flex items-center gap-1"><Minus className="w-2.5 h-2.5 text-status-danger" />이전 값</span>
+        <span className="flex items-center gap-1"><Plus className="w-2.5 h-2.5 text-status-ok" />이후 값</span>
       </div>
       {changes.map((fc, i) => {
         const tokenDiff = LIST_FIELDS.has(fc.field) ? diffMultiValueField(fc.before ?? '', fc.after ?? '') : null
@@ -38,10 +38,10 @@ function FieldDiffTable({ changes }: { changes: FieldChange[] }) {
           <div key={i} className="px-3 py-2 border-b border-ds-outline-variant/10 last:border-0 space-y-1.5">
             <div className="grid grid-cols-[140px_1fr_1fr] gap-2 text-xs">
               <span className="font-medium text-ds-on-surface-variant">{FIELD_LABELS[fc.field] ?? fc.field}</span>
-              <div className="bg-red-50 rounded px-2 py-1 font-mono text-11 text-red-700 break-all">
+              <div className="bg-status-danger-bg rounded px-2 py-1 font-mono text-11 text-status-danger break-all">
                 {fc.before || <span className="italic text-ds-on-surface-variant">없음</span>}
               </div>
-              <div className="bg-emerald-50 rounded px-2 py-1 font-mono text-11 text-emerald-700 break-all">
+              <div className="bg-status-ok-bg rounded px-2 py-1 font-mono text-11 text-status-ok break-all">
                 {fc.after || <span className="italic text-ds-on-surface-variant">없음</span>}
               </div>
             </div>
@@ -49,10 +49,10 @@ function FieldDiffTable({ changes }: { changes: FieldChange[] }) {
             {tokenDiff && !isFieldDiffEmpty(tokenDiff) && (
               <div className="pl-[148px] flex flex-wrap gap-1">
                 {tokenDiff.added.map((t) => (
-                  <span key={`+${t}`} className="px-1.5 py-0.5 rounded text-11 font-mono bg-emerald-100 text-emerald-700">+{t}</span>
+                  <span key={`+${t}`} className="px-1.5 py-0.5 rounded text-11 font-mono bg-emerald-100 text-status-ok">+{t}</span>
                 ))}
                 {tokenDiff.removed.map((t) => (
-                  <span key={`-${t}`} className="px-1.5 py-0.5 rounded text-11 font-mono bg-red-100 text-red-700">-{t}</span>
+                  <span key={`-${t}`} className="px-1.5 py-0.5 rounded text-11 font-mono bg-red-100 text-status-danger">-{t}</span>
                 ))}
               </div>
             )}
@@ -72,10 +72,10 @@ function PolicySnapshotDetail({
 }) {
   if (!data) return null
   const isEmerald = colorClass === 'emerald'
-  const bg = isEmerald ? 'bg-emerald-50' : 'bg-red-50'
-  const border = isEmerald ? 'border-emerald-100' : 'border-red-100'
-  const label = isEmerald ? 'text-emerald-700' : 'text-red-700'
-  const value = isEmerald ? 'text-emerald-900' : 'text-red-800'
+  const bg = isEmerald ? 'bg-status-ok-bg' : 'bg-status-danger-bg'
+  const border = isEmerald ? 'border-status-ok-line' : 'border-status-danger-line'
+  const label = isEmerald ? 'text-status-ok' : 'text-status-danger'
+  const value = isEmerald ? 'text-emerald-900' : 'text-status-danger'
 
   return (
     <div className={`rounded-lg ${bg} border ${border} p-3`}>
@@ -101,8 +101,8 @@ export function DiffRow({ entry, risks }: { entry: DiffEntry; risks: string[] })
   const move = entry.action === 'updated' ? seqMove(entry.before, entry.after) : null
 
   const rowBg =
-    entry.action === 'created' ? 'bg-emerald-50/30 hover:bg-emerald-50/60' :
-    entry.action === 'deleted' ? 'bg-red-50/30 hover:bg-red-50/60' :
+    entry.action === 'created' ? 'bg-status-ok-bg/30 hover:bg-status-ok-bg/60' :
+    entry.action === 'deleted' ? 'bg-status-danger-bg/30 hover:bg-status-danger-bg/60' :
     'hover:bg-ds-surface-container-low/60'
 
   // 정책명을 드래그해 복사하는 중에는 행이 접히고 펼쳐지지 않게 한다.
@@ -144,7 +144,7 @@ export function DiffRow({ entry, risks }: { entry: DiffEntry; risks: string[] })
             )}
           </div>
           {risks.length > 0 && (
-            <ul className="mt-1 text-xs font-medium text-red-700 space-y-0.5">
+            <ul className="mt-1 text-xs font-medium text-status-danger space-y-0.5">
               {risks.map((r) => <li key={r}>{r}</li>)}
             </ul>
           )}

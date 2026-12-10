@@ -9,7 +9,7 @@ function Section({ title, desc, children }: { title: string; desc?: string; chil
     <section className="space-y-3">
       <div>
         <h2 className="text-base font-semibold text-ds-on-surface">{title}</h2>
-        {desc && <p className="mt-0.5 text-xs text-ds-on-surface-variant/80">{desc}</p>}
+        {desc && <p className="mt-0.5 text-xs text-ds-on-surface-muted">{desc}</p>}
       </div>
       {children}
     </section>
@@ -79,7 +79,7 @@ export function DeletionWorkflowGuidePage() {
         </dl>
       </Section>
 
-      <p className="pb-4 text-11 text-ds-on-surface-variant/60">
+      <p className="pb-4 text-11 text-ds-on-surface-muted">
         기준: 삭제 워크플로우 파이프라인(Task 0~19) 코드 · 최종 확인 2026-10-15 · 기준일(90일 등)은 설정에 따라 달라질 수 있습니다.
       </p>
     </div>

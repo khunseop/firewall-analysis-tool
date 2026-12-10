@@ -52,9 +52,9 @@ export function previewNextRun(days: number[], time: string, now: Date = new Dat
 }
 
 export const RUN_STATUS: Record<string, { label: string; className: string }> = {
-  success: { label: '성공', className: 'bg-emerald-50 text-emerald-700 border-emerald-100' },
-  partial: { label: '일부 실패', className: 'bg-amber-50 text-amber-800 border-amber-200' },
-  failure: { label: '실패', className: 'bg-red-50 text-red-700 border-red-100' },
+  success: { label: '성공', className: 'bg-status-ok-bg text-status-ok border-status-ok-line' },
+  partial: { label: '일부 실패', className: 'bg-status-warn-bg text-status-warn border-status-warn-line' },
+  failure: { label: '실패', className: 'bg-status-danger-bg text-status-danger border-status-danger-line' },
 }
 
 /** 목록 정렬: 다음 실행이 가까운 순 → 다음 실행 없는 활성 → 비활성(이름순). */

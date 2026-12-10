@@ -17,26 +17,35 @@ FAT(Firewall Analysis Tool)의 프론트엔드 디자인 언어 문서입니다.
 | `ds-surface-container-low` | `#f0f4f7` | 검색창, 입력 배경, 호버 |
 | `ds-surface-container` | `#e8eff3` | 섹션 구분 |
 | `ds-surface-container-high` | `#e1e9ee` | 진한 배경 영역 |
-| `ds-surface-container-highest` | `#d9e4ea` | — |
 
 ### On-Surface (텍스트)
 | 토큰 | 값 | 사용처 |
 |---|---|---|
 | `ds-on-surface` | `#2a3439` | 본문, 제목, 주요 레이블 |
-| `ds-on-surface-variant` | `#566166` | 보조 텍스트, 플레이스홀더 |
+| `ds-on-surface-variant` | `#566166` | 보조 텍스트 |
+| `ds-on-surface-muted` | `#647075` | 더 약한 보조 텍스트, 플레이스홀더 (흰 배경 5.1:1). 텍스트에 opacity를 쓰지 말고 이 색을 쓴다 |
 
 ### Tertiary (브랜드 액션 컬러 — 파랑)
 | 토큰 | 값 | 사용처 |
 |---|---|---|
 | `ds-tertiary` | `#005bc4` | 활성 링크, 프로그레스 바, 배지 |
 | `ds-on-tertiary` | `#f9f8ff` | 파랑 배경 위 텍스트 |
-| `ds-tertiary-container` | `#4388fd` | 강조 컨테이너 |
 
 ### Error
 | 토큰 | 값 | 사용처 |
 |---|---|---|
-| `ds-error` | `#9f403d` | 오류 텍스트, 경고 배너, 삭제 버튼 호버 |
-| `ds-on-error` | `#fff7f6` | 에러 배경 위 텍스트 |
+| `ds-error` | `#b42318` | 오류 텍스트, 경고 배너, 삭제 버튼 호버 |
+
+### Status (의미 색 — `status-*`)
+| 토큰 | 값 | 사용처 |
+|---|---|---|
+| `status-ok` / `-bg` / `-line` / `-dot` | `#047857` / `#ecfdf5` / `#a7f3d0` / `#10b981` | 정상·완료 |
+| `status-warn` / `-bg` / `-line` / `-dot` | `#b45309` / `#fffbeb` / `#fcd34d` / `#f59e0b` | 경고·임박 |
+| `status-danger` / `-bg` / `-line` | `#b42318` / `#fef3f2` / `#fecdca` | 실패·위험 |
+| `status-info` / `-bg` | `#005bc4` / `#eff6ff` | 진행 중 |
+| `status-draft` / `-bg` / `-line` | `#92400e` / `#fffbeb` / `#f59e0b` | 편집모드(장비에 반영되지 않는 변경 계획) |
+
+`.card`의 테두리는 box-shadow라 `border-*` 색 유틸리티가 먹지 않는다. 상태 테두리는 `.card-draft` / `.card-ok`를 쓴다.
 
 ### Outline (경계선)
 | 토큰 | 값 | 사용처 |
@@ -54,7 +63,7 @@ FAT(Firewall Analysis Tool)의 프론트엔드 디자인 언어 문서입니다.
 ### 폰트 패밀리
 | 역할 | 폰트 | 클래스 |
 |---|---|---|
-| 본문 / 데이터 | Inter + Pretendard (한글 fallback) | `font-sans` (기본) |
+| 본문 / 데이터 | Pretendard (Inter는 로드 실패 시 폴백) | `font-sans` (기본) |
 | 헤드라인 | Manrope | `font-headline` |
 | 숫자 / 코드 | JetBrains Mono | `font-mono` |
 
@@ -68,7 +77,7 @@ FAT(Firewall Analysis Tool)의 프론트엔드 디자인 언어 문서입니다.
 | 테이블 본문 | `text-[12px]` | — |
 | 배지 / 태그 | `text-[10px] font-bold uppercase tracking-wide` | — |
 | 보조 정보 (IP, 시간) | `text-[10px] font-mono` | monospace |
-| 미세 주석 | `text-[10px] text-ds-on-surface-variant/60` | 60% 불투명도 |
+| 미세 주석 | `text-[10px] text-ds-on-surface-muted` | 실색 보조 텍스트 (텍스트에 opacity 금지) |
 
 ---
 
@@ -130,7 +139,7 @@ body {
 ### 카드 푸터 바
 ```tsx
 <div className="px-5 py-2.5 border-t border-ds-outline-variant/8 bg-ds-surface-container-low/20">
-  <span className="text-[11px] text-ds-on-surface-variant/60">...</span>
+  <span className="text-[11px] text-ds-on-surface-muted">...</span>
 </div>
 ```
 
@@ -142,7 +151,7 @@ body {
 
 ```tsx
 <div className="bg-white rounded-xl border border-ds-outline-variant/8 px-4 py-3.5 shadow-sm">
-  <p className="text-[10px] font-semibold uppercase tracking-widest text-ds-on-surface-variant/60">
+  <p className="text-[10px] font-semibold uppercase tracking-widest text-ds-on-surface-muted">
     레이블
   </p>
   <p className="text-2xl font-bold tabular-nums text-ds-on-surface mt-1.5">
@@ -155,11 +164,11 @@ body {
     </div>
     <span className="text-[10px] font-semibold tabular-nums text-ds-on-surface-variant">{pct}%</span>
   </div>
-  <p className="text-[10px] text-ds-on-surface-variant/60 mt-1">보조 설명</p>
+  <p className="text-[10px] text-ds-on-surface-muted mt-1">보조 설명</p>
 </div>
 ```
 
-- KPI 숫자 색상: 기본 `text-ds-on-surface`, 위험 `text-ds-error`, 성공 `text-emerald-600`, 진행 `text-ds-tertiary`
+- KPI 숫자 색상: 기본 `text-ds-on-surface`, 위험 `text-ds-error`, 성공 `text-status-ok`, 진행 `text-ds-tertiary`
 - 프로그레스 바 컬러: 성공/완료 `bg-emerald-500`, 정책/활성 `bg-ds-tertiary`
 
 ---
@@ -192,7 +201,7 @@ body {
 
 ### 아이콘 전용 버튼 (테이블 행 액션)
 ```tsx
-<button className="p-1.5 hover:bg-ds-surface-container-high rounded-lg text-ds-on-surface-variant hover:text-ds-primary transition-colors">
+<button className="p-1.5 hover:bg-ds-surface-container-high rounded-lg text-ds-on-surface-variant hover:text-ds-slate transition-colors">
   <Pencil className="w-3.5 h-3.5" />
 </button>
 // 삭제 버튼
@@ -252,7 +261,7 @@ const STATUS_CONFIG = {
 
 ### 실시간 인디케이터
 ```tsx
-<div className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-600 uppercase tracking-widest">
+<div className="flex items-center gap-1.5 text-[10px] font-bold text-status-ok uppercase tracking-widest">
   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
   실시간
 </div>
@@ -287,7 +296,7 @@ const STATUS_CONFIG = {
 <table className="w-full text-left border-collapse">
   <thead>
     <tr className="border-b border-ds-outline-variant/8 bg-ds-surface-container-low/30">
-      <th className="px-5 py-2.5 text-[10px] font-bold uppercase tracking-widest text-ds-on-surface-variant/60">
+      <th className="px-5 py-2.5 text-[10px] font-bold uppercase tracking-widest text-ds-on-surface-muted">
         컬럼명
       </th>
     </tr>
@@ -351,7 +360,7 @@ cellRenderer: (p: { value: string | null; data: Row }) => {
 cellRenderer: (p: { data: Row }) => (
   <div className="flex flex-col justify-center leading-tight">
     <span className="text-[12px] font-semibold text-ds-on-surface">{p.data.name}</span>
-    <span className="text-[10px] text-ds-on-surface-variant/60 font-mono mt-0.5">{p.data.ip}</span>
+    <span className="text-[10px] text-ds-on-surface-muted font-mono mt-0.5">{p.data.ip}</span>
   </div>
 )
 ```
@@ -366,7 +375,7 @@ cellRenderer: (p: { data: Row }) => (
     <AlertTriangle className="w-4 h-4 text-ds-error shrink-0" />
     <div>
       <p className="text-[13px] font-semibold text-ds-error">오류 제목</p>
-      <p className="text-[11px] text-ds-error/60 mt-0.5">상세 설명</p>
+      <p className="text-[11px] text-ds-on-surface-variant mt-0.5">상세 설명</p>
     </div>
   </div>
   <button className="px-3 py-1.5 bg-ds-error text-white text-[12px] font-semibold rounded-lg hover:brightness-110 transition-all shrink-0">

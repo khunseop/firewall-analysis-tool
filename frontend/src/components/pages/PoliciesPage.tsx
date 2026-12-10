@@ -727,7 +727,7 @@ export function PoliciesPage() {
               onClick={toggleEditMode}
               disabled={!canEdit && !editMode}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors disabled:opacity-60 ${
-                editMode ? 'text-amber-900 bg-amber-100 border-amber-300' : 'text-ds-on-surface-variant bg-ds-surface-container-low border-ds-outline-variant/10 hover:text-ds-on-surface'
+                editMode ? 'text-status-draft bg-status-draft-bg border-status-draft-line' : 'text-ds-on-surface-variant bg-ds-surface-container-low border-ds-outline-variant/10 hover:text-ds-on-surface'
               }`}
             >
               <Pencil className="w-3.5 h-3.5" /> {editMode ? '편집모드 종료' : '편집모드'}
@@ -736,7 +736,7 @@ export function PoliciesPage() {
               <button
                 onClick={toggleEditMode}
                 title="저장된 변경 계획이 있습니다. 편집모드에서 이어서 작업할 수 있습니다."
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 transition-colors"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-status-draft-line bg-status-draft-bg text-status-draft hover:bg-status-draft-line/20 transition-colors"
               >
                 {`변경 계획 ${pendingTotal}건 대기 중`}
               </button>
@@ -769,11 +769,12 @@ export function PoliciesPage() {
       {summary && (!editMode || searchChromeOpen) && <PolicySummaryBar summary={summary} active={summaryFilter} onChange={setSummaryFilter} />}
 
       <div className="flex items-start gap-3">
-        <div className={`card rounded-xl overflow-hidden min-w-0 flex-1 ${editMode ? 'border-amber-300/70' : ''}`}>
+        <div className={`card rounded-xl overflow-hidden min-w-0 flex-1 ${editMode ? 'card-draft' : ''}`}>
           {editMode && (
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-amber-50 border-b border-amber-200 text-11 text-amber-900">
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-status-draft-bg border-b border-status-draft-line/60 text-11 text-status-draft">
               <span className="font-bold">편집모드</span>
-              <span className="font-mono">{deviceName}</span>
+              <span className="font-semibold">장비에 반영되지 않는 변경 계획</span>
+              <span className="font-mono">· {deviceName}</span>
               <span className="tabular-nums">
                 · {searched
                   ? `검색 결과 ${editScopeCount.toLocaleString()}건`
@@ -847,7 +848,12 @@ export function PoliciesPage() {
                 : searchProgress ? `정책 검색 중… ${searchProgress.done}/${searchProgress.total}대 완료`
                   : '정책 검색 중…'
             }
-            noRowsText="장비를 선택하고 검색 버튼을 클릭하세요."
+            noRowsText={
+              editMode ? '편집할 정책이 없습니다.'
+                : deviceIds.length === 0 ? '오른쪽 위에서 장비를 선택한 뒤 검색하세요.'
+                  : !searched ? '검색 조건을 정하고 검색을 누르세요.'
+                    : '조건에 맞는 정책이 없습니다.'
+            }
             defaultColDefOverride={GRID_DEFAULT_COL_DEF_OVERRIDE}
             fitColumns
             quickFilterText={quickFilterText}

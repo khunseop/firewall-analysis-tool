@@ -123,7 +123,7 @@ export function NewPolicyPasteInput({ rows, onChange, children }: {
             파싱
           </Button>
           {unknownColumns.length > 0 && (
-            <span className="text-xs text-amber-700 text-right">알 수 없는 컬럼(무시됨): {unknownColumns.join(', ')}</span>
+            <span className="text-xs text-status-draft text-right">알 수 없는 컬럼(무시됨): {unknownColumns.join(', ')}</span>
           )}
         </div>
 

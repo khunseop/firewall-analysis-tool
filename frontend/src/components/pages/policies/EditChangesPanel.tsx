@@ -64,12 +64,12 @@ export function EditChangesPanel({
     .filter((k) => counts[k] > 0)
 
   return (
-    <aside aria-label="변경 계획" className="card rounded-xl flex flex-col w-[360px] shrink-0 border-amber-300/60 sticky top-2 max-h-[calc(100vh-1rem)]">
-      <div className="px-4 py-3 border-b border-ds-outline-variant/10 bg-amber-50/70 rounded-t-xl shrink-0">
+    <aside aria-label="변경 계획" className="card rounded-xl flex flex-col w-[360px] shrink-0 card-draft sticky top-2 max-h-[calc(100vh-1rem)]">
+      <div className="px-4 py-3 border-b border-ds-outline-variant/10 bg-status-draft-bg/70 rounded-t-xl shrink-0">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="text-13 font-semibold text-ds-on-surface">변경 계획 · <span className="font-mono">{deviceName}</span></div>
-            <p className="text-11 text-amber-900 mt-1 leading-snug">
+            <p className="text-11 text-status-draft mt-1 leading-snug">
               장비에는 반영되지 않습니다. 변경은 CLI 텍스트로만 생성되며, 검토한 뒤 직접 실행합니다.
             </p>
           </div>
@@ -141,11 +141,11 @@ export function EditChangesPanel({
           ) : risk === 'error' ? (
             <span className="text-ds-on-surface-variant">충돌 검사를 건너뛰었습니다. CLI 생성 시 다시 확인합니다.</span>
           ) : risk.conflicts + risk.warnings > 0 ? (
-            <span className="inline-flex items-center gap-1 font-semibold text-amber-900 bg-amber-100 rounded px-1.5 py-0.5">
+            <span className="inline-flex items-center gap-1 font-semibold text-status-draft bg-amber-100 rounded px-1.5 py-0.5">
               <AlertTriangle className="w-3 h-3" />삽입 충돌 {risk.conflicts}건 · 경고 {risk.warnings}건 — CLI 생성 후 확인하세요
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 font-semibold text-emerald-800">충돌·경고 없음</span>
+            <span className="inline-flex items-center gap-1 font-semibold text-status-ok">충돌·경고 없음</span>
           )}
         </div>
       )}

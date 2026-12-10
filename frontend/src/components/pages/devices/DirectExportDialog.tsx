@@ -122,9 +122,9 @@ export function DirectExportDialog({ open, onClose, devices, onTasksStarted }: {
               key={type}
               type="button"
               onClick={() => setExportType(type)}
-              className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-lg border text-left transition-colors ${exportType === type ? 'border-ds-primary bg-ds-primary/5' : 'border-ds-outline-variant/20 hover:border-ds-outline-variant/40 bg-white'}`}
+              className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-lg border text-left transition-colors ${exportType === type ? 'border-ds-slate bg-ds-slate/5' : 'border-ds-outline-variant/20 hover:border-ds-outline-variant/40 bg-white'}`}
             >
-              <span className={`mt-0.5 w-3.5 h-3.5 rounded-full border-2 shrink-0 ${exportType === type ? 'border-ds-primary bg-ds-primary' : 'border-ds-outline-variant'}`} />
+              <span className={`mt-0.5 w-3.5 h-3.5 rounded-full border-2 shrink-0 ${exportType === type ? 'border-ds-slate bg-ds-slate' : 'border-ds-outline-variant'}`} />
               <span>
                 <span className="text-13 font-semibold text-ds-on-surface">{label}</span>
                 <span className="block text-11 text-ds-on-surface-variant mt-0.5">{desc}</span>
@@ -134,17 +134,17 @@ export function DirectExportDialog({ open, onClose, devices, onTasksStarted }: {
         </div>
 
         <div className="flex items-center gap-2 px-1">
-          <Label className="text-10 font-bold uppercase tracking-widest text-ds-primary shrink-0">추출 방식</Label>
+          <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate shrink-0">추출 방식</Label>
           <div className="flex gap-1.5">
             <button
               type="button" onClick={() => setSource('live')}
-              className={`px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${source === 'live' ? 'border-ds-primary bg-ds-primary/5 text-ds-primary' : 'border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low'}`}
+              className={`px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${source === 'live' ? 'border-ds-slate bg-ds-slate/5 text-ds-slate' : 'border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low'}`}
             >
               실시간(장비 접속)
             </button>
             <button
               type="button" onClick={() => setSource('db')}
-              className={`px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${source === 'db' ? 'border-ds-primary bg-ds-primary/5 text-ds-primary' : 'border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low'}`}
+              className={`px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${source === 'db' ? 'border-ds-slate bg-ds-slate/5 text-ds-slate' : 'border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low'}`}
             >
               DB(동기화 데이터)
             </button>
@@ -175,7 +175,7 @@ export function DirectExportDialog({ open, onClose, devices, onTasksStarted }: {
 
         {exportType === 'hit_dates' && useSsh && (
           <div className="flex items-center gap-2 px-1">
-            <Label className="text-10 font-bold uppercase tracking-widest text-ds-primary shrink-0">SSH 명령</Label>
+            <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate shrink-0">SSH 명령</Label>
             <div className="flex gap-1.5">
               {([
                 { mode: 'vsys_all', label: 'vsys all' },
@@ -184,7 +184,7 @@ export function DirectExportDialog({ open, onClose, devices, onTasksStarted }: {
                 <button
                   key={mode}
                   type="button" onClick={() => setSshCommandMode(mode)}
-                  className={`px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${sshCommandMode === mode ? 'border-ds-primary bg-ds-primary/5 text-ds-primary' : 'border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low'}`}
+                  className={`px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${sshCommandMode === mode ? 'border-ds-slate bg-ds-slate/5 text-ds-slate' : 'border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low'}`}
                 >
                   {label}
                 </button>
@@ -195,7 +195,7 @@ export function DirectExportDialog({ open, onClose, devices, onTasksStarted }: {
 
         {needsTimeout && (
           <div className="flex items-center gap-2 px-1">
-            <Label className="text-10 font-bold uppercase tracking-widest text-ds-primary shrink-0">타임아웃</Label>
+            <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate shrink-0">타임아웃</Label>
             <Input
               type="number"
               min={30}

@@ -9,14 +9,14 @@ export interface StatusMeta { label: string; group: StatusGroup; dot: string; te
 export const TASK_STATUS: Record<string, StatusMeta> = {
   pending:     { label: '대기',   group: 'running', dot: 'bg-ds-outline',                 text: 'text-ds-on-surface-variant' },
   in_progress: { label: '진행 중', group: 'running', dot: 'bg-ds-tertiary animate-pulse', text: 'text-ds-tertiary' },
-  success:     { label: '완료',   group: 'success', dot: 'bg-emerald-500',                text: 'text-emerald-800' },
+  success:     { label: '완료',   group: 'success', dot: 'bg-emerald-500',                text: 'text-status-ok' },
   failure:     { label: '실패',   group: 'failure', dot: 'bg-ds-error',                   text: 'text-ds-error' },
 }
 
 export const PROJECT_STATUS: Record<string, StatusMeta> = {
   draft:     { label: '초안',   group: 'draft',   dot: 'bg-ds-outline',                 text: 'text-ds-on-surface-variant' },
   running:   { label: '진행 중', group: 'running', dot: 'bg-ds-tertiary animate-pulse', text: 'text-ds-tertiary' },
-  completed: { label: '완료',   group: 'success', dot: 'bg-emerald-500',                text: 'text-emerald-800' },
+  completed: { label: '완료',   group: 'success', dot: 'bg-emerald-500',                text: 'text-status-ok' },
 }
 
 export const STATUS_GROUP_LABEL: Record<StatusGroup, string> = {

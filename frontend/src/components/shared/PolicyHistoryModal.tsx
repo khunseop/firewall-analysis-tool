@@ -17,9 +17,9 @@ const FIELD_LABELS: Record<string, string> = {
 }
 
 const ACTION_META: Record<string, { label: string; color: string; bg: string }> = {
-  created:          { label: '신규 추가', color: 'text-emerald-700', bg: 'bg-emerald-100' },
-  updated:          { label: '변경',      color: 'text-amber-700',   bg: 'bg-amber-100' },
-  deleted:          { label: '삭제',      color: 'text-red-700',     bg: 'bg-red-100' },
+  created:          { label: '신규 추가', color: 'text-status-ok', bg: 'bg-emerald-100' },
+  updated:          { label: '변경',      color: 'text-status-warn',   bg: 'bg-amber-100' },
+  deleted:          { label: '삭제',      color: 'text-status-danger',     bg: 'bg-red-100' },
   hit_date_updated: { label: '히트 갱신', color: 'text-gray-600',    bg: 'bg-gray-100' },
 }
 
@@ -56,7 +56,7 @@ function DiffTable({ entry }: { entry: PolicyHistoryEntry }) {
           {rows.map(([k, v]) => (
             <tr key={k} className="border-b border-gray-50">
               <td className="py-0.5 pr-3 text-gray-400 font-medium whitespace-nowrap w-32">{FIELD_LABELS[k] ?? k}</td>
-              <td className="py-0.5 font-mono text-emerald-700 break-all">{String(v)}</td>
+              <td className="py-0.5 font-mono text-status-ok break-all">{String(v)}</td>
             </tr>
           ))}
         </tbody>
@@ -73,7 +73,7 @@ function DiffTable({ entry }: { entry: PolicyHistoryEntry }) {
           {rows.map(([k, v]) => (
             <tr key={k} className="border-b border-gray-50">
               <td className="py-0.5 pr-3 text-gray-400 font-medium whitespace-nowrap w-32">{FIELD_LABELS[k] ?? k}</td>
-              <td className="py-0.5 font-mono text-red-600 line-through break-all">{String(v)}</td>
+              <td className="py-0.5 font-mono text-status-danger line-through break-all">{String(v)}</td>
             </tr>
           ))}
         </tbody>
@@ -95,15 +95,15 @@ function DiffTable({ entry }: { entry: PolicyHistoryEntry }) {
         <tr className="text-10 text-gray-400 border-b border-gray-100">
           <th className="pb-1 pr-3 text-left font-semibold w-32">필드</th>
           <th className="pb-1 pr-3 text-left font-semibold text-red-500">변경 전</th>
-          <th className="pb-1 text-left font-semibold text-emerald-600">변경 후</th>
+          <th className="pb-1 text-left font-semibold text-status-ok">변경 후</th>
         </tr>
       </thead>
       <tbody>
         {rows.map(k => (
-          <tr key={k} className="border-b border-amber-50 bg-amber-50/30">
+          <tr key={k} className="border-b border-amber-50 bg-status-warn-bg/30">
             <td className="py-0.5 pr-3 text-gray-500 font-medium whitespace-nowrap">{FIELD_LABELS[k] ?? k}</td>
-            <td className="py-0.5 pr-3 font-mono text-red-600 break-all">{String(before[k] ?? '—')}</td>
-            <td className="py-0.5 font-mono text-emerald-700 break-all">{String(after[k] ?? '—')}</td>
+            <td className="py-0.5 pr-3 font-mono text-status-danger break-all">{String(before[k] ?? '—')}</td>
+            <td className="py-0.5 font-mono text-status-ok break-all">{String(after[k] ?? '—')}</td>
           </tr>
         ))}
       </tbody>

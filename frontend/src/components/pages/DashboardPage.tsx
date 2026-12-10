@@ -17,7 +17,7 @@ import { formatNumber, formatRelativeTime } from '@/lib/utils'
 import { capacityLevel, CAPACITY_LEVEL_BAR_COLOR, CAPACITY_LEVEL_TEXT_COLOR } from '@/lib/deviceCapacity'
 import { DeviceSelectorSingle } from '@/components/shared/DeviceSelector'
 import { queryKeys } from '@/api/queryKeys'
-import { STATUS_CONFIG, STATUS_ORDER } from '@/components/pages/devices/constants'
+import { STATUS_CONFIG, STATUS_ORDER, VENDOR_BADGE } from '@/components/pages/devices/constants'
 import { AttentionPanel } from './dashboard/AttentionPanel'
 import { computeAttention, problemRank, transformDeviceStats, type DeviceRow } from './dashboard/dashboardModel'
 
@@ -27,39 +27,61 @@ const CATEGORY_OPTIONS: { value: ChangeStatCategory; label: string }[] = [
   { value: 'services', label: '서비스 객체' },
 ]
 
-const VENDOR_BADGE: Record<string, string> = {
-  paloalto: 'bg-orange-50 text-orange-600 border border-orange-100',
-  ngf:      'bg-blue-50 text-blue-600 border border-blue-100',
-  mf2:      'bg-cyan-50 text-cyan-600 border border-cyan-100',
-  mock:     'bg-gray-50 text-gray-500 border border-gray-100',
-}
 const VENDOR_LABELS: Record<string, string> = {
   paloalto: 'PaloAlto', ngf: 'NGF', mf2: 'MF2', mock: 'Mock',
 }
 
 
-function CapacityCell({ usage, threshold }: { usage: number | null; threshold: number | null }) {
-  if (usage == null && threshold == null) return <span className="text-xs text-ds-on-surface-variant/40">—</span>
-  const level = capacityLevel(usage, threshold)
-  const pct = usage != null && threshold != null && threshold > 0 ? Math.round((usage / threshold) * 100) : 0
-  const barPct = Math.min(100, pct)
+// 장비 한 대의 5개 임계치 중 가장 여유가 없는 항목 하나만 보여 준다. 나머지는 툴팁으로.
+const CAPACITY_ITEMS = [
+  { label: '정책', usage: 'policies', threshold: 'policy_threshold' },
+  { label: '네트워크 객체', usage: 'network_objects', threshold: 'network_object_threshold' },
+  { label: '네트워크 그룹', usage: 'network_groups', threshold: 'network_group_threshold' },
+  { label: '서비스 객체', usage: 'services', threshold: 'service_threshold' },
+  { label: '서비스 그룹', usage: 'service_groups', threshold: 'service_group_threshold' },
+] as const
+
+function capacityItems(row: DeviceRow) {
+  return CAPACITY_ITEMS.map((c) => {
+    const usage = row[c.usage] as number | null
+    const threshold = row[c.threshold] as number | null
+    const set = threshold != null && threshold > 0 && usage != null
+    return { label: c.label, usage, threshold, set, ratio: set ? usage! / threshold! : -1 }
+  })
+}
+
+// 정렬용 — 임계치 미설정 장비는 항상 맨 아래로 보냄
+function worstCapacityRatio(row: DeviceRow | undefined): number {
+  if (!row) return -1
+  return Math.max(...capacityItems(row).map((c) => c.ratio))
+}
+
+function CapacityCell({ row }: { row: DeviceRow }) {
+  const items = capacityItems(row)
+  const configured = items.filter((c) => c.set)
+  // 임계치를 하나도 정하지 않은 장비를 초록(정상)으로 칠하면 "점검 완료"로 오인되므로 중립 회색으로 표시
+  if (configured.length === 0) {
+    return <span className="text-11 text-ds-on-surface-muted">임계치 미설정</span>
+  }
+  const worst = configured.reduce((a, b) => (b.ratio > a.ratio ? b : a))
+  const level = capacityLevel(worst.usage, worst.threshold)
+  const pct = Math.round(worst.ratio * 100)
+  const tooltip = items
+    .map((c) => `${c.label}: ${c.set ? `${formatNumber(c.usage!)} / ${formatNumber(c.threshold!)} (${Math.round(c.ratio * 100)}%)` : '미설정'}`)
+    .join('\n')
   return (
-    <div className="flex flex-col justify-center gap-0.5 py-1">
-      <span className={`text-11 font-semibold tabular-nums ${CAPACITY_LEVEL_TEXT_COLOR[level]}`}>
-        {usage != null ? `${usage}개` : '—'} / {threshold != null ? `${threshold}개` : '—'}
-        {threshold != null && usage != null && ` (${pct}%)`}
+    <div className="flex flex-col justify-center gap-1 py-1 min-w-0" title={tooltip}>
+      <span className={`text-11 tabular-nums truncate ${CAPACITY_LEVEL_TEXT_COLOR[level]}`}>
+        <span className="font-semibold">{worst.label} {pct}%</span>
+        {configured.length < items.length && (
+          <span className="text-ds-on-surface-muted"> · {items.length - configured.length}개 미설정</span>
+        )}
       </span>
-      <div className="h-1 rounded-full bg-ds-outline-variant/20 overflow-hidden w-20">
-        <div className={`h-full rounded-full ${CAPACITY_LEVEL_BAR_COLOR[level]}`} style={{ width: `${barPct}%` }} />
+      <div className="h-1 rounded-full bg-ds-outline-variant/30 overflow-hidden w-24">
+        <div className={`h-full rounded-full ${CAPACITY_LEVEL_BAR_COLOR[level]}`} style={{ width: `${Math.min(100, pct)}%` }} />
       </div>
     </div>
   )
-}
-
-// 임계치 컬럼 정렬용 — 임계치 미설정 장비는 항상 맨 아래로 보냄
-function capacityPct(usage: number | null | undefined, threshold: number | null | undefined): number {
-  if (usage == null || threshold == null || threshold <= 0) return -1
-  return usage / threshold
 }
 
 function countBy(rows: DeviceRow[], pick: (r: DeviceRow) => string | null | undefined): [string, number][] {
@@ -105,72 +127,46 @@ const COLUMN_DEFS: ColDef<DeviceRow>[] = [
     ),
   },
   {
-    field: 'vendor', headerName: '벤더',
+    field: 'vendor', headerName: '벤더', minWidth: 100, flex: 0.6,
     cellRenderer: (p: { value: string }) => {
-      const cls = VENDOR_BADGE[p.value?.toLowerCase()] ?? 'bg-gray-50 text-gray-500 border border-gray-100'
+      const cls = VENDOR_BADGE[p.value?.toLowerCase()] ?? 'bg-gray-50 text-gray-600 border border-gray-200'
       return (
-        <span className={`inline-flex px-2 py-0.5 rounded text-10 font-bold uppercase tracking-wide ${cls}`}>
+        <span className={`inline-flex px-2 py-0.5 rounded text-11 font-bold uppercase tracking-wide ${cls}`}>
           {VENDOR_LABELS[p.value?.toLowerCase()] ?? p.value}
         </span>
       )
     },
   },
   {
-    field: 'policies', headerName: '전체 정책',
-    valueFormatter: (p) => formatNumber(p.value),
+    colId: 'policies', headerName: '정책', minWidth: 120, flex: 0.8,
+    valueGetter: (p) => p.data?.policies ?? 0,
+    cellRenderer: (p: { data: DeviceRow }) => (
+      <div className="flex flex-col justify-center leading-tight tabular-nums">
+        <span className="text-xs font-semibold text-ds-on-surface">{formatNumber(p.data.policies)}</span>
+        <span className="text-11 text-ds-on-surface-muted mt-0.5">
+          활성 {formatNumber(p.data.active_policies)} · 비활성 {formatNumber(p.data.disabled_policies)}
+        </span>
+      </div>
+    ),
   },
   {
-    field: 'active_policies', headerName: '활성 정책',
-    valueFormatter: (p) => formatNumber(p.value),
+    colId: 'objects', headerName: '객체 · 그룹', minWidth: 170, flex: 1,
+    valueGetter: (p) => (p.data?.network_objects ?? 0) + (p.data?.services ?? 0),
+    cellRenderer: (p: { data: DeviceRow }) => (
+      <div className="flex flex-col justify-center leading-tight tabular-nums text-11 text-ds-on-surface-variant">
+        <span>네트워크 {formatNumber(p.data.network_objects)} · {formatNumber(p.data.network_groups)}</span>
+        <span className="mt-0.5">서비스 {formatNumber(p.data.services)} · {formatNumber(p.data.service_groups)}</span>
+      </div>
+    ),
   },
   {
-    field: 'disabled_policies', headerName: '비활성 정책',
-    valueFormatter: (p) => formatNumber(p.value),
-  },
-  {
-    field: 'network_objects', headerName: '네트워크 객체',
-    valueFormatter: (p) => formatNumber(p.value),
-  },
-  {
-    field: 'network_groups', headerName: '네트워크 그룹',
-    valueFormatter: (p) => formatNumber(p.value),
-  },
-  {
-    field: 'services', headerName: '서비스',
-    valueFormatter: (p) => formatNumber(p.value),
-  },
-  {
-    field: 'service_groups', headerName: '서비스 그룹',
-    valueFormatter: (p) => formatNumber(p.value),
-  },
-  {
-    field: 'sync_time', headerName: '마지막 동기화', filter: false,
+    field: 'sync_time', headerName: '마지막 동기화', minWidth: 110, flex: 0.7, filter: false,
     valueFormatter: (p) => formatRelativeTime(p.value),
   },
   {
-    headerName: '정책 임계치', minWidth: 110,
-    valueGetter: (p) => capacityPct(p.data?.policies, p.data?.policy_threshold),
-    cellRenderer: (p: { data: DeviceRow }) => <CapacityCell usage={p.data.policies} threshold={p.data.policy_threshold} />,
-  },
-  {
-    headerName: '네트워크 객체 임계치', minWidth: 130,
-    valueGetter: (p) => capacityPct(p.data?.network_objects, p.data?.network_object_threshold),
-    cellRenderer: (p: { data: DeviceRow }) => <CapacityCell usage={p.data.network_objects} threshold={p.data.network_object_threshold} />,
-  },
-  {
-    headerName: '네트워크 그룹 임계치', minWidth: 130,
-    valueGetter: (p) => capacityPct(p.data?.network_groups, p.data?.network_group_threshold),
-    cellRenderer: (p: { data: DeviceRow }) => <CapacityCell usage={p.data.network_groups} threshold={p.data.network_group_threshold} />,
-  },
-  {
-    headerName: '서비스 객체 임계치', minWidth: 130,
-    valueGetter: (p) => capacityPct(p.data?.services, p.data?.service_threshold),
-    cellRenderer: (p: { data: DeviceRow }) => <CapacityCell usage={p.data.services} threshold={p.data.service_threshold} />,
-  },
-  {
-    headerName: '서비스 그룹 임계치', minWidth: 130,
-    valueGetter: (p) => capacityPct(p.data?.service_groups, p.data?.service_group_threshold),
-    cellRenderer: (p: { data: DeviceRow }) => <CapacityCell usage={p.data.service_groups} threshold={p.data.service_group_threshold} />,
+    colId: 'capacity', headerName: '임계치 (가장 높은 항목)', minWidth: 170, flex: 1,
+    valueGetter: (p) => worstCapacityRatio(p.data),
+    cellRenderer: (p: { data: DeviceRow }) => <CapacityCell row={p.data} />,
   },
 ]
 
@@ -380,7 +376,7 @@ export function DashboardPage() {
                   onChange={(e) => handleGridSearchChange(e.target.value)}
                   placeholder="장비명, IP 검색"
                   aria-label="장비명 또는 IP 검색"
-                  className="text-xs bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-variant/70 w-36"
+                  className="text-xs bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-muted w-36"
                 />
                 {gridSearch && (
                   <button onClick={() => handleGridSearchChange('')} aria-label="검색어 지우기">
@@ -455,7 +451,7 @@ export function DashboardPage() {
                   {vendorCounts.map(([vendor, count]) => (
                     <span
                       key={vendor}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-11 font-bold uppercase tracking-wide ${VENDOR_BADGE[vendor] ?? 'bg-gray-50 text-gray-500 border border-gray-100'}`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-11 font-bold uppercase tracking-wide ${VENDOR_BADGE[vendor] ?? 'bg-gray-50 text-gray-600 border border-gray-200'}`}
                     >
                       {VENDOR_LABELS[vendor] ?? vendor}
                       <span className="tabular-nums">{count}</span>

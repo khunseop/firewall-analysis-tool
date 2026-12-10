@@ -48,7 +48,7 @@ export function BulkResultDialog({ state, onClose }: { state: BulkRunState | nul
                   <td className="px-3 py-2 font-mono font-semibold text-ds-on-surface break-all">{r.name}</td>
                   <td className="px-3 py-2">
                     {r.ok
-                      ? <span className="inline-flex items-center gap-1 font-semibold text-emerald-700"><CheckCircle2 className="w-3.5 h-3.5" />성공</span>
+                      ? <span className="inline-flex items-center gap-1 font-semibold text-status-ok"><CheckCircle2 className="w-3.5 h-3.5" />성공</span>
                       : <span className="inline-flex items-center gap-1 font-semibold text-ds-error"><AlertCircle className="w-3.5 h-3.5" />실패</span>}
                   </td>
                   <td className={`px-3 py-2 break-words ${r.ok ? 'text-ds-on-surface-variant' : 'text-ds-error'}`}>{r.message}</td>

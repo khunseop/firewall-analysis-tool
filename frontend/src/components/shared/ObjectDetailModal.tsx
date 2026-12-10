@@ -35,7 +35,7 @@ function ObjectFields({ obj }: { obj: NetworkObject }) {
     <div className="mt-1 ml-5 bg-ds-surface-container-lowest rounded p-2 space-y-1 border border-ds-outline-variant/15">
       {fields.map(f => (
         <div key={f.key} className="flex gap-2 text-11">
-          <span className="text-ds-primary/60 font-bold uppercase tracking-wider min-w-[60px] shrink-0">{f.label}</span>
+          <span className="text-ds-slate/60 font-bold uppercase tracking-wider min-w-[60px] shrink-0">{f.label}</span>
           <span className="font-mono text-ds-on-surface break-all">{String(f.value)}</span>
         </div>
       ))}
@@ -72,7 +72,7 @@ function MemberNode({
             ? <ChevronDown className="w-3 h-3 shrink-0" />
             : <ChevronRight className="w-3 h-3 shrink-0" />}
           {name}
-          <span className="ml-1 text-9 font-bold uppercase bg-ds-secondary-container text-ds-tertiary px-1 rounded">그룹 {members.length}</span>
+          <span className="ml-1 text-10 font-bold uppercase bg-ds-secondary-container text-ds-tertiary px-1 rounded">그룹 {members.length}</span>
         </button>
         {expanded && (
           <div className="mt-0.5 ml-2 pl-2 border-l border-ds-outline-variant/20">
@@ -191,7 +191,7 @@ export function ObjectDetailModal({ deviceId, name, objectType, onClose }: Props
                 .filter(([k]) => !SKIP_FIELDS.includes(k))
                 .map(([k, v]) => (
                   <div key={k} className="flex gap-3">
-                    <span className="text-10 font-bold uppercase tracking-widest text-ds-primary min-w-[90px] shrink-0 mt-0.5">
+                    <span className="text-10 font-bold uppercase tracking-widest text-ds-slate min-w-[90px] shrink-0 mt-0.5">
                       {FIELD_LABELS[k] ?? k}
                     </span>
                     <span className="text-xs text-ds-on-surface font-mono break-all">{String(v ?? '-')}</span>
@@ -203,7 +203,7 @@ export function ObjectDetailModal({ deviceId, name, objectType, onClose }: Props
           {/* 그룹 멤버 트리 */}
           {isGroup && members.length > 0 && (
             <div>
-              <h3 className="text-10 font-bold uppercase tracking-widest text-ds-primary mb-2">
+              <h3 className="text-10 font-bold uppercase tracking-widest text-ds-slate mb-2">
                 멤버 ({members.length}개) — 클릭하여 상세 확인
               </h3>
               <div className="bg-ds-surface-container-low rounded-lg p-3">

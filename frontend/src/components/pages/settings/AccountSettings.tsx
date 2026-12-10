@@ -113,12 +113,12 @@ export function AccountSettings() {
                   <span className="font-mono text-sm font-semibold text-ds-on-surface">{user.username}</span>
                 </td>
                 <td className="px-5 py-4">
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded text-11 font-bold ${user.is_admin ? 'bg-amber-100 text-amber-700' : 'bg-ds-surface-container text-ds-on-surface-variant'}`}>
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded text-11 font-bold ${user.is_admin ? 'bg-amber-100 text-status-warn' : 'bg-ds-surface-container text-ds-on-surface-variant'}`}>
                     {user.is_admin ? '관리자' : '일반'}
                   </span>
                 </td>
                 <td className="px-5 py-4">
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded text-11 font-bold ${user.is_active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded text-11 font-bold ${user.is_active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-status-danger'}`}>
                     {user.is_active ? '활성' : '비활성'}
                   </span>
                 </td>
@@ -131,7 +131,7 @@ export function AccountSettings() {
                       onClick={() => setPwDialog({ user, password: '', passwordConfirm: '' })}
                       title="비밀번호 변경"
                       aria-label={`${user.username} 비밀번호 변경`}
-                      className="p-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 hover:bg-ds-surface-container-high text-ds-on-surface-variant hover:text-ds-primary transition-colors"
+                      className="p-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 hover:bg-ds-surface-container-high text-ds-on-surface-variant hover:text-ds-slate transition-colors"
                     >
                       <KeyRound className="w-4 h-4" />
                     </button>
@@ -139,7 +139,7 @@ export function AccountSettings() {
                       onClick={() => handleToggle(user)}
                       title={user.is_active ? '비활성화' : '활성화'}
                       aria-label={`${user.username} ${user.is_active ? '비활성화' : '활성화'}`}
-                      className={`p-1.5 rounded transition-colors ${user.is_active ? 'hover:bg-amber-50 text-amber-600' : 'hover:bg-green-50 text-green-600'}`}
+                      className={`p-1.5 rounded transition-colors ${user.is_active ? 'hover:bg-status-warn-bg text-amber-600' : 'hover:bg-green-50 text-green-600'}`}
                     >
                       {user.is_active ? <UserX className="w-4 h-4" /> : <UserCheck className="w-4 h-4" />}
                     </button>
@@ -147,7 +147,7 @@ export function AccountSettings() {
                       onClick={() => handleDelete(user)}
                       title="삭제"
                       aria-label={`${user.username} 삭제`}
-                      className="p-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 hover:bg-red-50 text-ds-error transition-colors"
+                      className="p-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 hover:bg-status-danger-bg text-ds-error transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -172,15 +172,15 @@ export function AccountSettings() {
           </DialogHeader>
           <form onSubmit={(e) => { e.preventDefault(); createMutation.mutate() }} className="space-y-3 pt-1">
             <div className="space-y-1">
-              <Label htmlFor={`${uid}-username`} className="text-xs font-semibold text-ds-primary">사용자명 *</Label>
+              <Label htmlFor={`${uid}-username`} className="text-xs font-semibold text-ds-slate">사용자명 *</Label>
               <Input id={`${uid}-username`} value={newUser.username} onChange={(e) => setNewUser(p => ({ ...p, username: e.target.value }))} required className="bg-white border-ds-outline-variant/30 text-sm" />
             </div>
             <div className="space-y-1">
-              <Label htmlFor={`${uid}-password`} className="text-xs font-semibold text-ds-primary">비밀번호 *</Label>
+              <Label htmlFor={`${uid}-password`} className="text-xs font-semibold text-ds-slate">비밀번호 *</Label>
               <Input id={`${uid}-password`} type="password" autoComplete="new-password" value={newUser.password} onChange={(e) => setNewUser(p => ({ ...p, password: e.target.value }))} required className="bg-white border-ds-outline-variant/30 text-sm" />
             </div>
             <div className="space-y-1">
-              <Label htmlFor={`${uid}-password2`} className="text-xs font-semibold text-ds-primary">비밀번호 확인 *</Label>
+              <Label htmlFor={`${uid}-password2`} className="text-xs font-semibold text-ds-slate">비밀번호 확인 *</Label>
               <Input id={`${uid}-password2`} type="password" autoComplete="new-password" value={newUser.passwordConfirm} onChange={(e) => setNewUser(p => ({ ...p, passwordConfirm: e.target.value }))} required aria-invalid={newUser.passwordConfirm !== '' && newUser.passwordConfirm !== newUser.password} className="bg-white border-ds-outline-variant/30 text-sm aria-[invalid=true]:border-ds-error" />
               {newUser.passwordConfirm !== '' && newUser.passwordConfirm !== newUser.password && <p className="text-xs text-ds-error">비밀번호가 일치하지 않습니다.</p>}
             </div>
@@ -207,7 +207,7 @@ export function AccountSettings() {
             </DialogHeader>
             <form onSubmit={(e) => { e.preventDefault(); pwMutation.mutate({ userId: pwDialog.user.id, password: pwDialog.password }) }} className="space-y-3 pt-1">
               <div className="space-y-1">
-                <Label htmlFor={`${uid}-newpw`} className="text-xs font-semibold text-ds-primary">새 비밀번호 *</Label>
+                <Label htmlFor={`${uid}-newpw`} className="text-xs font-semibold text-ds-slate">새 비밀번호 *</Label>
                 <Input
                   id={`${uid}-newpw`}
                   autoComplete="new-password"
@@ -219,7 +219,7 @@ export function AccountSettings() {
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor={`${uid}-newpw2`} className="text-xs font-semibold text-ds-primary">새 비밀번호 확인 *</Label>
+                <Label htmlFor={`${uid}-newpw2`} className="text-xs font-semibold text-ds-slate">새 비밀번호 확인 *</Label>
                 <Input
                   id={`${uid}-newpw2`}
                   type="password"

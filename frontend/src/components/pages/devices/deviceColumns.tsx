@@ -28,7 +28,7 @@ export function buildColumnDefs(onShowDetail: (device: Device) => void, hidden: 
             <span className="shrink-0">{conf.label}</span>
             {failed && step && <span className="font-normal truncate">· {step}</span>}
           </span>
-        : <span className="text-ds-on-surface-variant/40 text-xs">—</span>
+        : <span className="text-ds-on-surface-muted text-xs">—</span>
     },
   },
   {
@@ -76,13 +76,13 @@ export function buildColumnDefs(onShowDetail: (device: Device) => void, hidden: 
         </a>
         <SshLinkButton host={p.data.ha_peer_ip} />
       </div>
-    ) : <span className="text-xs text-ds-on-surface-variant/40">—</span>,
+    ) : <span className="text-xs text-ds-on-surface-muted">—</span>,
   },
   {
     field: 'vendor', headerName: '벤더', minWidth: 90,
     valueGetter: (p) => VENDOR_OPTIONS.find(v => v.code === p.data?.vendor)?.label ?? p.data?.vendor ?? '',
     cellRenderer: (p: { data: Device }) => (
-      <span className={`inline-flex px-2 py-0.5 rounded text-10 font-bold uppercase tracking-wide ${VENDOR_BADGE[p.data?.vendor?.toLowerCase() ?? ''] ?? 'bg-gray-50 text-gray-500 border border-gray-100'}`}>
+      <span className={`inline-flex px-2 py-0.5 rounded text-11 font-bold uppercase tracking-wide ${VENDOR_BADGE[p.data?.vendor?.toLowerCase() ?? ''] ?? 'bg-gray-50 text-gray-600 border border-gray-200'}`}>
         {VENDOR_OPTIONS.find(v => v.code === p.data?.vendor)?.label ?? p.data?.vendor}
       </span>
     ),
@@ -97,7 +97,7 @@ export function buildColumnDefs(onShowDetail: (device: Device) => void, hidden: 
     field: 'group', headerName: '그룹', minWidth: 90,
     cellRenderer: (p: { value: string }) => p.value
       ? <span className="inline-flex px-2 py-0.5 rounded text-10 font-bold bg-ds-tertiary/10 text-ds-tertiary">{p.value}</span>
-      : <span className="text-xs text-ds-on-surface-variant/40">—</span>,
+      : <span className="text-xs text-ds-on-surface-muted">—</span>,
   },
   {
     colId: 'description', hide: hidden.has('description'),
@@ -109,9 +109,9 @@ export function buildColumnDefs(onShowDetail: (device: Device) => void, hidden: 
     headerName: '수집 옵션', minWidth: 100, sortable: false, filter: false,
     cellRenderer: (p: { data: Device }) => (
       <div className="flex gap-1 flex-wrap items-center">
-        {p.data?.collect_last_hit_date && <span className="inline-flex px-1.5 py-0.5 rounded text-9 font-bold bg-emerald-50 text-emerald-700 border border-emerald-100">히트수집</span>}
-        {p.data?.use_ssh_for_last_hit_date && <span className="inline-flex px-1.5 py-0.5 rounded text-9 font-bold bg-blue-50 text-blue-700 border border-blue-100">SSH</span>}
-        {!p.data?.collect_last_hit_date && !p.data?.use_ssh_for_last_hit_date && <span className="text-xs text-ds-on-surface-variant/40">—</span>}
+        {p.data?.collect_last_hit_date && <span className="inline-flex px-1.5 py-0.5 rounded text-10 font-bold bg-status-ok-bg text-status-ok border border-status-ok-line">히트수집</span>}
+        {p.data?.use_ssh_for_last_hit_date && <span className="inline-flex px-1.5 py-0.5 rounded text-10 font-bold bg-blue-50 text-blue-700 border border-blue-100">SSH</span>}
+        {!p.data?.collect_last_hit_date && !p.data?.use_ssh_for_last_hit_date && <span className="text-xs text-ds-on-surface-muted">—</span>}
       </div>
     ),
   },

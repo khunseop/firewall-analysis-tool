@@ -164,7 +164,7 @@ export function ObjectsPage() {
         return <span className="text-11 text-ds-on-surface-variant" title={usageQuery.isError ? '사용 정책 수를 불러오지 못했습니다.' : '사용 정책 수를 확인하는 중입니다.'}>{usageQuery.isError ? '확인 불가' : '…'}</span>
       }
       if (p.value === 0) {
-        return <span className="inline-flex items-center px-2 py-0.5 rounded text-11 font-bold bg-red-100 text-red-700">미사용</span>
+        return <span className="inline-flex items-center px-2 py-0.5 rounded text-11 font-bold bg-red-100 text-status-danger">미사용</span>
       }
       return <span className="text-xs font-semibold tabular-nums text-ds-on-surface">{p.value}</span>
     },
@@ -356,7 +356,7 @@ export function ObjectsPage() {
                 aria-label="결과 내 필터"
                 value={quickFilter}
                 onChange={(e) => setQuickFilter(e.target.value)}
-                className="text-xs bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-variant/70 w-40"
+                className="text-xs bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-muted w-40"
               />
             </div>
             {!objects.isError && (
@@ -401,9 +401,9 @@ export function ObjectsPage() {
 
         {/* 일부 장비만 실패 — 나머지 장비의 결과는 표시하되, 빠진 장비를 알린다 */}
         {failedDevices.length > 0 && (
-          <div role="alert" className="mx-4 mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex items-center gap-3">
-            <AlertTriangle className="w-4 h-4 text-amber-800 shrink-0" />
-            <p className="text-11 text-amber-900 flex-1 min-w-0">
+          <div role="alert" className="mx-4 mt-4 rounded-xl border border-status-warn-line bg-status-warn-bg px-4 py-2.5 flex items-center gap-3">
+            <AlertTriangle className="w-4 h-4 text-status-warn shrink-0" />
+            <p className="text-11 text-status-warn flex-1 min-w-0">
               장비 {failedDevices.length}대의 {current.noun}를 불러오지 못해 나머지 장비의 결과만 표시 중입니다:{' '}
               <span className="font-mono font-semibold">{failedDevices.map((f) => deviceNameMap.get(f.deviceId) ?? `#${f.deviceId}`).join(', ')}</span>
             </p>
@@ -414,9 +414,9 @@ export function ObjectsPage() {
         )}
 
         {usageQuery.isError && (
-          <div role="alert" className="mx-4 mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex items-center gap-3">
-            <AlertTriangle className="w-4 h-4 text-amber-800 shrink-0" />
-            <p className="text-11 text-amber-900 flex-1">
+          <div role="alert" className="mx-4 mt-4 rounded-xl border border-status-warn-line bg-status-warn-bg px-4 py-2.5 flex items-center gap-3">
+            <AlertTriangle className="w-4 h-4 text-status-warn shrink-0" />
+            <p className="text-11 text-status-warn flex-1">
               사용 정책 수를 불러오지 못해 "사용 정책" 컬럼을 "확인 불가"로 표시합니다. 이 상태에서는 미사용 여부를 판단할 수 없습니다.
             </p>
             <Button variant="subtle" size="auto" onClick={() => { void usageQuery.refetch() }} disabled={usageQuery.isFetching} className="px-3 py-1.5 text-xs font-semibold rounded-lg shrink-0">

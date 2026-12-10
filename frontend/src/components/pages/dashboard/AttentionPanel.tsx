@@ -8,8 +8,8 @@ const KIND_ICON: Record<AttentionKind, typeof AlertTriangle> = {
 }
 
 const TONE = {
-  error: { text: 'text-ds-error', chip: 'border-ds-error/25 bg-ds-error/5 hover:bg-ds-error/10 text-ds-error' },
-  warning: { text: 'text-amber-800', chip: 'border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900' },
+  error: { text: 'text-status-danger', chip: 'border-status-danger-line bg-status-danger-bg hover:bg-status-danger-line/40 text-status-danger' },
+  warning: { text: 'text-status-warn', chip: 'border-status-warn-line bg-status-warn-bg hover:bg-status-warn-line/40 text-status-warn' },
 }
 
 /**
@@ -37,9 +37,9 @@ export function AttentionPanel({
 
   if (groups.length === 0) {
     return (
-      <section aria-label="지금 확인할 장비" className="card rounded-xl px-4 py-3 shrink-0 flex items-center gap-2 border-emerald-200">
-        <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-        <span className="text-13 font-semibold text-emerald-800">
+      <section aria-label="지금 확인할 장비" className="card rounded-xl px-4 py-3 shrink-0 flex items-center gap-2 card-ok">
+        <CheckCircle2 className="w-4 h-4 text-status-ok shrink-0" />
+        <span className="text-13 font-semibold text-status-ok">
           모든 장비가 정상입니다{staleSince ? ` (${staleSince} 기준)` : ''}
         </span>
         <span className="text-11 text-ds-on-surface-variant">

@@ -26,11 +26,11 @@ function ModuleChoice({ module, selected, onSelect }: { module: QuickAnalysisMod
     <button
       type="button" role="radio" aria-checked={selected} onClick={onSelect}
       className={`text-left p-3 rounded-xl border transition-colors ${
-        selected ? 'border-ds-primary bg-ds-primary/5' : 'border-ds-outline-variant/30 hover:border-ds-primary/40 hover:bg-ds-surface-container-low'
+        selected ? 'border-ds-slate bg-ds-slate/5' : 'border-ds-outline-variant/30 hover:border-ds-slate/40 hover:bg-ds-surface-container-low'
       }`}
     >
-      <Icon className={`w-4 h-4 mb-1.5 ${selected ? 'text-ds-primary' : 'text-ds-on-surface-variant'}`} aria-hidden="true" />
-      <p className={`text-13 font-semibold leading-tight mb-1 ${selected ? 'text-ds-primary' : 'text-ds-on-surface'}`}>{module.label}</p>
+      <Icon className={`w-4 h-4 mb-1.5 ${selected ? 'text-ds-slate' : 'text-ds-on-surface-variant'}`} aria-hidden="true" />
+      <p className={`text-13 font-semibold leading-tight mb-1 ${selected ? 'text-ds-slate' : 'text-ds-on-surface'}`}>{module.label}</p>
       <p className="text-11 text-ds-on-surface-variant leading-snug">{module.description}</p>
     </button>
   )
@@ -144,7 +144,7 @@ export function StartAnalysisDialog({
                 </div>
               </div>
               <div>
-                <p className="text-11 font-semibold text-amber-900 mb-1.5">장비 접속 분석 · 실행 중 장비에 직접 접속</p>
+                <p className="text-11 font-semibold text-status-warn mb-1.5">장비 접속 분석 · 실행 중 장비에 직접 접속</p>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5">
                   {LIVE_MODULES.map((m) => <ModuleChoice key={m.type} module={m} selected={type === m.type} onSelect={() => chooseType(m)} />)}
                 </div>
@@ -164,7 +164,7 @@ export function StartAnalysisDialog({
               )}
               {!multi && <p className="text-11 text-ds-on-surface-variant">이 분석은 정책 등 장비별 입력이 필요해 장비를 한 대씩 실행합니다.</p>}
               {selectedBusy.length > 0 && (
-                <p role="alert" className="text-11 text-amber-900">
+                <p role="alert" className="text-11 text-status-warn">
                   선택한 장비에 이미 분석이 진행 중이라 지금은 실행할 수 없습니다. 끝난 뒤 다시 시도하세요.
                 </p>
               )}
@@ -178,15 +178,15 @@ export function StartAnalysisDialog({
             {module.renderParams?.({ deviceId: deviceIds[0] ?? null, values, setValue })}
 
             {module.liveConnect && (
-              <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 space-y-2">
-                <p className="flex items-center gap-1.5 text-13 font-semibold text-amber-900">
+              <div role="alert" className="rounded-xl border border-status-warn-line bg-status-warn-bg px-4 py-3 space-y-2">
+                <p className="flex items-center gap-1.5 text-13 font-semibold text-status-warn">
                   <AlertTriangle className="w-4 h-4" aria-hidden="true" />선택한 장비에 직접 접속합니다
                 </p>
-                <p className="text-11 text-amber-900 leading-relaxed">
+                <p className="text-11 text-status-warn leading-relaxed">
                   이 분석은 실행 중에 장비에 접속해 정책 사용이력을 수집합니다(읽기 전용, 장비 설정은 바꾸지 않음).
                   장비 수가 많거나 정책이 많으면 시간이 걸릴 수 있습니다.
                 </p>
-                <label className="flex items-center gap-2 text-xs font-semibold text-amber-900 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs font-semibold text-status-warn cursor-pointer">
                   <Checkbox checked={liveAck} onCheckedChange={(v) => setLiveAck(!!v)} />
                   장비에 접속해 수집하는 것을 확인했습니다
                 </label>

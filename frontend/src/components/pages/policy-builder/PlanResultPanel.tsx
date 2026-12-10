@@ -120,7 +120,7 @@ export function PlanResultPanel({ plan }: { plan: BulkPolicyPlanResponse }) {
       {plan.warnings.length > 0 && (
         <div className="space-y-1">
           {plan.warnings.map((w, i) => (
-            <div key={i} className="flex items-start gap-1.5 text-xs text-amber-600 bg-amber-50 rounded-md px-2.5 py-1.5">
+            <div key={i} className="flex items-start gap-1.5 text-xs text-amber-600 bg-status-draft-bg rounded-md px-2.5 py-1.5">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>{w}</span>
             </div>
@@ -141,7 +141,7 @@ export function PlanResultPanel({ plan }: { plan: BulkPolicyPlanResponse }) {
         </div>
       )}
 
-      <CommandSection title="오브젝트 생성 명령어" commands={plan.object_commands} />
+      <CommandSection title="객체 생성 명령어" commands={plan.object_commands} />
       <CommandSection title="정책 생성 명령어" commands={plan.policy_commands} />
       <CommandSection title="정책 수정 명령어" commands={plan.modify_commands} />
       <CommandSection title="정책 삭제 명령어" commands={plan.delete_commands} />
@@ -187,7 +187,7 @@ export function VerifyResultPanel({ results }: { results: PolicyVerifyResult[] }
   return (
     <div className="space-y-1.5">
       <p className="text-xs text-ds-on-surface-variant">
-        변경 계획 {results.length}건 검증 · <span className="text-emerald-600 font-semibold">일치 {matchCount}건</span>
+        변경 계획 {results.length}건 검증 · <span className="text-status-ok font-semibold">일치 {matchCount}건</span>
         {mismatchCount > 0 && <span className="text-ds-error font-semibold"> · 불일치 {mismatchCount}건</span>}
       </p>
       <div className="space-y-2">
@@ -195,10 +195,10 @@ export function VerifyResultPanel({ results }: { results: PolicyVerifyResult[] }
           <div
             key={i}
             className={`px-2.5 py-1.5 rounded-md text-xs border ${
-              r.status === 'match' ? 'border-emerald-200 bg-emerald-50/50' : 'border-ds-error/30 bg-ds-error/5'
+              r.status === 'match' ? 'border-status-ok-line bg-status-ok-bg/50' : 'border-ds-error/30 bg-ds-error/5'
             }`}
           >
-            <div className={`flex items-center gap-2 font-semibold ${r.status === 'match' ? 'text-emerald-700' : 'text-ds-error'}`}>
+            <div className={`flex items-center gap-2 font-semibold ${r.status === 'match' ? 'text-status-ok' : 'text-ds-error'}`}>
               <span>{r.status === 'match' ? '일치' : '불일치'}</span>
               <span className="font-mono">{r.rule_name}</span>
               <span className="text-10 font-normal opacity-70">({PENDING_STATUS_LABEL[r.pending_status]})</span>
@@ -225,7 +225,7 @@ export function VerifyResultPanel({ results }: { results: PolicyVerifyResult[] }
                       <td className="py-0.5">{VERIFY_FIELD_LABEL[f.field] ?? f.field}</td>
                       <td className="py-0.5 pr-2 font-mono break-all">{formatCompareValue(f.expected, f.expected_count)}</td>
                       <td className="py-0.5 pr-2 font-mono break-all">{formatCompareValue(f.actual, f.actual_count)}</td>
-                      <td className={`py-0.5 ${f.match ? 'text-emerald-600' : 'text-ds-error'}`}>{f.match ? '일치' : '불일치'}</td>
+                      <td className={`py-0.5 ${f.match ? 'text-status-ok' : 'text-ds-error'}`}>{f.match ? '일치' : '불일치'}</td>
                     </tr>
                   ))}
                 </tbody>

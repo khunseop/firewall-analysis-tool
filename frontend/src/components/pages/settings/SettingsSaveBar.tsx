@@ -18,7 +18,7 @@ export function SettingsSaveBar({ dirty, saving, onSave, onRevert, blockedReason
   const blocked = dirty && !!blockedReason
   return (
     <div className="sticky bottom-0 -mx-6 -mb-6 mt-6 flex flex-wrap items-center gap-3 border-t border-ds-outline-variant/15 bg-white px-6 py-3">
-      <p role="status" aria-live="polite" className={`text-xs font-medium ${blocked ? 'text-ds-error' : dirty ? 'text-amber-800' : 'text-ds-on-surface-variant'}`}>
+      <p role="status" aria-live="polite" className={`text-xs font-medium ${blocked ? 'text-ds-error' : dirty ? 'text-status-warn' : 'text-ds-on-surface-variant'}`}>
         {blocked ? blockedReason : dirty ? '저장되지 않은 변경사항이 있습니다' : '변경사항이 없습니다'}
       </p>
       <div className="ml-auto flex items-center gap-2">

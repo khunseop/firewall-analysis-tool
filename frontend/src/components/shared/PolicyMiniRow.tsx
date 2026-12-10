@@ -19,7 +19,7 @@ export function PolicyMiniRow({
       }`}
     >
       <span className="w-12 shrink-0 tabular-nums">{newSeqLabel ?? seq ?? '-'}</span>
-      <span className={`w-14 shrink-0 ${action === 'deny' ? 'text-ds-error' : 'text-emerald-600'}`}>{action}</span>
+      <span className={`w-14 shrink-0 ${action === 'deny' ? 'text-ds-error' : 'text-status-ok'}`}>{action}</span>
       <span className="flex-1 truncate">{ruleName}</span>
       {isNew && <span className="shrink-0 text-10 px-1.5 py-0.5 rounded bg-emerald-500/25 text-ds-on-surface">신규</span>}
       {isMoved && !isNew && <span className="shrink-0 text-10 px-1.5 py-0.5 rounded bg-ds-tertiary/25 text-ds-on-surface">이동 대상</span>}

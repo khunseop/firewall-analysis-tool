@@ -125,7 +125,7 @@ export function PolicyGridPicker(props: PolicyGridPickerProps) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="정책명, 출발지, 목적지 검색…"
-              className="flex-1 text-13 bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-variant/50"
+              className="flex-1 text-13 bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-muted"
             />
           </div>
 

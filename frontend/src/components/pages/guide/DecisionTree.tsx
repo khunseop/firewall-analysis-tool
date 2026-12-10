@@ -23,7 +23,7 @@ export function DecisionTree() {
           </li>
         ))}
       </ol>
-      <p className="text-xs text-ds-on-surface-variant/80">{DECISION_NOTE}</p>
+      <p className="text-xs text-ds-on-surface-muted">{DECISION_NOTE}</p>
       <div className="grid gap-2 sm:grid-cols-2">
         {OUTCOMES.map((o) => (
           <div key={o.key} className="rounded-xl border border-ds-tertiary/40 bg-ds-surface-container-lowest p-3">

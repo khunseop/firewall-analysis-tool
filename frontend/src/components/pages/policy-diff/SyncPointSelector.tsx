@@ -70,7 +70,7 @@ export function SyncPointSelector({
         else if (e.key === 'ArrowUp' && open) moveFocus(e, -1)
       }}
     >
-      <span id={labelId} className="block text-xs font-semibold text-ds-primary">{label}</span>
+      <span id={labelId} className="block text-xs font-semibold text-ds-slate">{label}</span>
       <div className="relative">
         <button
           ref={triggerRef}

@@ -19,8 +19,8 @@ const TYPE_CONFIG: Record<string, { icon: React.ComponentType<{ className?: stri
 const TYPE_BADGE: Record<string, string> = {
   success: 'bg-green-100 text-green-700',
   info:    'bg-blue-100 text-blue-700',
-  warning: 'bg-amber-100 text-amber-700',
-  error:   'bg-red-100 text-red-700',
+  warning: 'bg-amber-100 text-status-warn',
+  error:   'bg-red-100 text-status-danger',
 }
 
 const CATEGORY_BORDER: Record<string, string> = {
@@ -99,7 +99,7 @@ export function NotificationsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Notifications" />
+      <PageHeader title="알림" />
 
       {/* Search / date filter bar */}
       <div className="card rounded-xl px-5 py-4 flex flex-wrap gap-3 items-end shrink-0">
@@ -113,7 +113,7 @@ export function NotificationsPage() {
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleApply()}
               placeholder="제목, 메시지, 장비명…"
-              className="flex-1 bg-transparent text-sm focus:outline-none text-ds-on-surface placeholder:text-ds-outline/50"
+              className="flex-1 bg-transparent text-sm focus:outline-none text-ds-on-surface placeholder:text-ds-on-surface-muted"
             />
             {search && (
               <button onClick={() => setSearch('')} className="shrink-0">
@@ -198,13 +198,13 @@ export function NotificationsPage() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-ds-outline-variant/8 bg-ds-surface-container-low/30">
-                  <th className="px-5 py-2.5 text-10 font-bold uppercase tracking-widest text-ds-on-surface-variant/60">시간</th>
-                  <th className="px-5 py-2.5 text-10 font-bold uppercase tracking-widest text-ds-on-surface-variant/60">구분</th>
-                  <th className="px-5 py-2.5 text-10 font-bold uppercase tracking-widest text-ds-on-surface-variant/60">타입</th>
-                  <th className="px-5 py-2.5 text-10 font-bold uppercase tracking-widest text-ds-on-surface-variant/60">제목</th>
-                  <th className="px-5 py-2.5 text-10 font-bold uppercase tracking-widest text-ds-on-surface-variant/60">장비</th>
-                  <th className="px-5 py-2.5 text-10 font-bold uppercase tracking-widest text-ds-on-surface-variant/60">사용자</th>
-                  <th className="px-5 py-2.5 text-10 font-bold uppercase tracking-widest text-ds-on-surface-variant/60">메시지</th>
+                  <th className="px-5 py-2.5 text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted">시간</th>
+                  <th className="px-5 py-2.5 text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted">구분</th>
+                  <th className="px-5 py-2.5 text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted">타입</th>
+                  <th className="px-5 py-2.5 text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted">제목</th>
+                  <th className="px-5 py-2.5 text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted">장비</th>
+                  <th className="px-5 py-2.5 text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted">사용자</th>
+                  <th className="px-5 py-2.5 text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted">메시지</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ds-outline-variant/8">
@@ -242,7 +242,7 @@ export function NotificationsPage() {
                         {n.username ? (
                           <span className="text-xs font-mono text-ds-on-surface-variant">{n.username}</span>
                         ) : (
-                          <span className="text-xs text-ds-on-surface-variant/40">-</span>
+                          <span className="text-xs text-ds-on-surface-muted">-</span>
                         )}
                       </td>
                       <td className="px-6 py-4 max-w-xs">

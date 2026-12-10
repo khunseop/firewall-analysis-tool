@@ -98,12 +98,12 @@ function ExtractionPanel({ devices, onExtracted }: ExtractionPanelProps) {
       <div className="flex items-center gap-2">
         <Database className="w-4 h-4 text-ds-tertiary" />
         <span className="text-13 font-semibold text-ds-on-surface">데이터 추출 (Task 0)</span>
-        <span className="text-10 text-ds-on-surface-variant/60 ml-1">FAT DB 동기화 데이터 기반</span>
+        <span className="text-10 text-ds-on-surface-muted ml-1">FAT DB 동기화 데이터 기반</span>
       </div>
 
       {/* 장비 선택 */}
       <div className="space-y-1 max-w-sm">
-        <p className="text-10 font-bold uppercase tracking-widest text-ds-on-surface-variant/60">장비</p>
+        <p className="text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted">장비</p>
         <select
           value={deviceId}
           onChange={(e) => setDeviceId(e.target.value ? Number(e.target.value) : '')}
@@ -115,7 +115,7 @@ function ExtractionPanel({ devices, onExtracted }: ExtractionPanelProps) {
           ))}
         </select>
         {selectedDevice?.last_sync_at && (
-          <p className="text-11 text-ds-on-surface-variant/60">
+          <p className="text-11 text-ds-on-surface-muted">
             마지막 동기화: <span className="text-ds-on-surface">{new Date(selectedDevice.last_sync_at).toLocaleString('ko-KR')}</span>
           </p>
         )}
@@ -180,9 +180,9 @@ function PhaseStepper({ phase }: { phase: Phase | 'checkpoint' }) {
               </div>
               <span className={cn(
                 'text-xs font-semibold',
-                isActive ? 'text-ds-tertiary' : isDone ? 'text-emerald-600' : 'text-ds-on-surface-variant'
+                isActive ? 'text-ds-tertiary' : isDone ? 'text-status-ok' : 'text-ds-on-surface-variant'
               )}>{step.label}</span>
-              <span className="text-10 text-ds-on-surface-variant/60 mt-0.5">{step.sub}</span>
+              <span className="text-10 text-ds-on-surface-muted mt-0.5">{step.sub}</span>
             </div>
             {i < steps.length - 1 && (
               <ChevronRight className="w-4 h-4 text-ds-outline-variant/60 mx-1 shrink-0" />
@@ -218,7 +218,7 @@ function FileDropzone({ label, file, onFile, onClear, accept = '.xlsx,.xls,.csv'
 
   return (
     <div className="flex-1 min-w-0">
-      {label && <p className="text-10 font-bold uppercase tracking-widest text-ds-on-surface-variant/60 mb-1.5">{label}</p>}
+      {label && <p className="text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted mb-1.5">{label}</p>}
       {file ? (
         <div className="flex items-center gap-2 px-3 py-2 bg-ds-tertiary/5 border border-ds-tertiary/20 rounded-lg">
           <FileText className="w-3.5 h-3.5 text-ds-tertiary shrink-0" />
@@ -298,7 +298,7 @@ function TaskCard({ meta, state, prevResult, onFilesChange, onRun, onDownload }:
   return (
     <div className={cn(
       'bg-white rounded-xl border shadow-sm transition-all',
-      state.status === 'done' ? 'border-emerald-200' :
+      state.status === 'done' ? 'border-status-ok-line' :
       state.status === 'error' ? 'border-ds-error/20' :
       state.status === 'running' ? 'border-ds-tertiary/30' :
       'border-ds-outline-variant/8'
@@ -307,8 +307,8 @@ function TaskCard({ meta, state, prevResult, onFilesChange, onRun, onDownload }:
       <div className="flex items-center gap-3 px-4 py-2.5 border-b border-ds-outline-variant/8">
         <div className={cn(
           'w-6 h-6 rounded-full flex items-center justify-center text-10 font-bold shrink-0',
-          state.status === 'done' ? 'bg-emerald-100 text-emerald-700' :
-          state.status === 'error' ? 'bg-red-50 text-ds-error' :
+          state.status === 'done' ? 'bg-emerald-100 text-status-ok' :
+          state.status === 'error' ? 'bg-status-danger-bg text-ds-error' :
           state.status === 'running' ? 'bg-ds-tertiary/10 text-ds-tertiary' :
           'bg-ds-surface-container text-ds-on-surface-variant'
         )}>
@@ -319,10 +319,10 @@ function TaskCard({ meta, state, prevResult, onFilesChange, onRun, onDownload }:
         </div>
         <div className="flex-1 min-w-0">
           <span className="text-13 font-semibold text-ds-on-surface">{meta.name}</span>
-          <span className="text-11 text-ds-on-surface-variant/60 ml-2">{meta.description}</span>
+          <span className="text-11 text-ds-on-surface-muted ml-2">{meta.description}</span>
         </div>
         {meta.input_count > 1 && (
-          <span className="text-10 font-bold text-ds-on-surface-variant/40 uppercase tracking-wide">파일 {meta.input_count}개</span>
+          <span className="text-10 font-bold text-ds-on-surface-muted uppercase tracking-wide">파일 {meta.input_count}개</span>
         )}
       </div>
 
@@ -355,7 +355,7 @@ function TaskCard({ meta, state, prevResult, onFilesChange, onRun, onDownload }:
         {/* Vendor selector */}
         {needsVendor && (
           <div className="flex items-center gap-2">
-            <span className="text-10 font-bold uppercase tracking-widest text-ds-on-surface-variant/60">벤더</span>
+            <span className="text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted">벤더</span>
             <select
               value={vendor}
               onChange={(e) => setVendor(e.target.value)}
@@ -369,7 +369,7 @@ function TaskCard({ meta, state, prevResult, onFilesChange, onRun, onDownload }:
 
         {/* Error message */}
         {state.status === 'error' && state.error && (
-          <p className="text-11 text-ds-error bg-red-50 px-3 py-2 rounded-lg border border-ds-error/15">
+          <p className="text-11 text-ds-error bg-status-danger-bg px-3 py-2 rounded-lg border border-ds-error/15">
             {state.error}
           </p>
         )}
@@ -409,12 +409,12 @@ function TaskCard({ meta, state, prevResult, onFilesChange, onRun, onDownload }:
 // ──────────────────────────────────────────────────────────────────
 function GsamsCheckpoint({ onProceed }: { onProceed: () => void }) {
   return (
-    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-amber-50 border border-amber-200 rounded-xl px-5 py-4">
+    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-status-warn-bg border border-status-warn-line rounded-xl px-5 py-4">
       <div className="flex items-start gap-3">
         <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
         <div>
-          <p className="text-13 font-semibold text-amber-800">Checkpoint — GSAMS 신청정보 수령 대기</p>
-          <p className="text-11 text-amber-700/80 mt-1 leading-relaxed">
+          <p className="text-13 font-semibold text-status-warn">Checkpoint — GSAMS 신청정보 수령 대기</p>
+          <p className="text-11 text-status-warn/80 mt-1 leading-relaxed">
             Phase 1이 완료되었습니다. 생성된 신청번호 파일을 타부서에 전달하고,<br />
             GSAMS 신청정보 파일을 수령한 후 Phase 2를 시작하세요.
           </p>
@@ -439,7 +439,7 @@ function SectionHeader({ phase, done }: { phase: 1 | 2; done: boolean }) {
     <div className="flex items-center gap-3">
       <div className={cn(
         'px-3 py-1 rounded-full text-11 font-bold uppercase tracking-wide',
-        done ? 'bg-emerald-100 text-emerald-700' : 'bg-ds-tertiary/10 text-ds-tertiary'
+        done ? 'bg-emerald-100 text-status-ok' : 'bg-ds-tertiary/10 text-ds-tertiary'
       )}>
         Phase {phase}
       </div>
@@ -448,7 +448,7 @@ function SectionHeader({ phase, done }: { phase: 1 | 2; done: boolean }) {
           ? '데이터 수집, 파싱, 신청번호 추출'
           : '신청정보 매핑, 예외처리, 중복/미사용 분류'}
       </p>
-      {done && <span className="text-11 font-semibold text-emerald-600">완료</span>}
+      {done && <span className="text-11 font-semibold text-status-ok">완료</span>}
     </div>
   )
 }
@@ -545,7 +545,7 @@ export function DeletionWorkflowPage() {
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-xl font-semibold tracking-tight text-ds-on-surface font-headline">정책 삭제 워크플로우</h1>
-        <div className="flex items-center gap-3 bg-red-50 border border-ds-error/15 rounded-xl px-5 py-4">
+        <div className="flex items-center gap-3 bg-status-danger-bg border border-ds-error/15 rounded-xl px-5 py-4">
           <AlertTriangle className="w-4 h-4 text-ds-error shrink-0" />
           <p className="text-13 text-ds-error">{(error as Error).message}</p>
         </div>
@@ -570,7 +570,7 @@ export function DeletionWorkflowPage() {
       <div className="flex items-center justify-between shrink-0">
         <h1 className="text-xl font-semibold tracking-tight text-ds-on-surface font-headline">정책 삭제 워크플로우</h1>
         {data?.fpat_yaml && !data.fpat_yaml.includes('없음') && (
-          <span className="text-10 font-bold uppercase tracking-widest text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-full">
+          <span className="text-10 font-bold uppercase tracking-widest text-status-ok bg-status-ok-bg border border-status-ok-line px-2 py-1 rounded-full">
             fpat.yaml 로드됨
           </span>
         )}

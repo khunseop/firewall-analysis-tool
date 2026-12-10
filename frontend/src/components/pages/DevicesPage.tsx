@@ -447,19 +447,19 @@ export function DevicesPage() {
               const downloadName = t.resultFilename ?? `${label}_${t.id}.xlsx`
               return (
                 <div key={t.id} className="flex items-center gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-status-ok" />
                   <span className="text-11 text-ds-on-surface-variant flex-1 truncate">
                     {t.deviceLabel && <span className="font-semibold text-ds-on-surface">{t.deviceLabel}</span>} {label} 추출 완료
-                    {t.timeLabel && <span className="ml-1 text-ds-on-surface-variant/60">({t.timeLabel})</span>}
-                    {t.errorMessage && <span className="ml-1.5 text-amber-700" title={t.errorMessage}>· 일부만 수집됨: {t.errorMessage}</span>}
+                    {t.timeLabel && <span className="ml-1 text-ds-on-surface-muted">({t.timeLabel})</span>}
+                    {t.errorMessage && <span className="ml-1.5 text-status-warn" title={t.errorMessage}>· 일부만 수집됨: {t.errorMessage}</span>}
                   </span>
                   <button
                     onClick={() => downloadExportResult(t.id, downloadName)}
-                    className="flex items-center gap-1 px-2 py-0.5 rounded-md text-11 font-semibold text-ds-primary hover:bg-ds-primary/10 transition-colors shrink-0"
+                    className="flex items-center gap-1 px-2 py-0.5 rounded-md text-11 font-semibold text-ds-slate hover:bg-ds-slate/10 transition-colors shrink-0"
                   >
                     <FileDown className="w-3 h-3" />다운로드
                   </button>
-                  <button onClick={() => handleDismissExportTask(t.id)} className="shrink-0 text-ds-on-surface-variant/50 hover:text-ds-on-surface">
+                  <button onClick={() => handleDismissExportTask(t.id)} className="shrink-0 text-ds-on-surface-muted hover:text-ds-on-surface">
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -473,7 +473,7 @@ export function DevicesPage() {
                     {t.deviceLabel && <span className="font-semibold">{t.deviceLabel}</span>} {exportTypeLabel(t.exportType)} 추출 실패
                   </span>
                   <span className="text-11 text-ds-error/80 truncate flex-1">{t.errorMessage ?? '알 수 없는 오류'}</span>
-                  <button onClick={() => handleDismissExportTask(t.id)} className="shrink-0 text-ds-on-surface-variant/50 hover:text-ds-on-surface">
+                  <button onClick={() => handleDismissExportTask(t.id)} className="shrink-0 text-ds-on-surface-muted hover:text-ds-on-surface">
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -485,7 +485,7 @@ export function DevicesPage() {
                 <span className="text-11 text-ds-on-surface-variant shrink-0">
                   {t.deviceLabel && <span className="font-semibold">{t.deviceLabel}</span>} {exportTypeLabel(t.exportType)} 추출
                 </span>
-                <span className="text-11 text-ds-on-surface-variant/70 truncate flex-1">{t.step ?? '대기 중...'}</span>
+                <span className="text-11 text-ds-on-surface-muted truncate flex-1">{t.step ?? '대기 중...'}</span>
                 <span className="text-11 font-semibold tabular-nums text-ds-on-surface-variant shrink-0">
                   {t.progressCurrent} / {t.progressTotal}
                 </span>
@@ -511,7 +511,7 @@ export function DevicesPage() {
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-13 font-semibold text-ds-on-surface shrink-0">등록된 장비</span>
               {devices.length > 0 && (
-                <span className="text-11 text-ds-on-surface-variant/50 tabular-nums shrink-0">{devices.length}대</span>
+                <span className="text-11 text-ds-on-surface-muted tabular-nums shrink-0">{devices.length}대</span>
               )}
             </div>
 
@@ -539,7 +539,7 @@ export function DevicesPage() {
                 onChange={(e) => setQuickFilter(e.target.value)}
                 placeholder="장비명, IP, 그룹, 설명 검색"
                 aria-label="장비 검색"
-                className="text-xs bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-variant/40 w-72"
+                className="text-xs bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-muted w-72"
               />
               {quickFilter && (
                 <button onClick={() => setQuickFilter('')} aria-label="검색어 지우기">
@@ -556,7 +556,7 @@ export function DevicesPage() {
             <div className="flex items-center gap-1.5 mt-2 flex-wrap">
               <button
                 onClick={() => setGroupFilter(null)}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${groupFilter === null ? 'bg-ds-primary/10 text-ds-primary border-ds-primary/30' : 'bg-ds-surface-container-low text-ds-on-surface-variant border-ds-outline-variant/20 hover:border-ds-outline-variant/40'}`}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${groupFilter === null ? 'bg-ds-slate/10 text-ds-slate border-ds-slate/30' : 'bg-ds-surface-container-low text-ds-on-surface-variant border-ds-outline-variant/20 hover:border-ds-outline-variant/40'}`}
               >
                 전체
                 <span className="tabular-nums opacity-60">{devices.length}</span>
@@ -565,7 +565,7 @@ export function DevicesPage() {
                 <button
                   key={g}
                   onClick={() => setGroupFilter(groupFilter === g ? null : g)}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${groupFilter === g ? 'bg-ds-primary/10 text-ds-primary border-ds-primary/30' : 'bg-ds-surface-container-low text-ds-on-surface-variant border-ds-outline-variant/20 hover:border-ds-outline-variant/40'}`}
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${groupFilter === g ? 'bg-ds-slate/10 text-ds-slate border-ds-slate/30' : 'bg-ds-surface-container-low text-ds-on-surface-variant border-ds-outline-variant/20 hover:border-ds-outline-variant/40'}`}
                 >
                   {g}
                   <span className="tabular-nums opacity-60">{groupCounts[g] ?? 0}</span>
@@ -574,7 +574,7 @@ export function DevicesPage() {
               {hasUngrouped && (
                 <button
                   onClick={() => setGroupFilter(groupFilter === '__ungrouped__' ? null : '__ungrouped__')}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${groupFilter === '__ungrouped__' ? 'bg-ds-primary/10 text-ds-primary border-ds-primary/30' : 'bg-ds-surface-container-low text-ds-on-surface-variant border-ds-outline-variant/20 hover:border-ds-outline-variant/40'}`}
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${groupFilter === '__ungrouped__' ? 'bg-ds-slate/10 text-ds-slate border-ds-slate/30' : 'bg-ds-surface-container-low text-ds-on-surface-variant border-ds-outline-variant/20 hover:border-ds-outline-variant/40'}`}
                 >
                   미분류
                   <span className="tabular-nums opacity-60">{groupCounts['__ungrouped__'] ?? 0}</span>
@@ -604,7 +604,8 @@ export function DevicesPage() {
           doesExternalFilterPass={doesExternalFilterPass}
           getRowStyle={(p) => {
             const s = p.data?.last_sync_status
-            if (s === 'failure' || s === 'error') return { borderLeft: '2px solid #9f403d', backgroundColor: 'rgba(254, 226, 226, 0.12)' }
+            // 한쪽 테두리 대신 행 전체 틴트 — 셀 내용이 밀리지 않고, 상태 컬럼의 '실패' 글자가 의미를 전달한다
+            if (s === 'failure' || s === 'error') return { backgroundColor: '#fef3f2' /* status-danger-bg */ }
             return undefined
           }}
         />

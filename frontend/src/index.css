@@ -1,14 +1,13 @@
-/* Manrope + Inter: local via @fontsource (no external network request) */
+/* Manrope(제목 라틴) + Inter(폴백): local via @fontsource (no external network request) */
 @import '@fontsource/manrope/400.css';
 @import '@fontsource/manrope/600.css';
 @import '@fontsource/manrope/700.css';
 @import '@fontsource/manrope/800.css';
-@import '@fontsource/inter/300.css';
 @import '@fontsource/inter/400.css';
 @import '@fontsource/inter/500.css';
 @import '@fontsource/inter/600.css';
 
-/* Pretendard font (fallback / Korean) */
+/* Pretendard — 본문 기본 서체. 라틴 글리프가 Inter 기반이라 한글·영문 메트릭이 한 서체 안에서 맞는다 */
 @font-face {
   font-family: 'Pretendard';
   font-weight: 400;
@@ -55,7 +54,7 @@
     --muted-foreground: 196 10% 37%;  /* ds-on-surface-variant #566166 */
     --accent: 210 20% 95%;
     --accent-foreground: 200 13% 24%;
-    --destructive: 2 45% 43%;         /* ds-error #9f403d */
+    --destructive: 4 77% 40%;         /* ds-error #b42318 */
     --destructive-foreground: 20 100% 99%;
     --border: 196 15% 70%;            /* ds-outline-variant #a9b4b9 @ 30% */
     --input: 196 15% 70%;
@@ -71,14 +70,14 @@
     background-color: #f4f7fa;
     background-image: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(0, 91, 196, 0.08) 0%, transparent 70%);
     color: #2a3439;
-    font-family: 'Inter', 'Pretendard', system-ui, sans-serif;
+    font-family: 'Pretendard', 'Inter', system-ui, sans-serif;
     margin: 0;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   h1, h2, h3, h4 {
-    font-family: 'Manrope', 'Inter', sans-serif;
+    font-family: 'Manrope', 'Pretendard', sans-serif;
   }
 
   #root {
@@ -143,6 +142,16 @@
   .card:hover {
     box-shadow: inset 0 0 0 1px rgba(169, 180, 185, 0.28), 0 4px 12px rgba(42, 52, 57, 0.06);
   }
+  /* 상태 테두리 변형 — .card의 테두리는 box-shadow라 border-color 유틸리티가 먹지 않으므로
+     상태 강조는 반드시 이 클래스로 지정한다 */
+  .card.card-draft,
+  .card.card-draft:hover {
+    box-shadow: inset 0 0 0 2px #f59e0b /* status-draft-line */, 0 1px 2px rgba(42, 52, 57, 0.04);
+  }
+  .card.card-ok,
+  .card.card-ok:hover {
+    box-shadow: inset 0 0 0 1px #a7f3d0 /* status-ok-line */, 0 1px 2px rgba(42, 52, 57, 0.04);
+  }
   .btn-primary-gradient {
     background: linear-gradient(135deg, #005bc4, #004fad);
   }
@@ -168,15 +177,15 @@
   --ag-odd-row-background-color: transparent;
   --ag-header-background-color: rgba(235, 240, 245, 0.7);
   --ag-header-foreground-color: #566166;
-  --ag-row-hover-color: rgba(240, 244, 247, 0.3);
+  --ag-row-hover-color: #eef3f6;
   --ag-border-color: transparent;
   --ag-borders: none;
-  --ag-row-border-color: rgba(169, 180, 185, 0.08);
+  --ag-row-border-color: rgba(169, 180, 185, 0.28);
   --ag-row-border-width: 1px;
   --ag-cell-horizontal-border: none;
   --ag-header-column-separator-display: none;
   --ag-header-column-resize-handle-display: none;
-  --ag-font-family: 'Inter', sans-serif;
+  --ag-font-family: 'Pretendard', 'Inter', sans-serif;
   --ag-font-size: 11px;
   --ag-row-height: 28px;
   --ag-header-height: 32px;
@@ -195,7 +204,7 @@
 }
 .ag-theme-quartz .ag-header {
   border-top: none !important;
-  border-bottom: 1px solid rgba(169, 180, 185, 0.12) !important;
+  border-bottom: 1px solid rgba(169, 180, 185, 0.4) !important;
 }
 
 /* 셀 렌더러 안의 긴 텍스트가 셀 폭을 넘겨 옆 버튼을 밀어내지 않도록, flex 래퍼가 셀 폭 아래로 줄어들 수 있게 한다. */
@@ -224,7 +233,7 @@
 
 /* Row divider */
 .ag-theme-quartz .ag-row {
-  border-bottom: 1px solid rgba(169, 180, 185, 0.08) !important;
+  border-bottom: 1px solid rgba(169, 180, 185, 0.28) !important;
   border-top: none !important;
 }
 
@@ -247,17 +256,20 @@
 /* Monospace cells */
 .ag-theme-quartz .ag-cell.cell-mono {
   font-family: 'JetBrains Mono', 'Fira Code', monospace !important;
-  font-size: 10px !important;
+  font-size: 11px !important;
 }
 
-/* Sort icon */
+/* Sort icon — 정렬이 걸린 컬럼에만 표시되므로 강조색 */
 .ag-theme-quartz .ag-sort-indicator-icon {
-  color: #3b82f6 !important;
+  color: #005bc4 !important;
 }
 
-/* Filter active icon */
+/* Filter icon — 평소엔 중립, 실제로 필터가 적용된 컬럼만 강조 */
 .ag-theme-quartz .ag-icon-filter {
-  color: #3b82f6 !important;
+  color: #717c82 !important;
+}
+.ag-theme-quartz .ag-header-cell-filtered .ag-icon-filter {
+  color: #005bc4 !important;
 }
 
 /* 필터/컬럼메뉴 팝업 — 컨테이너의 --ag-background-color: transparent를 상속받아

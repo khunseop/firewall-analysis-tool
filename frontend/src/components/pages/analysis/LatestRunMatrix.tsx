@@ -92,11 +92,11 @@ export function LatestRunMatrix({
         {!error && devices.length > 0 && (
           <span className="flex items-center gap-2 text-11 font-semibold">
             {attention.failed === 0 && attention.stale === 0 ? (
-              <span className="text-emerald-800">실패·오래됨 없음</span>
+              <span className="text-status-ok">실패·오래됨 없음</span>
             ) : (
               <>
                 {attention.failed > 0 && <span className="inline-flex items-center gap-1 text-ds-error"><XCircle className="w-3.5 h-3.5" aria-hidden="true" />실패 {attention.failed}</span>}
-                {attention.stale > 0 && <span className="inline-flex items-center gap-1 text-amber-800"><Clock className="w-3.5 h-3.5" aria-hidden="true" />오래됨 {attention.stale}</span>}
+                {attention.stale > 0 && <span className="inline-flex items-center gap-1 text-status-warn"><Clock className="w-3.5 h-3.5" aria-hidden="true" />오래됨 {attention.stale}</span>}
               </>
             )}
             {!open && <span className="font-normal text-ds-on-surface-variant">장비 {devices.length}대 · 마지막 실행 기준</span>}
@@ -134,8 +134,8 @@ export function LatestRunMatrix({
               </thead>
               <tbody>
                 {visible.map(({ id: deviceId, d }) => (
-                  <tr key={deviceId} className="border-b border-ds-outline-variant/8">
-                    <th scope="row" className="text-left px-4 py-2 font-mono font-semibold text-ds-on-surface whitespace-nowrap">{d.name}</th>
+                  <tr key={deviceId} className="border-b border-ds-outline-variant/25">
+                    <th scope="row" className="text-left px-4 py-2 font-semibold text-ds-on-surface whitespace-nowrap">{d.name}</th>
                     {QUICK_MODULES.map((m) => {
                       const t = latest.get(deviceId)?.cells.get(m.type)
                       if (!t) return <td key={m.type} className="px-3 py-2 text-ds-on-surface-variant">미실행</td>
@@ -144,12 +144,12 @@ export function LatestRunMatrix({
                       return (
                         <td key={m.type} className="px-3 py-2 align-top">
                           <Link to={`/analysis/${t.id}`} className="block hover:underline">
-                            <span className={`flex items-center gap-1 font-semibold ${res.kind === 'failure' ? 'text-ds-error' : 'text-ds-on-surface'}`}>
+                            <span className={`flex items-center gap-1 font-semibold tabular-nums ${res.kind === 'failure' ? 'text-ds-error' : 'text-13 text-ds-on-surface'}`}>
                               {res.kind === 'failure' && <XCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
                               {res.kind === 'failure' ? '실패' : res.kind === 'running' ? '진행 중' : res.kind === 'unknown' ? '건수 기록 없음'
                                 : `${(t.result_count ?? 0).toLocaleString()}건`}
                             </span>
-                            <span className={`flex items-center gap-1 tabular-nums ${stale ? 'text-amber-800 font-semibold' : 'text-ds-on-surface-variant'}`}>
+                            <span className={`flex items-center gap-1 text-11 tabular-nums ${stale ? 'text-status-warn' : 'text-ds-on-surface-muted'}`} title={stale ? `${STALE_RESULT_DAYS}일 넘게 지난 결과입니다` : undefined}>
                               {stale && <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />}
                               {formatRelativeTime(t.created_at)}{stale ? ' · 오래됨' : ''}
                             </span>

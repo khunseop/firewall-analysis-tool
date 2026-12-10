@@ -33,7 +33,7 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.error) {
       return (
         <div className="flex flex-col items-center justify-center min-h-[60vh] px-8 text-center">
-          <div className="p-4 bg-red-50 rounded-full mb-4">
+          <div className="p-4 bg-status-danger-bg rounded-full mb-4">
             <AlertTriangle className="w-7 h-7 text-ds-error" />
           </div>
           <p className="text-sm font-semibold text-ds-on-surface">화면을 표시하는 중 오류가 발생했습니다.</p>

@@ -57,7 +57,7 @@ export function ObjectSearchBar({
           disabled={disabled}
           aria-label={meta.label}
           placeholder={meta.placeholder}
-          className="flex-1 min-w-0 text-xs bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-variant/70 disabled:opacity-50"
+          className="flex-1 min-w-0 text-xs bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-muted disabled:opacity-50"
         />
         {draft && (
           <button type="button" onClick={clear} aria-label="검색어 지우기" className="shrink-0 text-ds-on-surface-variant hover:text-ds-on-surface">

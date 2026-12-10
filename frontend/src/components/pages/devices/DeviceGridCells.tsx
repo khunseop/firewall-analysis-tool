@@ -111,12 +111,12 @@ export const ResourceWarningBadge = memo(function ResourceWarningBadge({ data }:
   ]
   const hasAnyThreshold = data.policy_threshold != null || data.network_object_threshold != null
     || data.network_group_threshold != null || data.service_threshold != null || data.service_group_threshold != null
-  if (!hasAnyThreshold) return <span className="text-xs text-ds-on-surface-variant/40">—</span>
+  if (!hasAnyThreshold) return <span className="text-xs text-ds-on-surface-muted">—</span>
   if (levels.includes('danger')) {
-    return <span className="inline-flex px-1.5 py-0.5 rounded text-9 font-bold bg-red-50 text-ds-error border border-red-100">위험</span>
+    return <span className="inline-flex px-1.5 py-0.5 rounded text-10 font-bold bg-status-danger-bg text-status-danger border border-status-danger-line">위험</span>
   }
   if (levels.includes('warning')) {
-    return <span className="inline-flex px-1.5 py-0.5 rounded text-9 font-bold bg-amber-50 text-amber-700 border border-amber-100">경고</span>
+    return <span className="inline-flex px-1.5 py-0.5 rounded text-10 font-bold bg-status-warn-bg text-status-warn border border-status-warn-line">경고</span>
   }
-  return <span className="inline-flex px-1.5 py-0.5 rounded text-9 font-bold bg-emerald-50 text-emerald-700 border border-emerald-100">정상</span>
+  return <span className="inline-flex px-1.5 py-0.5 rounded text-10 font-bold bg-status-ok-bg text-status-ok border border-status-ok-line">정상</span>
 })

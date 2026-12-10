@@ -83,7 +83,7 @@ export function DeviceSearchSelect({
         <div className="absolute z-50 mt-0.5 left-0 min-w-full w-max max-w-[280px] bg-white border border-ds-outline-variant/20 rounded-lg shadow-lg">
           <div className="p-1.5 border-b border-ds-outline-variant/10">
             <div className="relative">
-              <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 text-ds-on-surface-variant/40 pointer-events-none" />
+              <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 text-ds-on-surface-muted pointer-events-none" />
               <input
                 ref={inputRef}
                 value={q}
