@@ -34,6 +34,8 @@ export interface QuickAnalysisModule {
   columns: (
     onRuleNameClick: (ruleName: string) => void,
     onPreviewClick: (row: Record<string, unknown>) => void,
+    /** 결과의 장비 — 벤더별로 컬럼을 달리할 때 사용. 아직 로드 전이면 undefined. */
+    device?: { vendor: string },
   ) => ColDef[]
   summary: (results: Record<string, unknown>[]) => string
   rowStyle?: (p: RowClassParams<Record<string, unknown>>) => RowStyle | undefined

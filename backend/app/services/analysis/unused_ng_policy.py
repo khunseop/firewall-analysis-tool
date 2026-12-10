@@ -88,8 +88,13 @@ def merge_and_enrich(
     policy_df: pd.DataFrame,
     usage_df: pd.DataFrame,
     reference_date: Optional[datetime.date],
+    use_rule_name_date: bool = True,
 ) -> pd.DataFrame:
-    """사용이력 병합 + 시작일/경과일 + AD/NG 정책여부 컬럼 추가."""
+    """사용이력 병합 + 시작일/경과일 + AD/NG 정책여부 컬럼 추가.
+
+    use_rule_name_date=False(NGF)면 시작일은 설명(Description)에서 파싱한 Start Date만 쓴다 —
+    NGF의 Rule Name은 장비 규칙 ID라 F+날짜 명명 규칙이 없다.
+    """
     df = policy_df.copy()
     today = reference_date or datetime.date.today()
 
@@ -118,9 +123,9 @@ def merge_and_enrich(
     # 2) 시작일 / 경과일 — End Date 다음 위치에 삽입
     start_dates, elapsed_days = [], []
     for _, row in df.iterrows():
-        from_rule_name = _parse_rule_name_date(row.get('Rule Name'))
-        from_start_date = _parse_start_date_column(row.get('Start Date'))
-        start_date = min(from_rule_name, from_start_date)
+        start_date = _parse_start_date_column(row.get('Start Date'))
+        if use_rule_name_date:
+            start_date = min(_parse_rule_name_date(row.get('Rule Name')), start_date)
         start_dates.append(start_date.isoformat())
         elapsed_days.append((today - start_date).days)
 
@@ -264,7 +269,10 @@ class UnusedNgPolicyAnalyzer:
         usage_df, self.usage_warning = await _collect_usage_live(device, loop)
 
         def _merge_step():
-            return merge_and_enrich(parsed_df, usage_df, self.reference_date)
+            return merge_and_enrich(
+                parsed_df, usage_df, self.reference_date,
+                use_rule_name_date=(device.vendor or '').lower() != 'ngf',
+            )
 
         result_df = await loop.run_in_executor(CPU_EXECUTOR, _merge_step)
 

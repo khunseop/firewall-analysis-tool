@@ -225,7 +225,7 @@ export function AnalysisDetailPage() {
   const duration = formatDuration(task.started_at, task.completed_at, now)
   const typeLabel = module?.label ?? task.task_type
   const deviceLabel = device ? `${device.name} (${device.ip_address})` : `장비 ID ${task.device_id}`
-  const columnDefs = module?.columns(onRuleNameClick, setPreviewRow) ?? []
+  const columnDefs = module?.columns(onRuleNameClick, setPreviewRow, device) ?? []
   const rowStyleFn = module?.rowStyle
 
   const rerun = () => navigate('/analysis', {
