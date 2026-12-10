@@ -23,7 +23,8 @@ _MULTI_VALUE_FIELDS = [
 
 
 def _quote_if_needed(value: str) -> str:
-    return f'"{value}"' if " " in value else value
+    # 엑셀 붙여넣기의 NBSP·탭도 공백이라 PAN-OS가 이름을 끊어 읽으므로 모든 공백 문자를 기준으로 묶는다
+    return f'"{value}"' if re.search(r"\s", value) else value
 
 
 def _split_multi_value(raw: str) -> list:
@@ -42,29 +43,50 @@ def _format_items(items: list) -> str:
     return quoted[0] if len(quoted) == 1 else "[ " + " ".join(quoted) + " ]"
 
 
-def _build_lines(prefix: list, fields: list, head: list, tail: list) -> str:
+def _first_line_shares(fields: list, limit: int) -> list:
+    """첫 줄에 필드마다 최소 1개씩 들어가도록 limit을 나눈다(작은 필드는 전부, 남는 몫은 큰 필드에)."""
+    shares = [0] * len(fields)
+    remaining = limit
+    order = sorted(range(len(fields)), key=lambda i: len(fields[i][1]))
+    for pos, i in enumerate(order):
+        share = max(remaining // (len(order) - pos), 1)
+        shares[i] = min(len(fields[i][1]), share)
+        remaining -= shares[i]
+    return shares
+
+
+def _build_lines(prefix: list, fields: list, head: list) -> str:
     """
-    `prefix`(set ... rules "X") 뒤에 head·fields·tail을 붙인 명령을 만든다.
-    fields 값의 합이 SPLIT_THRESHOLD 이상이면 줄마다 값이 VALUES_PER_LINE개를 넘지 않게 나누고,
-    head(disabled/action)는 첫 줄, tail(description/log)은 마지막 줄에 둔다.
+    `prefix`(set ... rules "X") 뒤에 head·fields를 붙인 명령을 만든다.
+    fields 값의 합이 SPLIT_THRESHOLD 이상이면 줄마다 값이 VALUES_PER_LINE개를 넘지 않게 나눈다.
+    첫 줄에는 head(disabled/action/description/log)와 모든 필드를 최소 1개씩 넣는다 —
+    뒷줄이 누락돼도 빠진 필드가 any로 생성되지 않게 하기 위함. 나머지 값은 다음 줄에 append한다.
     """
     total = sum(len(items) for _, items in fields)
-    limit = VALUES_PER_LINE if total >= SPLIT_THRESHOLD else max(total, 1)
-    lines: list = [[]]
-    room = limit
-    for cli_name, items in fields:
-        i = 0
+    if total < SPLIT_THRESHOLD:
+        body = list(head)
+        for cli_name, items in fields:
+            body += [cli_name, _format_items(items)]
+        return " ".join(prefix + body)
+
+    shares = _first_line_shares(fields, VALUES_PER_LINE)
+    lines: list = [list(head)]
+    for (cli_name, items), share in zip(fields, shares):
+        lines[0] += [cli_name, _format_items(items[:share])]
+
+    lines.append([])
+    room = VALUES_PER_LINE
+    for (cli_name, items), share in zip(fields, shares):
+        i = share
         while i < len(items):
             if room == 0:
                 lines.append([])
-                room = limit
+                room = VALUES_PER_LINE
             chunk = items[i:i + room]
             lines[-1] += [cli_name, _format_items(chunk)]
             room -= len(chunk)
             i += len(chunk)
-    lines[0] = head + lines[0]
-    lines[-1] = lines[-1] + tail
-    return "\n".join(" ".join(prefix + body) for body in lines)
+    return "\n".join(" ".join(prefix + body) for body in lines if body)
 
 
 def generate_policy_set_command(
@@ -106,19 +128,18 @@ def generate_policy_set_command(
         counts[field_name] = len(items)
         fields.append((cli_name, items))
 
-    tail: list = []
     if row.description.strip():
-        tail += ["description", _quote_if_needed(row.description.strip())]
+        head += ["description", _quote_if_needed(row.description.strip())]
 
     log_end = row.log_end.strip() or defaults.get("log_end", "").strip()
     if log_end:
-        tail += ["log-end", log_end.lower()]
+        head += ["log-end", log_end.lower()]
 
     log_setting = row.log_setting.strip() or defaults.get("log_setting", "").strip()
     if log_setting:
-        tail += ["log-setting", _quote_if_needed(log_setting)]
+        head += ["log-setting", _quote_if_needed(log_setting)]
 
-    return _build_lines(prefix, fields, head, tail), None, counts
+    return _build_lines(prefix, fields, head), None, counts
 
 
 _DELETE_FIELD_CLI_NAME = {name: cli for cli, name in _MULTI_VALUE_FIELDS}
@@ -149,7 +170,7 @@ def generate_field_append_command(rule_name: str, field_diffs: Dict[str, list], 
     if not fields:
         return None, "추가할 필드 값이 없습니다.", {}
 
-    return _build_lines(prefix, fields, [], []), None, counts
+    return _build_lines(prefix, fields, []), None, counts
 
 
 def generate_field_delete_command(rule_name: str, field: str, value: str, vsys: Optional[str]) -> Tuple[Optional[str], Optional[str]]:

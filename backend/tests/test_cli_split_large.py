@@ -63,3 +63,39 @@ def test_large_append_split_too():
     assert all(line.startswith("set vsys vsys1 rulebase security rules r1 source [ ") for line in lines)
     assert max(_values_per_line(cmd)) <= 150
     assert counts["source"] == 320
+
+
+_FIELDS = ("from", "source", "source-user", "to", "destination", "service", "application")
+
+
+def test_split_first_line_has_every_field_and_attributes():
+    """첫 줄만 실행되고 뒷줄이 누락돼도 빈 필드가 any로 열리지 않도록 모든 필드·속성을 첫 줄에 둔다."""
+    cmd, err, _ = generate_policy_set_command(
+        _row(source=_items("s", 400), destination=_items("d", 3), service=_items("p", 2),
+             description="big one", log_end="yes", log_setting="fwd prof"), None,
+    )
+    assert err is None
+    lines = cmd.split("\n")
+    first = lines[0]
+    for cli in ("from", "source", "to", "destination", "service", "application"):
+        assert f" {cli} " in first
+    assert 'description "big one"' in first and "log-end yes" in first and 'log-setting "fwd prof"' in first
+    for line in lines[1:]:
+        assert "description" not in line and "log-end" not in line
+    assert max(_values_per_line(cmd)) <= 150
+
+
+def test_names_with_spaces_are_quoted_in_split_lines():
+    names = [f"grp {i}" for i in range(320)]
+    cmd, err, _ = generate_policy_set_command(_row(source=",".join(names)), None)
+    assert err is None
+    for n in names:
+        assert f'"{n}"' in cmd
+
+
+def test_non_breaking_space_and_tab_are_quoted():
+    cmd, err, _ = generate_policy_set_command(
+        _row(rule_name="rule nbsp", source="grp\ttab", destination="h1"), None,
+    )
+    assert err is None
+    assert '"rule nbsp"' in cmd and '"grp\ttab"' in cmd
