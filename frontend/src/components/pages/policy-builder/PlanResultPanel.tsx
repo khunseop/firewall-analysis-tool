@@ -71,7 +71,7 @@ function CommandSection({ title, commands }: { title: string; commands: Generate
                   <button type="button" onClick={() => copyText(c.command!)} className="shrink-0 text-ds-on-surface-variant hover:text-ds-tertiary">
                     <Copy className="w-3.5 h-3.5" />
                   </button>
-                  <span className="flex-1 break-all">{c.command}</span>
+                  <span className="flex-1 break-all whitespace-pre-wrap">{c.command}</span>
                 </div>
                 {c.counts && Object.keys(c.counts).length > 0 && (
                   <p className="text-10 text-ds-on-surface-variant mt-1 ml-5">

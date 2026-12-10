@@ -30,13 +30,41 @@ def _split_multi_value(raw: str) -> list:
     return [item.strip() for item in re.split(r"[,\n]", raw or "") if item.strip()]
 
 
-def _format_list_value(raw: str) -> str:
+# PAN-OS는 한 명령에 값이 대략 500개를 넘으면 받지 않는다. 다중값 필드 값의 합이 이 이상이면
+# 같은 정책에 대한 set 명령을 여러 줄로 나눈다(리스트 필드 set은 기존 값에 append됨).
+SPLIT_THRESHOLD = 300
+VALUES_PER_LINE = 150
+
+
+def _format_items(items: list) -> str:
     """1개면 값 그대로, 2개 이상이면 PAN-OS 리스트 문법 `[ a b c ]`."""
-    items = _split_multi_value(raw)
-    if not items:
-        return ""
     quoted = [_quote_if_needed(item) for item in items]
     return quoted[0] if len(quoted) == 1 else "[ " + " ".join(quoted) + " ]"
+
+
+def _build_lines(prefix: list, fields: list, head: list, tail: list) -> str:
+    """
+    `prefix`(set ... rules "X") 뒤에 head·fields·tail을 붙인 명령을 만든다.
+    fields 값의 합이 SPLIT_THRESHOLD 이상이면 줄마다 값이 VALUES_PER_LINE개를 넘지 않게 나누고,
+    head(disabled/action)는 첫 줄, tail(description/log)은 마지막 줄에 둔다.
+    """
+    total = sum(len(items) for _, items in fields)
+    limit = VALUES_PER_LINE if total >= SPLIT_THRESHOLD else max(total, 1)
+    lines: list = [[]]
+    room = limit
+    for cli_name, items in fields:
+        i = 0
+        while i < len(items):
+            if room == 0:
+                lines.append([])
+                room = limit
+            chunk = items[i:i + room]
+            lines[-1] += [cli_name, _format_items(chunk)]
+            room -= len(chunk)
+            i += len(chunk)
+    lines[0] = head + lines[0]
+    lines[-1] = lines[-1] + tail
+    return "\n".join(" ".join(prefix + body) for body in lines)
 
 
 def generate_policy_set_command(
@@ -57,15 +85,15 @@ def generate_policy_set_command(
 
     defaults = defaults or {}
 
-    parts = ["set"]
+    prefix = ["set"]
     if vsys:
-        parts += ["vsys", vsys]
-    parts += ["rulebase", "security", "rules", _quote_if_needed(row.rule_name.strip())]
+        prefix += ["vsys", vsys]
+    prefix += ["rulebase", "security", "rules", _quote_if_needed(row.rule_name.strip())]
 
     # disabled는 항상 명시(재활성화 누락 방지)
-    parts += ["disabled", "yes" if row.disabled else "no"]
-    parts += ["action", (row.rule_action or "allow").strip().lower()]
+    head = ["disabled", "yes" if row.disabled else "no", "action", (row.rule_action or "allow").strip().lower()]
 
+    fields: list = []
     counts: Dict[str, int] = {}
     for cli_name, field_name in _MULTI_VALUE_FIELDS:
         raw = getattr(row, field_name)
@@ -74,22 +102,23 @@ def generate_policy_set_command(
             default_value = defaults.get(field_name, "").strip()
             if not default_value:
                 continue
-            raw, items = default_value, [default_value]
+            items = _split_multi_value(default_value)
         counts[field_name] = len(items)
-        parts += [cli_name, _format_list_value(raw)]
+        fields.append((cli_name, items))
 
+    tail: list = []
     if row.description.strip():
-        parts += ["description", _quote_if_needed(row.description.strip())]
+        tail += ["description", _quote_if_needed(row.description.strip())]
 
     log_end = row.log_end.strip() or defaults.get("log_end", "").strip()
     if log_end:
-        parts += ["log-end", log_end.lower()]
+        tail += ["log-end", log_end.lower()]
 
     log_setting = row.log_setting.strip() or defaults.get("log_setting", "").strip()
     if log_setting:
-        parts += ["log-setting", _quote_if_needed(log_setting)]
+        tail += ["log-setting", _quote_if_needed(log_setting)]
 
-    return " ".join(parts), None, counts
+    return _build_lines(prefix, fields, head, tail), None, counts
 
 
 _DELETE_FIELD_CLI_NAME = {name: cli for cli, name in _MULTI_VALUE_FIELDS}
@@ -103,25 +132,24 @@ def generate_field_append_command(rule_name: str, field_diffs: Dict[str, list], 
     if not rule_name.strip():
         return None, "rule_name이 비어 있습니다.", {}
 
-    parts = ["set"]
+    prefix = ["set"]
     if vsys:
-        parts += ["vsys", vsys]
-    parts += ["rulebase", "security", "rules", _quote_if_needed(rule_name.strip())]
+        prefix += ["vsys", vsys]
+    prefix += ["rulebase", "security", "rules", _quote_if_needed(rule_name.strip())]
 
+    fields: list = []
     counts: Dict[str, int] = {}
-    touched = False
     for cli_name, field_name in _MULTI_VALUE_FIELDS:
         added = field_diffs.get(field_name, {}).get("added") if isinstance(field_diffs.get(field_name), dict) else None
         if not added:
             continue
-        touched = True
         counts[field_name] = len(added)
-        parts += [cli_name, _format_list_value(",".join(added))]
+        fields.append((cli_name, _split_multi_value(",".join(added))))
 
-    if not touched:
+    if not fields:
         return None, "추가할 필드 값이 없습니다.", {}
 
-    return " ".join(parts), None, counts
+    return _build_lines(prefix, fields, [], []), None, counts
 
 
 def generate_field_delete_command(rule_name: str, field: str, value: str, vsys: Optional[str]) -> Tuple[Optional[str], Optional[str]]:
