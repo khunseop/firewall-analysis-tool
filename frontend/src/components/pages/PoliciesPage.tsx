@@ -55,6 +55,8 @@ const needsFilterForScreen = (req: PolicySearchRequest) => req.device_ids.length
 
 // 일반·편집모드 공통 다중 선택 — 편집모드 일괄 작업과 정책 비교에 쓴다.
 const GRID_ROW_SELECTION = { mode: 'multiRow', checkboxes: true, headerCheckbox: true, selectAll: 'filtered' } as const
+// 체크박스 열도 장비명·#·정책명과 함께 왼쪽에 고정 — 가로 스크롤해도 어느 정책인지 보이게
+const GRID_SELECTION_COLUMN_DEF = { pinned: 'left' } as const
 const NEVER_HIT_DATE = '1900-01-01'
 
 /** 편집모드에서 그리드 필드명 ↔ 백엔드(PendingPolicyChange payload) 필드명 매핑 (diff 대상 필드).
@@ -873,6 +875,7 @@ export function PoliciesPage() {
             onRowClicked={handleRowClick}
             rowHeight={34}
             rowSelection={GRID_ROW_SELECTION}
+            selectionColumnDef={GRID_SELECTION_COLUMN_DEF}
             onSelectionChanged={handleSelectionChanged}
             onCellValueChanged={editMode ? handleCellValueChanged : undefined}
             getRowStyle={editMode ? editRowStyle : undefined}

@@ -31,11 +31,11 @@ export function buildPolicyColumnDefs({
     cellClass: 'cell-mono font-semibold text-ds-tertiary',
   },
   {
-    field: 'seq', headerName: '#', width: 52, suppressSizeToFit: true,
+    field: 'seq', headerName: '#', width: 52, suppressSizeToFit: true, pinned: 'left',
     cellClass: 'cell-mono text-ds-on-surface-variant tabular-nums',
   },
   {
-    field: 'rule_name', headerName: '정책명', width: 220, maxWidth: 260, suppressSizeToFit: true,
+    field: 'rule_name', headerName: '정책명', width: 220, maxWidth: 260, suppressSizeToFit: true, pinned: 'left',
     cellRenderer: (p: { value: string; data: EditablePolicyRow }) => {
       return (
         <div className="group/row flex items-center gap-1.5 w-full min-w-0">

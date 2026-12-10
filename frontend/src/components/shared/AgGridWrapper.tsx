@@ -3,7 +3,7 @@ import { AgGridReact } from '@ag-grid-community/react'
 import {
   ModuleRegistry,
   type ColDef, type GridApi, type GridReadyEvent,
-  type RowClassParams, type RowClassRules, type RowStyle, type RowClickedEvent,
+  type RowClassParams, type RowClassRules, type SelectionColumnDef, type RowStyle, type RowClickedEvent,
   type IRowNode, type CellValueChangedEvent, type FilterChangedEvent,
 } from '@ag-grid-community/core'
 import { ClientSideRowModelModule } from '@ag-grid-community/client-side-row-model'
@@ -47,6 +47,8 @@ interface AgGridWrapperProps<T> {
     enableClickSelection?: boolean
   }
   onSelectionChanged?: (rows: T[]) => void
+  /** 체크박스 선택 열 설정(예: 열고정) — 모듈 상수로 넘길 것 */
+  selectionColumnDef?: SelectionColumnDef
   /** 컬럼 필터·퀵 필터·외부 필터가 적용될 때마다 호출됨 */
   onFilterChanged?: (event: FilterChangedEvent<T>) => void
   context?: Record<string, unknown>
@@ -78,6 +80,7 @@ function AgGridWrapperInner<T>(
     rowHeight,
     rowSelection,
     onSelectionChanged,
+    selectionColumnDef,
     onFilterChanged,
     context,
     isExternalFilterPresent,
@@ -175,6 +178,7 @@ function AgGridWrapperInner<T>(
         quickFilterText={quickFilterText}
         onRowClicked={onRowClicked}
         rowSelection={rowSelection}
+        selectionColumnDef={selectionColumnDef}
         onSelectionChanged={onSelectionChanged ? handleSelectionChanged : undefined}
         onFilterChanged={onFilterChanged}
         context={context}
