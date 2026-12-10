@@ -22,13 +22,27 @@ _MULTI_VALUE_FIELDS = [
 ]
 
 
+_ZERO_WIDTH = re.compile(r"[\u200b-\u200d\u2060\ufeff]")
+_ANY_SPACE = re.compile(r"\s")
+
+
+def _clean(value: str) -> str:
+    """
+    엑셀·웹·메신저에서 붙여넣은 값에 섞인 NBSP·전각 공백·탭은 일반 공백으로, 제로폭 문자는 제거한다.
+    PAN-OS 이름에는 일반 공백만 허용되므로(영문·숫자·공백·하이픈·밑줄) 같은 이름을 가리키게 되고,
+    복사한 명령어를 메모장에서 찾기/바꾸기할 때도 공백이 한 종류로 통일된다.
+    """
+    return _ANY_SPACE.sub(" ", _ZERO_WIDTH.sub("", value)).strip()
+
+
 def _quote_if_needed(value: str) -> str:
-    # 엑셀 붙여넣기의 NBSP·탭도 공백이라 PAN-OS가 이름을 끊어 읽으므로 모든 공백 문자를 기준으로 묶는다
-    return f'"{value}"' if re.search(r"\s", value) else value
+    value = _clean(value)
+    return f'"{value}"' if " " in value else value
 
 
 def _split_multi_value(raw: str) -> list:
-    return [item.strip() for item in re.split(r"[,\n]", raw or "") if item.strip()]
+    items = (_clean(item) for item in re.split(r"[,\n]", raw or ""))
+    return [item for item in items if item]
 
 
 # PAN-OS는 한 명령에 값이 대략 500개를 넘으면 받지 않는다. 다중값 필드 값의 합이 이 이상이면

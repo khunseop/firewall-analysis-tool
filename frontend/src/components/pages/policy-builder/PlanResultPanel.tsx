@@ -167,6 +167,19 @@ function formatCompareValue(value: string, count: number | null) {
   return count === null ? text : `${count}개 · ${text}`
 }
 
+// 값 목록이 길면 표 안의 "N개"가 눈에 잘 띄지 않으므로, 정책마다 다중값 필드의 장비 반영 개수를 한 줄로 요약한다.
+function countSummary(fields: PolicyVerifyResult['fields']) {
+  return fields
+    .filter((f) => f.actual_count !== null && f.expected_count !== null)
+    .map((f) => {
+      const label = VERIFY_FIELD_LABEL[f.field] ?? f.field
+      return f.actual_count === f.expected_count
+        ? `${label} ${f.actual_count}개`
+        : `${label} ${f.actual_count}개 (기대 ${f.expected_count}개)`
+    })
+    .join(' · ')
+}
+
 export function VerifyResultPanel({ results }: { results: PolicyVerifyResult[] }) {
   const matchCount = results.filter((r) => r.status === 'match').length
   const mismatchCount = results.length - matchCount
@@ -190,6 +203,9 @@ export function VerifyResultPanel({ results }: { results: PolicyVerifyResult[] }
               <span className="font-mono">{r.rule_name}</span>
               <span className="text-10 font-normal opacity-70">({PENDING_STATUS_LABEL[r.pending_status]})</span>
             </div>
+            {countSummary(r.fields) && (
+              <p className="mt-0.5 text-11 text-ds-on-surface-variant">{countSummary(r.fields)}</p>
+            )}
             {r.fields.length > 0 && (
               <table className="mt-1.5 w-full table-fixed text-11">
                 <thead>

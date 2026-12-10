@@ -35,6 +35,25 @@ async def create(db: AsyncSession, device_id: int, obj_in: PendingPolicyChangeCr
     return db_obj
 
 
+async def create_many(db: AsyncSession, device_id: int, objs_in: List[PendingPolicyChangeCreate], user_id: Optional[int]) -> List[PendingPolicyChange]:
+    """여러 건을 요청 순서대로(id 오름차순) 한 트랜잭션에 저장한다 — 붙여넣은 정책 순서가 배치 순서가 된다."""
+    db_objs = []
+    for obj_in in objs_in:
+        db_obj = PendingPolicyChange(
+            device_id=device_id,
+            change_type=obj_in.change_type,
+            target_policy_id=obj_in.target_policy_id,
+            client_key=obj_in.client_key,
+            payload=obj_in.payload,
+            created_by_user_id=user_id,
+        )
+        db.add(db_obj)
+        await db.flush()  # 순서대로 id를 받는다
+        db_objs.append(db_obj)
+    await db.commit()
+    return db_objs
+
+
 async def get_by_id(db: AsyncSession, change_id: int) -> Optional[PendingPolicyChange]:
     result = await db.execute(select(PendingPolicyChange).where(PendingPolicyChange.id == change_id))
     return result.scalars().first()

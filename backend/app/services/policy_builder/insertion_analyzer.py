@@ -22,7 +22,7 @@ from app.services.policy_builder.virtual_policy import VirtualPolicy
 CONTEXT_RADIUS = 4
 
 
-async def load_policies_for_builder(db: AsyncSession, device_id: int) -> List[Policy]:
+async def load_policies_for_builder(db: AsyncSession, device_id: int, with_members: bool = True) -> List[Policy]:
     """
     정책 빌더용 — 비활성(enable=False) 정책까지 포함한 장비 전체 정책을 seq 순으로 조회한다.
 
@@ -30,13 +30,15 @@ async def load_policies_for_builder(db: AsyncSession, device_id: int) -> List[Po
     주는 정책만 비교하기 위함) 정책 빌더의 "배치 순서/기준 정책 위치"에는 쓸 수 없다 — 비활성
     정책도 장비의 룰 순서에는 존재하고, 사용자가 삭제·활성화·기준 정책으로 지정할 수 있다.
     충돌 판정만은 트래픽에 영향이 없는 비활성 정책을 제외하고 `p.enable`로 걸러 쓴다.
+    `with_members=False`는 순서·표시만 필요한 호출부용 — 멤버 행은 정책 수의 수십 배라 읽는 데 대부분의 시간이 든다.
     """
     stmt = (
         select(Policy)
         .where(Policy.device_id == device_id, Policy.is_active == True)  # noqa: E712
-        .options(selectinload(Policy.address_members), selectinload(Policy.service_members))
         .order_by(Policy.seq)
     )
+    if with_members:
+        stmt = stmt.options(selectinload(Policy.address_members), selectinload(Policy.service_members))
     return list((await db.execute(stmt)).scalars().all())
 
 # modify pending change의 payload 키(백엔드 필드명) -> 정책/그리드 표시 필드명.
@@ -303,7 +305,7 @@ async def build_full_order(db: AsyncSession, device_id: int) -> List[Dict[str, A
     같은 것끼리 배치로 묶어 각 배치의 목표 위치에 독립적으로 삽입한다 — 서로 다른 시점에 다른
     기준 정책으로 생성한 배치끼리는 서로의 위치를 강제하지 않는다.
     """
-    real_policies = await load_policies_for_builder(db, device_id)
+    real_policies = await load_policies_for_builder(db, device_id, with_members=False)
     changes = await crud.pending_policy_change.get_by_device(db, device_id)
 
     items: List[Dict[str, Any]] = [_policy_to_item(p) for p in real_policies]

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { NewPolicyPasteInput } from '@/components/pages/policy-builder/NewPolicyPasteInput'
 import { ObjectGapPanel } from '@/components/pages/policy-builder/ObjectGapPanel'
 import { MoveTargetPicker } from '@/components/pages/policy-builder/MoveTargetPicker'
-import { addPendingChange, type MoveTarget, type NewObjectSpec, type NewPolicyRow } from '@/api/policyBuilder'
+import { addPendingChangesBulk, type MoveTarget, type NewObjectSpec, type NewPolicyRow } from '@/api/policyBuilder'
 
 export function CreatePolicyModal({ deviceId, onClose, onCreated }: {
   deviceId: number
@@ -20,17 +20,18 @@ export function CreatePolicyModal({ deviceId, onClose, onCreated }: {
   const mutation = useMutation({
     mutationFn: async () => {
       const timestamp = Date.now()
-      await Promise.all(newObjects.map((obj) => addPendingChange(deviceId, {
-        change_type: 'new_object', client_key: `obj-${obj.object_kind}-${obj.name}-${timestamp}`,
-        payload: obj as unknown as Record<string, unknown>,
-      })))
-      // 붙여넣은 순서가 DB id 순서가 되도록 한 건씩 차례로 저장한다(병렬 저장은 도착 순서대로 id가 매겨져 순서가 뒤섞인다).
-      for (const row of rows) {
-        await addPendingChange(deviceId, {
-          change_type: 'create', client_key: `draft-${row.row_index}-${timestamp}`,
+      // 붙여넣은 순서가 DB id 순서(= 배치 순서)가 되도록 서버가 요청 순서대로 한 트랜잭션에 저장한다.
+      // 건마다 요청하면 수십 건에 수 초가 걸려 반영이 느리다.
+      await addPendingChangesBulk(deviceId, [
+        ...newObjects.map((obj) => ({
+          change_type: 'new_object' as const, client_key: `obj-${obj.object_kind}-${obj.name}-${timestamp}`,
+          payload: obj as unknown as Record<string, unknown>,
+        })),
+        ...rows.map((row) => ({
+          change_type: 'create' as const, client_key: `draft-${row.row_index}-${timestamp}`,
           payload: { ...row, position: target.position, reference_policy_id: target.reference_policy_id } as unknown as Record<string, unknown>,
-        })
-      }
+        })),
+      ])
     },
     onSuccess: () => {
       toast.success(`정책 ${rows.length}건을 변경 계획에 추가했습니다. 오른쪽 패널에서 순서를 확인하세요.`)

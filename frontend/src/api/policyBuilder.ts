@@ -163,6 +163,15 @@ export const addPendingChange = async (
   return res.data
 }
 
+/** 여러 건을 요청 순서대로 한 번에 저장한다(순서 = 배치 순서). */
+export const addPendingChangesBulk = async (
+  deviceId: number,
+  payloads: { change_type: PendingChangeType; target_policy_id?: number | null; client_key: string; payload: Record<string, unknown> }[],
+): Promise<PendingPolicyChange[]> => {
+  const res = await apiClient.post<PendingPolicyChange[]>(`/policy-builder/${deviceId}/pending-changes/bulk`, payloads)
+  return res.data
+}
+
 export const updatePendingChange = async (
   deviceId: number,
   changeId: number,

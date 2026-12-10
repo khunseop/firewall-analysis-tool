@@ -66,6 +66,18 @@ async def add_pending_change(
     return await crud.pending_policy_change.create(db, device_id, request, current_user.id)
 
 
+@router.post("/{device_id}/pending-changes/bulk", response_model=List[schemas.PendingPolicyChange])
+async def add_pending_changes_bulk(
+    device_id: int,
+    requests: List[schemas.PendingPolicyChangeCreate],
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """붙여넣은 정책 여러 건을 요청 순서대로 한 번에 저장합니다(건마다 요청하면 수십 건에 수 초가 걸림)."""
+    await _get_palo_alto_device(db, device_id)
+    return await crud.pending_policy_change.create_many(db, device_id, requests, current_user.id)
+
+
 @router.patch("/{device_id}/pending-changes/{change_id}", response_model=schemas.PendingPolicyChange)
 async def update_pending_change(
     device_id: int,

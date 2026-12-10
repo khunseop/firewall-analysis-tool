@@ -95,7 +95,18 @@ def test_names_with_spaces_are_quoted_in_split_lines():
 
 def test_non_breaking_space_and_tab_are_quoted():
     cmd, err, _ = generate_policy_set_command(
-        _row(rule_name="rule nbsp", source="grp\ttab", destination="h1"), None,
+        _row(rule_name="rule\u00a0nbsp", source="grp\ttab", destination="h1"), None,
     )
     assert err is None
-    assert '"rule nbsp"' in cmd and '"grp\ttab"' in cmd
+    assert '"rule nbsp"' in cmd and '"grp tab"' in cmd
+
+
+def test_unusual_whitespace_becomes_plain_space():
+    """엑셀·웹에서 붙여넣은 NBSP·전각 공백·제로폭 문자가 명령에 섞이지 않도록 일반 공백으로 바꾼다."""
+    cmd, err, _ = generate_policy_set_command(
+        _row(rule_name="web rule", source="grp　a,​h1", destination="h2"), None,
+    )
+    assert err is None
+    assert '"web rule"' in cmd and '"grp a"' in cmd and " h1 " in cmd + " "
+    assert all(ch == " " or not ch.isspace() for ch in cmd)
+    assert "​" not in cmd
