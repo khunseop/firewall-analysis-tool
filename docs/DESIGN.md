@@ -67,38 +67,38 @@ typography:
     lineHeight: '1.3'
     letterSpacing: -0.01em
   body-lg:
-    fontFamily: Inter
+    fontFamily: Pretendard
     fontSize: 16px
     fontWeight: '400'
     lineHeight: '1.5'
     letterSpacing: 0em
   body-md:
-    fontFamily: Inter
+    fontFamily: Pretendard
     fontSize: 14px
     fontWeight: '400'
     lineHeight: '1.5'
     letterSpacing: 0em
   body-sm:
-    fontFamily: Inter
+    fontFamily: Pretendard
     fontSize: 13px
     fontWeight: '400'
     lineHeight: '1.5'
     letterSpacing: 0em
   label-bold:
-    fontFamily: Inter
+    fontFamily: Pretendard
     fontSize: 10px
     fontWeight: '700'
     lineHeight: '1'
     letterSpacing: 0.12em
     textTransform: uppercase
   label-sm:
-    fontFamily: Inter
+    fontFamily: Pretendard
     fontSize: 10px
     fontWeight: '500'
     lineHeight: '1'
     letterSpacing: 0em
   data-num:
-    fontFamily: Inter
+    fontFamily: Pretendard
     fontSize: 24px
     fontWeight: '700'
     lineHeight: '1'
