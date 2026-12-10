@@ -150,7 +150,9 @@ class WorkspaceRunner:
                     plogger.removeHandler(reasons)
 
                 if not success:
-                    reason = f" — {reasons.messages[-1]}" if reasons.messages else ""
+                    # 이유가 남지 않는 실패(입력 파일 부족 등)도 무엇을 받았는지는 보여준다.
+                    reason = (f" — {reasons.messages[-1]}" if reasons.messages
+                              else f" — 입력 파일이 부족하거나 형식이 맞지 않을 수 있습니다 (받은 파일: {', '.join(filenames) or '없음'})")
                     raise RuntimeError(f"Task {task_id} 실행 실패{reason}")
 
                 # 새로 생성된 파일 탐지

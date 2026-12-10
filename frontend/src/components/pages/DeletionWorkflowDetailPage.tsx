@@ -147,7 +147,10 @@ export default function DeletionWorkflowDetailPage() {
             for (let i = 0; i < 120; i++) {
               await new Promise((r) => setTimeout(r, 3000))
               const status = await getSyncStatus(deviceId).catch(() => null)
-              if (!status) break
+              if (!status) {
+                toast.warning('동기화 상태를 확인하지 못했습니다 — 동기화 완료 여부와 관계없이 진행합니다.')
+                break
+              }
               if (status.last_sync_status === 'success') {
                 toast.success('동기화 완료')
                 break
@@ -230,8 +233,12 @@ export default function DeletionWorkflowDetailPage() {
   const stopAutoRun = async () => {
     autoRunRef.current = false
     if (serverAutoRun?.active) {
-      await stopProjectAutoRun(projectId).catch(() => null)
-      toast.info('지금 단계가 끝나면 자동실행을 멈춥니다.')
+      try {
+        await stopProjectAutoRun(projectId)
+        toast.info('지금 단계가 끝나면 자동실행을 멈춥니다.')
+      } catch (e: unknown) {
+        toast.error(`자동실행 중지 요청 실패: ${(e as Error).message}`)
+      }
       refresh()
     }
   }
@@ -241,7 +248,13 @@ export default function DeletionWorkflowDetailPage() {
   const handleWillRerun = async (taskId: number) => {
     const downstreamIds = getDownstreamTaskIds(taskId)
     if (downstreamIds.length === 0) return
-    await clearProjectOutputs(projectId, downstreamIds).catch(() => null)
+    // 실패를 삼키면 화면에서만 지워지고 서버엔 이전 결과가 남아, 이후 단계가 다시 실행되지 않고
+    // 옛 결과가 그대로 쓰인다 — 실패하면 재실행을 멈추고 알린다(호출부가 토스트로 표시).
+    try {
+      await clearProjectOutputs(projectId, downstreamIds)
+    } catch (e: unknown) {
+      throw new Error(`이후 단계 결과를 지우지 못해 재실행을 멈췄습니다: ${(e as Error).message}`)
+    }
     // 즉시 캐시에서 이후 태스크 output 파일 제거 (UI 즉각 반영)
     qc.setQueryData(
       queryKeys.analysisProject(projectId),
@@ -262,7 +275,13 @@ export default function DeletionWorkflowDetailPage() {
   const handleOutputReplaced = async (taskId: number) => {
     const downstreamIds = getDownstreamTaskIds(taskId)
     if (downstreamIds.length > 0) {
-      await clearProjectOutputs(projectId, downstreamIds).catch(() => null)
+      try {
+        await clearProjectOutputs(projectId, downstreamIds)
+      } catch (e: unknown) {
+        toast.error(`이후 단계 결과를 지우지 못해 자동 재실행을 멈췄습니다: ${(e as Error).message}`)
+        refresh()
+        return
+      }
     }
     refresh()
     // 이후 자동실행 시작

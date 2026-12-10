@@ -4,12 +4,35 @@ MIS ID 추가 프로세서 (Task 3).
 fpat/fpat/policy_deletion_processor/processors/mis_id_adder.py 이식.
 """
 
+import io
 import logging
 import pandas as pd
 
 from .base_processor import BaseProcessor
 
 logger = logging.getLogger(__name__)
+
+
+def read_mis_csv(path: str) -> pd.DataFrame:
+    """MIS CSV를 인코딩에 상관없이 읽는다.
+
+    UTF-8(BOM 포함)·CP949 외에 엑셀 '유니코드 텍스트'(UTF-16)도 받고, 어느 것으로도 안 읽히면
+    (깨진 바이트가 섞인 파일) 그 글자만 대체 문자로 바꿔 읽는다 — 매핑에 쓰는 ruleset_id·mis_id는
+    영숫자라 영향이 없다. 예전에는 UTF-8·CP949만 시도해 'cp949' 디코딩 오류로 Task 5가 실패했다.
+    """
+    with open(path, 'rb') as f:
+        raw = f.read()
+    encodings = ['utf-16'] if raw.startswith((b'\xff\xfe', b'\xfe\xff')) else ['utf-8-sig', 'cp949']
+    for enc in encodings:
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        text = raw.decode('utf-8', errors='replace')
+        logger.warning("MIS CSV의 인코딩을 판별하지 못해 읽을 수 없는 글자는 대체 문자로 바꿔 읽었습니다.")
+    return pd.read_csv(io.StringIO(text))
 
 
 class MisIdAdder(BaseProcessor):
@@ -30,10 +53,7 @@ class MisIdAdder(BaseProcessor):
                 return False
 
             rule_df = pd.read_excel(file)
-            try:
-                mis_df = pd.read_csv(mis_file, encoding='utf-8-sig')
-            except UnicodeDecodeError:
-                mis_df = pd.read_csv(mis_file, encoding='cp949')
+            mis_df = read_mis_csv(mis_file)
 
             mis_df_unique = mis_df.drop_duplicates(subset=['ruleset_id'], keep='first')
             mis_id_map = mis_df_unique.set_index(mis_df_unique['ruleset_id'].astype(str))['mis_id']

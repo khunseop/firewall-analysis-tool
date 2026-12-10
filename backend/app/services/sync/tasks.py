@@ -352,7 +352,8 @@ async def _collect_last_hit_date_parallel(
     collector,
     device: models.Device,
     vsys_list: List[str] | None,
-    loop: asyncio.AbstractEventLoop
+    loop: asyncio.AbstractEventLoop,
+    failures: list | None = None,
 ) -> pd.DataFrame | None:
     """
     메인 장비와 HA Peer 장비로부터 정책 히트 정보(last_hit_date)를 병렬로 수집하여 통합합니다.
@@ -365,6 +366,8 @@ async def _collect_last_hit_date_parallel(
         device: 데이터베이스에 저장된 장비 정보 모델
         vsys_list: 수집 대상 가상 시스템(VSYS) 리스트
         loop: 비동기 실행을 위한 이벤트 루프
+        failures: 주면 메인/HA Peer 중 수집에 실패한 쪽의 설명을 담는다 — 한쪽만 실패하면 나머지
+            반쪽 데이터로 저장되므로 호출부가 사용자에게 알릴 수 있게 한다.
         
     Returns:
         pd.DataFrame | None: 정책별 최신 히트 정보가 포함된 DataFrame 또는 수집 실패 시 None
@@ -386,6 +389,8 @@ async def _collect_last_hit_date_parallel(
                 )
         except Exception as e:
             logging.warning(f"[orchestrator] Failed to collect last_hit_date from main device {device.name} (ssh_timeout={device.ssh_hit_timeout or DEFAULT_SSH_HIT_TIMEOUT}s): {e}")
+            if failures is not None:
+                failures.append(f"메인 장비: {str(e)[:150]}")
             return None
     
     async def _collect_ha_peer() -> pd.DataFrame | None:
@@ -417,6 +422,8 @@ async def _collect_last_hit_date_parallel(
             return hit_date_df
         except Exception as e:
             logging.warning(f"[orchestrator] Failed to collect last_hit_date from HA peer {device.ha_peer_ip} (ssh_timeout={device.ssh_hit_timeout or DEFAULT_SSH_HIT_TIMEOUT}s): {e}")
+            if failures is not None:
+                failures.append(f"HA 피어({device.ha_peer_ip}): {str(e)[:150]}")
             return None
         finally:
             # HA Peer 연결 종료
@@ -779,11 +786,13 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
                     vsys_list = policies_df["vsys"].unique().tolist() if "vsys" in policies_df.columns and not policies_df["vsys"].isnull().all() else None
 
                     # 메인과 HA Peer로부터 병렬 수집
+                    hit_failures: list = []
                     hit_date_df = await _collect_last_hit_date_parallel(
                         collector=collector,
                         device=device,
                         vsys_list=vsys_list,
-                        loop=loop
+                        loop=loop,
+                        failures=hit_failures,
                     )
 
                     if hit_date_df is not None and not hit_date_df.empty:
@@ -824,6 +833,25 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
                                 db,
                                 title="사용이력 수집 실패",
                                 message=f"'{device.name}' 사용이력을 수집하지 못했습니다 (이전 {previous_hit_date_count}건 보유). 기존 사용이력은 그대로 유지됩니다. 장비 연결/자격 증명을 확인하세요.",
+                                type="warning",
+                                category="sync",
+                                device_id=device_id,
+                                device_name=device.name,
+                            )
+                    # 한쪽(메인/HA 피어) 수집 실패는 예외 없이 반쪽 데이터로 이어진다. 반쪽으로 덮어쓰면
+                    # 다른 쪽에서만 쓰인 정책이 미사용처럼 보여 삭제 대상이 될 수 있으므로 기존 값을
+                    # 유지하고 알린다(위에서 이미 알렸으면 생략, 이전 이력이 없던 장비의 실패도 포함).
+                    if hit_failures and not hit_collection_failed:
+                        hit_collection_failed = True
+                        partial = hit_date_df is not None and not hit_date_df.empty
+                        async with SessionLocal() as db:
+                            await log_activity(
+                                db,
+                                title="사용이력 일부 수집 실패" if partial else "사용이력 수집 실패",
+                                message=(
+                                    f"'{device.name}' 사용이력 수집 실패 — {'; '.join(hit_failures)}. "
+                                    "이번 동기화에서는 사용이력을 갱신하지 않고 기존 값을 유지합니다."
+                                ),
                                 type="warning",
                                 category="sync",
                                 device_id=device_id,
