@@ -202,6 +202,7 @@ async def analyze_insertion(
     virtual_policies: List[VirtualPolicy],
     move_target: MoveTarget,
     exclude_policy_ids: Optional[set] = None,
+    policies: Optional[list] = None,
 ) -> Tuple[List[InsertionConflict], List[PreviewRow], List[PreviewRow], List[str]]:
     """
     삽입 지점 충돌 판정 + 삽입 전/후 미리보기(±4 컨텍스트 윈도우)를 계산합니다.
@@ -209,8 +210,10 @@ async def analyze_insertion(
 
     `exclude_policy_ids`: 기존 정책을 "이동"시킬 때, 그 정책 자신을 real_policies에서 제외하기
     위한 용도(자기 자신과의 충돌 오탐 방지, `wrap_existing_policy_as_virtual` 참고).
+    `policies`: 호출부가 이미 읽은 `load_policies_for_builder` 결과 — 여러 건을 분석할 때 장비 전체
+    정책(멤버 포함)을 건마다 다시 읽지 않게 한다. 읽기 전용으로만 쓴다.
     """
-    all_policies = await load_policies_for_builder(db, device_id)
+    all_policies = policies if policies is not None else await load_policies_for_builder(db, device_id)
     if exclude_policy_ids:
         all_policies = [p for p in all_policies if p.id not in exclude_policy_ids]
     # 삽입 위치는 비활성 정책을 포함한 장비 전체 순서로 계산한다(기준 정책이 비활성일 수 있음).

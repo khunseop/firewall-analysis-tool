@@ -313,6 +313,10 @@ async def plan_bulk_policy(
     # --- 신규 생성 배치의 삽입 위치 (같은 배치의 create 행끼리는 위치를 공유하되, 배치가 다르면
     # (position, reference_policy_id)이 다를 수 있으므로 배치별로 그룹핑해 독립적으로 처리한다.
     # 중복 정책명은 제외) ---
+    # 장비 전체 정책(멤버 포함)은 한 번만 읽어 모든 생성 배치·이동 분석에 재사용한다 —
+    # 건마다 다시 읽으면 정책 수만 건 장비에서 이동 수십 건에 수 분이 걸리고 서버 전체가 멈춘다.
+    real_policies = await load_policies_for_builder(db, device_id) if (create_changes or move_changes) else []
+
     move_commands = []
     if create_changes and insertable_policies:
         batch_order: list = []
@@ -332,7 +336,7 @@ async def plan_bulk_policy(
             try:
                 virtual_policies = await resolve_virtual_policies(db, device_id, batch_rows, new_objects)
                 insertion_conflicts, insertion_before, insertion_after, insertion_warnings = await analyze_insertion(
-                    db, device_id, virtual_policies, move_target,
+                    db, device_id, virtual_policies, move_target, policies=real_policies,
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc))
@@ -348,7 +352,6 @@ async def plan_bulk_policy(
 
     # --- 기존 정책 이동 (move) ---
     for c in move_changes:
-        real_policies = await load_policies_for_builder(db, device_id)
         target_policy = next((p for p in real_policies if p.id == c.target_policy_id), None)
         if not target_policy:
             warnings.append(f"이동 대상 정책(ID {c.target_policy_id})을 찾을 수 없어 건너뜁니다.")
@@ -361,6 +364,7 @@ async def plan_bulk_policy(
             virtual = wrap_existing_policy_as_virtual(target_policy)
             move_conflicts, move_before, move_after, move_warnings = await analyze_insertion(
                 db, device_id, [virtual], move_target, exclude_policy_ids={target_policy.id},
+                policies=real_policies,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
