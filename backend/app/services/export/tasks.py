@@ -7,12 +7,14 @@ websocket_manager를 통해 모든 클라이언트에 실시간 전파된다.
 """
 import asyncio
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from io import BytesIO
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+from sqlalchemy import select
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 
@@ -29,6 +31,27 @@ logger = logging.getLogger(__name__)
 EXPORT_TYPE_LABEL = {"policies": "정책", "objects": "객체", "hit_dates": "사용이력"}
 EXPORT_DIR = PROJECT_ROOT / "exports"
 CANCELLED_MESSAGE = "사용자가 취소했습니다."
+# 결과 파일은 요청자 외 다른 사용자도 받을 수 있도록 다운로드 후에도 남겨 두고, 이 기간이 지나면 정리한다.
+EXPORT_RESULT_RETENTION_DAYS = 7
+
+
+async def purge_expired_export_results(db, now: datetime) -> int:
+    """보관 기간이 지난 직접 추출 결과 파일을 지우고 작업의 파일 경로를 비운다. 지운 건수를 반환."""
+    cutoff = now - timedelta(days=EXPORT_RESULT_RETENTION_DAYS)
+    result = await db.execute(
+        select(models.ExportTask).where(
+            models.ExportTask.completed_at < cutoff,
+            models.ExportTask.result_file_path.is_not(None),
+        )
+    )
+    tasks = result.scalars().all()
+    for task in tasks:
+        Path(task.result_file_path).unlink(missing_ok=True)
+        task.result_file_path = None
+    if tasks:
+        await db.commit()
+        logger.info(f"보관 기간({EXPORT_RESULT_RETENTION_DAYS}일)이 지난 직접 추출 결과 {len(tasks)}건을 정리했습니다.")
+    return len(tasks)
 
 
 async def cancel_export_task(task_id: int) -> bool:

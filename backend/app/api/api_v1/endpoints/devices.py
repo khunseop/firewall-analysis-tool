@@ -14,7 +14,6 @@ from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 import logging
 from pydantic import BaseModel, Field
-from starlette.background import BackgroundTask
 
 from app import crud, models, schemas
 from app.db.session import get_db
@@ -22,7 +21,7 @@ from app.services import device_service
 from app.core.auth import get_current_user
 from app.models.user import User
 from app.services.audit_log import log_activity
-from app.services.export.tasks import run_export_task, cancel_export_task
+from app.services.export.tasks import run_export_task, cancel_export_task, purge_expired_export_results
 
 
 class DirectExportRequest(BaseModel):
@@ -483,6 +482,7 @@ async def _create_export_task(
     db.add(task)
     await db.commit()
     await db.refresh(task)
+    await purge_expired_export_results(db, _now_kst())
     return task
 
 
@@ -537,9 +537,9 @@ async def bulk_export_devices(
 
 @router.get("/export-tasks/active")
 async def list_active_export_tasks(db: AsyncSession = Depends(get_db)):
-    """진행 중(pending/in_progress)이거나 최근(30분 이내) 완료된 직접 추출 작업 목록을 반환합니다
-    (새로고침·페이지 이동 후 상태·다운로드 링크 복구용)."""
-    recent_cutoff = _now_kst() - timedelta(minutes=30)
+    """진행 중(pending/in_progress)이거나 최근(24시간 이내) 완료된 직접 추출 작업 목록을 반환합니다
+    (새로고침·페이지 이동 후, 또는 다른 사용자가 결과를 받을 수 있도록)."""
+    recent_cutoff = _now_kst() - timedelta(hours=24)
     result = await db.execute(
         select(models.ExportTask).where(
             or_(
@@ -575,21 +575,23 @@ async def cancel_export_task_endpoint(task_id: int, db: AsyncSession = Depends(g
 
 @router.get("/export-tasks/{task_id}/download")
 async def download_export_task_result(task_id: int, db: AsyncSession = Depends(get_db)):
-    """완료된 직접 추출 작업의 결과 파일을 다운로드하고, 다운로드 후 디스크에서 삭제합니다."""
+    """완료된 직접 추출 작업의 결과 파일을 다운로드합니다. 다른 사용자도 받을 수 있도록 파일은 남겨 두고
+    보관 기간이 지나면 purge_expired_export_results가 정리합니다."""
     task = await db.get(models.ExportTask, task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Export task not found")
-    if task.status != "success" or not task.result_file_path:
+    if task.status != "success":
         raise HTTPException(status_code=400, detail="아직 완료되지 않았거나 결과 파일이 없습니다.")
+    if not task.result_file_path:
+        raise HTTPException(status_code=404, detail="보관 기간 7일이 지나 결과 파일이 정리되었습니다. 다시 추출해 주세요.")
 
     file_path = Path(task.result_file_path)
     if not file_path.exists():
-        raise HTTPException(status_code=404, detail="결과 파일을 찾을 수 없습니다 (이미 다운로드되어 삭제되었을 수 있습니다).")
+        raise HTTPException(status_code=404, detail="결과 파일을 찾을 수 없습니다 (보관 기간 7일이 지나 정리되었을 수 있습니다).")
 
     encoded_name = quote(task.result_filename or file_path.name, safe="")
     return FileResponse(
         file_path,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded_name}"},
-        background=BackgroundTask(file_path.unlink, missing_ok=True),
     )

@@ -32,6 +32,13 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { SystemImportDialog } from './devices/SystemImportDialog'
 
+// 완료 작업은 하루 동안 목록에 남으므로, 오늘이 아니면 날짜도 함께 보여 준다
+function formatExportTime(iso: string): string {
+  const d = new Date(iso)
+  const time = d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })
+  return d.toDateString() === new Date().toDateString() ? time : `${d.getMonth() + 1}/${d.getDate()} ${time}`
+}
+
 interface ExportTaskInfo {
   // WebSocket 메시지가 onTasksStarted 등록보다 먼저 도착하면 종류를 알 수 없어 null일 수 있음
   exportType: DirectExportType | null
@@ -43,6 +50,8 @@ interface ExportTaskInfo {
   progressTotal: number
   errorMessage?: string | null
   resultFilename?: string | null
+  // 다른 사용자가 요청한 결과도 받을 수 있으므로 누가 요청했는지 표시 (서버 목록에서 복구한 작업만 알 수 있음)
+  requestedBy?: string | null
 }
 
 // 그리드 옵션은 모듈 상수로 — 렌더마다 새 객체·함수를 넘기면 AG Grid가 컬럼 정의를 다시 만들고(defaultColDef)
@@ -232,6 +241,7 @@ export function DevicesPage() {
         progressTotal: msg.progress_total,
         errorMessage: msg.error,
         resultFilename: msg.result_filename,
+        requestedBy: prev[msg.task_id]?.requestedBy ?? null,
       },
     }))
 
@@ -279,6 +289,7 @@ export function DevicesPage() {
             progressTotal: t.progress_total,
             errorMessage: t.error_message,
             resultFilename: t.result_filename,
+            requestedBy: t.requested_by_username,
           }
         }
         return next
@@ -314,7 +325,7 @@ export function DevicesPage() {
       .map(([id, t]) => ({
         id: Number(id), ...t,
         deviceLabel: deviceLabelFor(t.deviceIds),
-        timeLabel: t.createdAt ? new Date(t.createdAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : null,
+        timeLabel: t.createdAt ? formatExportTime(t.createdAt) : null,
       }))
       .sort((a, b) => b.id - a.id),
     [exportTasks, deviceLabelFor]
@@ -460,7 +471,7 @@ export function DevicesPage() {
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-status-ok" />
                   <span className="text-11 text-ds-on-surface-variant flex-1 truncate">
                     {t.deviceLabel && <span className="font-semibold text-ds-on-surface">{t.deviceLabel}</span>} {label} 추출 완료
-                    {t.timeLabel && <span className="ml-1 text-ds-on-surface-muted">({t.timeLabel})</span>}
+                    {t.timeLabel && <span className="ml-1 text-ds-on-surface-muted">({t.timeLabel}{t.requestedBy ? ` · ${t.requestedBy}` : ''})</span>}
                     {t.errorMessage && <span className="ml-1.5 text-status-warn" title={t.errorMessage}>· 일부만 수집됨: {t.errorMessage}</span>}
                   </span>
                   <button
