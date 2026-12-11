@@ -36,20 +36,24 @@ function NotificationsLink() {
   const latest = data?.items[0]
   const hasNew = !!latest && notificationTime(latest.timestamp) > seenAt
   return (
-    <NavLink to="/notifications" className={(p) => cn(utilLinkClass(p), 'relative')} aria-label={hasNew ? '알림 (새 알림 있음)' : undefined}>
+    <NavLink to="/notifications" className={navLinkClass} aria-label={hasNew ? '알림 (새 알림 있음)' : undefined}>
       알림
-      {hasNew && <span className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-ds-error" aria-hidden="true" />}
+      {hasNew && <span className="absolute top-3.5 right-1.5 w-1.5 h-1.5 rounded-full bg-ds-error" aria-hidden="true" />}
     </NavLink>
   )
 }
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary focus-visible:ring-inset'
 
-const utilLinkClass = ({ isActive }: { isActive: boolean }) =>
+// 왼쪽 주 메뉴와 오른쪽 보조 메뉴가 같은 선택 표시(파란 글자 + 아래 밑줄)를 쓴다
+const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   cn(
-    'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors',
+    'relative flex items-center h-full px-3 text-13 font-medium whitespace-nowrap transition-colors',
+    'after:absolute after:bottom-0 after:left-3 after:right-3 after:h-[2px] after:rounded-full after:transition-all',
     FOCUS_RING,
-    isActive ? 'text-ds-tertiary bg-ds-tertiary/8' : 'text-ds-on-surface-variant hover:bg-black/5 hover:text-ds-on-surface'
+    isActive
+      ? 'text-ds-tertiary font-semibold after:bg-ds-tertiary'
+      : 'text-ds-on-surface-variant hover:text-ds-on-surface after:bg-transparent'
   )
 
 export function Navbar() {
@@ -102,16 +106,7 @@ export function Navbar() {
                   key={to}
                   to={to}
                   end={end}
-                  className={({ isActive }) =>
-                    cn(
-                      'relative flex items-center h-full px-3 text-13 font-medium whitespace-nowrap transition-colors',
-                      'after:absolute after:bottom-0 after:left-3 after:right-3 after:h-[2px] after:rounded-full after:transition-all',
-                      FOCUS_RING,
-                      isActive
-                        ? 'text-ds-tertiary font-semibold after:bg-ds-tertiary'
-                        : 'text-ds-on-surface-variant hover:text-ds-on-surface after:bg-transparent'
-                    )
-                  }
+                  className={navLinkClass}
                 >
                   {label}
                 </NavLink>
@@ -137,20 +132,20 @@ export function Navbar() {
       </div>
 
       {/* Right */}
-      <div className="flex items-center gap-0.5 shrink-0">
+      <div className="flex items-center h-full shrink-0">
         <DeviceSearch />
 
         <div className="w-px h-4 bg-ds-outline-variant/20 mx-2" />
 
-        <NavLink to="/docs" className={utilLinkClass}>가이드</NavLink>
+        <NavLink to="/docs" className={navLinkClass}>가이드</NavLink>
         <NotificationsLink />
-        <NavLink to="/settings" className={utilLinkClass}>설정</NavLink>
+        <NavLink to="/settings" className={navLinkClass}>설정</NavLink>
 
         <div className="w-px h-4 bg-ds-outline-variant/20 mx-2" />
 
         <button
           onClick={handleLogout}
-          className={cn('px-3 py-1.5 text-xs font-medium rounded-lg transition-colors text-ds-on-surface-muted hover:bg-ds-error/8 hover:text-ds-error', FOCUS_RING)}
+          className={cn('flex items-center h-full px-3 text-13 font-medium whitespace-nowrap transition-colors text-ds-on-surface-muted hover:text-ds-error', FOCUS_RING)}
         >
           로그아웃
         </button>
