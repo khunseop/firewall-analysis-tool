@@ -33,3 +33,6 @@ class PendingPolicyChange(BaseModel):
     payload: Dict[str, Any]
     created_by_user_id: Optional[int] = None
     created_at: datetime
+    # 목록 조회 때만 채운다 — 같은 장비에 여러 사람의 변경이 섞여 있으므로 누가 만든 것인지 보여 준다
+    created_by_username: Optional[str] = None
+    is_mine: bool = False

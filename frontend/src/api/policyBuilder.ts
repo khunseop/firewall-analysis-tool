@@ -79,12 +79,16 @@ export interface BulkPolicyPlanResponse {
   vsys: string | null
   available_vsys: string[]
   device_multi_vsys: string | null
+  /** 장비 변경 계획 전체의 작성자별 건수(신규 오브젝트 제외) */
+  authors?: { username: string; count: number; is_me: boolean }[]
 }
 
 /** CLI 생성 옵션. 생략하면 백엔드가 장비 multi-vsys 값으로 기본값을 정한다. */
 export interface PlanVsysOptions {
   include_vsys?: boolean
   vsys?: string
+  /** 내가 만든 변경만으로 CLI를 만든다 */
+  only_mine?: boolean
 }
 
 export interface PreviewPolicyRow {
@@ -141,7 +145,13 @@ export interface PendingPolicyChange {
   payload: Record<string, unknown>
   created_by_user_id: number | null
   created_at: string
+  /** 목록 조회 응답에만 있다 — 같은 장비에 여러 사람의 변경이 섞여 있을 수 있다 */
+  created_by_username?: string | null
+  is_mine?: boolean
 }
+
+/** 다른 사람이 만든 변경인지 (작성자 정보가 없으면 내 것으로 본다) */
+export const isOthersChange = (c: PendingPolicyChange) => c.is_mine === false
 
 /**
  * 대기중 변경 목록에서 create 항목만 붙여넣은 순서(배치 timestamp → row_index)로 재정렬한다.
@@ -206,8 +216,9 @@ export const revertPolicyPendingChanges = async (deviceId: number, policyId: num
   await apiClient.delete(`/policy-builder/${deviceId}/pending-changes/policy/${policyId}`)
 }
 
-export const clearPendingChanges = async (deviceId: number): Promise<void> => {
-  await apiClient.delete(`/policy-builder/${deviceId}/pending-changes`)
+/** onlyMine이면 내가 만든 변경만 지운다 — 다른 사람의 변경은 그대로 둔다 */
+export const clearPendingChanges = async (deviceId: number, onlyMine = false): Promise<void> => {
+  await apiClient.delete(`/policy-builder/${deviceId}/pending-changes`, { params: onlyMine ? { only_mine: true } : undefined })
 }
 
 /**

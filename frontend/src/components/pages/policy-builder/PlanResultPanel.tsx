@@ -126,9 +126,13 @@ function VsysOptions({ plan, loading, onReplan }: {
   )
 }
 
-export function PlanResultPanel({ plan, loading, onReplan }: {
+export function PlanResultPanel({ plan, loading, onReplan, onlyMine = false }: {
   plan: BulkPolicyPlanResponse; loading: boolean; onReplan: (o: PlanVsysOptions) => void
+  /** CLI를 내 변경만으로 만들었는지 — 다른 사람의 변경이 빠졌는지 들어갔는지 알려 준다 */
+  onlyMine?: boolean
 }) {
+  const others = (plan.authors ?? []).filter((a) => !a.is_me)
+  const othersText = others.map((a) => `${a.username} ${a.count}건`).join(', ')
   // 오브젝트 생성 → 정책 생성/수정/삭제 → 이동 순서는 CLI를 그대로 순서대로 붙여넣어도
   // 참조 오류 없이 동작하도록 맞춘 순서다 — "전체 복사"도 같은 순서를 따른다.
   const allSections = [
@@ -140,6 +144,13 @@ export function PlanResultPanel({ plan, loading, onReplan }: {
   return (
     <div className="space-y-4">
       <VsysOptions plan={plan} loading={loading} onReplan={onReplan} />
+      {others.length > 0 && (
+        <p className={`text-xs rounded-md px-3 py-2 ${onlyMine ? 'bg-ds-surface-container-low text-ds-on-surface-variant' : 'bg-status-warn-bg text-status-warn'}`}>
+          {onlyMine
+            ? `내 변경만으로 만들었습니다. 다른 사람의 변경(${othersText})은 빠져 있습니다.`
+            : `다른 사람의 변경(${othersText})도 함께 들어 있습니다. 실행 전에 그 사람과 확인하세요.`}
+        </p>
+      )}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <p className="text-xs text-ds-on-surface-variant">
           총 {allSuccessCommands.length}건의 명령어

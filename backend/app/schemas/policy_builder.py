@@ -62,6 +62,8 @@ class BulkPolicyPlanRequest(BaseModel):
     기존 정책 수정·삭제·이동·비활성화는 항상 그 정책 자신의 vsys를 쓴다."""
     include_vsys: Optional[bool] = None
     vsys: Optional[str] = None
+    # True면 요청한 사람이 만든 변경만으로 CLI를 만든다 (다른 사람 변경이 섞여 있을 때)
+    only_mine: bool = False
 
 
 class FieldDiff(BaseModel):
@@ -124,6 +126,13 @@ class PreviewPolicyRow(BaseModel):
     pending_status: Optional[Literal["new", "modified", "deleted", "moved"]] = None
 
 
+class PlanAuthor(BaseModel):
+    """이 장비 변경 계획에 변경을 올린 사람별 건수(신규 오브젝트 제외)."""
+    username: str
+    count: int
+    is_me: bool
+
+
 class BulkPolicyPlanResponse(BaseModel):
     missing_objects: List[ObjectGapItem]
     object_commands: List[GeneratedCommand]
@@ -141,6 +150,8 @@ class BulkPolicyPlanResponse(BaseModel):
     vsys: Optional[str] = None
     available_vsys: List[str] = []
     device_multi_vsys: Optional[str] = None
+    # 장비의 변경 계획 전체 기준 작성자별 건수 — only_mine이어도 전체를 알려 준다
+    authors: List[PlanAuthor] = []
 
 
 class PolicyFieldCompare(BaseModel):

@@ -85,6 +85,10 @@ async def delete_by_target_policy(db: AsyncSession, device_id: int, policy_id: i
     return result.rowcount or 0
 
 
-async def clear_by_device(db: AsyncSession, device_id: int) -> None:
-    await db.execute(delete(PendingPolicyChange).where(PendingPolicyChange.device_id == device_id))
+async def clear_by_device(db: AsyncSession, device_id: int, user_id: Optional[int] = None) -> None:
+    """장비의 대기중 변경을 지운다. user_id를 주면 그 사람이 만든 것만 지운다."""
+    stmt = delete(PendingPolicyChange).where(PendingPolicyChange.device_id == device_id)
+    if user_id is not None:
+        stmt = stmt.where(PendingPolicyChange.created_by_user_id == user_id)
+    await db.execute(stmt)
     await db.commit()

@@ -28,7 +28,7 @@ import { queryKeys } from '@/api/queryKeys'
 import { diffMultiValueField, isFieldDiffEmpty } from '@/lib/policyDiff'
 import {
   listPendingChanges, addPendingChange, updatePendingChange, removePendingChange, clearPendingChanges, planBulkPolicy, getPreviewOrder,
-  cleanupOrphanNewObjects, verifyAgainstDevice, revertPolicyPendingChanges,
+  cleanupOrphanNewObjects, verifyAgainstDevice, revertPolicyPendingChanges, isOthersChange,
   type BulkPolicyPlanResponse, type PlanVsysOptions, type PreviewPolicyRow, type PolicyVerifyResult, type PendingPolicyChange,
 } from '@/api/policyBuilder'
 import { CreatePolicyModal } from '@/components/pages/policy-builder/CreatePolicyModal'
@@ -171,6 +171,8 @@ export function PoliciesPage() {
   const [showMoveDialog, setShowMoveDialog] = useState(false)
   const [planResult, setPlanResult] = useState<BulkPolicyPlanResponse | null>(null)
   const [planLoading, setPlanLoading] = useState(false)
+  // 같은 장비에 다른 사람의 변경이 섞여 있을 때, CLI를 내 변경만으로 만들지
+  const [onlyMine, setOnlyMine] = useState(false)
   const [verifyResult, setVerifyResult] = useState<PolicyVerifyResult[] | null>(null)
   const [verifyLoading, setVerifyLoading] = useState(false)
   // 편집 내용(생성/수정/삭제/이동)을 대기중 변경사항에 반영하고 그리드가 최신 배치 순서를
@@ -419,11 +421,19 @@ export function PoliciesPage() {
     setShowMoveDialog(true)
   }
 
+  const othersChanges = pendingChanges.filter((c) => c.change_type !== 'new_object' && isOthersChange(c))
+  const othersSummary = Object.entries(othersChanges.reduce<Record<string, number>>((acc, c) => {
+    const name = c.created_by_username ?? '작성자 미상'
+    acc[name] = (acc[name] ?? 0) + 1
+    return acc
+  }, {})).map(([name, n]) => `${name} ${n}건`).join(', ')
+  const useOnlyMine = onlyMine && othersChanges.length > 0
+
   const handleGenerateCli = async (options?: PlanVsysOptions) => {
     if (!editDeviceId) return
     setPlanLoading(true)
     try {
-      const result = await planBulkPolicy(editDeviceId, options)
+      const result = await planBulkPolicy(editDeviceId, { ...options, only_mine: useOnlyMine })
       setPlanResult(result)
     } catch (e) {
       toast.error(errorMessage(e, 'CLI를 생성하지 못했습니다. 변경 목록을 확인하고 다시 시도하세요.'))
@@ -447,16 +457,21 @@ export function PoliciesPage() {
 
   const handleClearPending = async () => {
     if (!editDeviceId) return
+    // 다른 사람의 변경이 섞여 있으면 내 것만 지운다 — 남의 작업을 덮어쓰지 않도록
+    const hasOthers = othersChanges.length > 0
+    const mineCount = pendingChanges.filter((c) => c.change_type !== 'new_object' && !isOthersChange(c)).length
     const ok = await confirm({
-      title: `변경 계획 ${pendingChanges.filter((c) => c.change_type !== 'new_object').length}건을 모두 취소할까요?`,
-      description: '저장된 변경 계획이 삭제되며 되돌릴 수 없습니다. 장비에는 영향이 없습니다.',
-      confirmLabel: '모두 취소', variant: 'destructive',
+      title: hasOthers ? `내 변경 ${mineCount}건을 모두 취소할까요?` : `변경 계획 ${mineCount}건을 모두 취소할까요?`,
+      description: hasOthers
+        ? `다른 사람의 변경(${othersSummary})은 그대로 둡니다. 내 변경은 삭제되며 되돌릴 수 없습니다. 장비에는 영향이 없습니다.`
+        : '저장된 변경 계획이 삭제되며 되돌릴 수 없습니다. 장비에는 영향이 없습니다.',
+      confirmLabel: hasOthers ? '내 변경 취소' : '모두 취소', variant: 'destructive',
     })
     if (!ok) return
     setApplyingChanges(true)
     try {
-      await clearPendingChanges(editDeviceId)
-      toast.success('변경 계획을 모두 초기화했습니다.')
+      await clearPendingChanges(editDeviceId, hasOthers)
+      toast.success(hasOthers ? '내 변경을 모두 취소했습니다.' : '변경 계획을 모두 초기화했습니다.')
       await refetchPendingChanges()
     } catch (e) {
       toast.error(errorMessage(e, '변경 계획을 초기화하지 못했습니다. 다시 시도하세요.'))
@@ -898,6 +913,9 @@ export function PoliciesPage() {
             onClearAll={handleClearPending}
             onVerify={handleVerifyAgainstDevice}
             onGenerate={() => handleGenerateCli()}
+            othersSummary={othersChanges.length > 0 ? othersSummary : null}
+            onlyMine={useOnlyMine}
+            onOnlyMineChange={setOnlyMine}
             verifyLoading={verifyLoading}
             planLoading={planLoading}
             loadError={pendingLoadError}
@@ -1003,7 +1021,7 @@ export function PoliciesPage() {
               <DialogTitle className="font-headline text-ds-on-surface">{planResult ? '생성된 CLI' : '실제 장비 검증 결과'}</DialogTitle>
             </DialogHeader>
             <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-4">
-              {planResult && <PlanResultPanel plan={planResult} loading={planLoading} onReplan={(o) => { void handleGenerateCli(o) }} />}
+              {planResult && <PlanResultPanel plan={planResult} loading={planLoading} onlyMine={useOnlyMine} onReplan={(o) => { void handleGenerateCli(o) }} />}
               {verifyResult && <VerifyResultPanel results={verifyResult} />}
             </div>
           </DialogContent>

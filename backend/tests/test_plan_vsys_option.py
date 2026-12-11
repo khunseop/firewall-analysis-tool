@@ -10,8 +10,8 @@ from app.api.api_v1.endpoints import policy_builder as ep
 def _run(monkeypatch, multi_vsys, request):
     policies = [SimpleNamespace(id=1, rule_name="r1", vsys="vsys2"), SimpleNamespace(id=2, rule_name="r2", vsys="vsys1")]
     changes = [
-        SimpleNamespace(id=10, change_type="delete", target_policy_id=1, payload={}, created_at=None),
-        SimpleNamespace(id=11, change_type="new_object", target_policy_id=None, created_at=None,
+        SimpleNamespace(id=10, change_type="delete", target_policy_id=1, payload={}, created_at=None, created_by_user_id=None),
+        SimpleNamespace(id=11, change_type="new_object", target_policy_id=None, created_at=None, created_by_user_id=None,
                         payload={"object_kind": "address", "name": "h1", "ip_address": "10.0.0.1"}),
     ]
 
@@ -39,7 +39,7 @@ def _run(monkeypatch, multi_vsys, request):
     monkeypatch.setattr(ep.crud.policy, "get_policy", fake_get_policy)
     monkeypatch.setattr(ep.object_gap, "find_missing_objects", fake_missing)
     monkeypatch.setattr(ep, "_load_defaults", fake_defaults)
-    return asyncio.run(ep.plan_bulk_policy(1, request, None, None))
+    return asyncio.run(ep.plan_bulk_policy(1, request, None, SimpleNamespace(id=1)))
 
 
 def test_multi_vsys_on_uses_policy_vsys_and_selected_vsys(monkeypatch):

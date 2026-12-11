@@ -2,6 +2,7 @@ import json
 from typing import Any, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import crud, schemas
@@ -43,6 +44,17 @@ async def _get_palo_alto_device(db: AsyncSession, device_id: int):
     return device
 
 
+async def _usernames(db: AsyncSession, user_ids) -> dict:
+    ids = [i for i in set(user_ids) if i is not None]
+    if not ids:
+        return {}
+    rows = await db.execute(select(User.id, User.username).where(User.id.in_(ids)))
+    return dict(rows.all())
+
+
+UNKNOWN_AUTHOR = "(작성자 미상)"
+
+
 @router.get("/{device_id}/pending-changes", response_model=List[schemas.PendingPolicyChange])
 async def list_pending_changes(
     device_id: int,
@@ -51,7 +63,15 @@ async def list_pending_changes(
 ) -> Any:
     """Policies 편집모드에서 저장된 대기중 변경사항을 전체 조회합니다(새로고침 후 그리드 복원용)."""
     await _get_palo_alto_device(db, device_id)
-    return await crud.pending_policy_change.get_by_device(db, device_id)
+    changes = await crud.pending_policy_change.get_by_device(db, device_id)
+    names = await _usernames(db, [c.created_by_user_id for c in changes])
+    return [
+        schemas.PendingPolicyChange.model_validate(c).model_copy(update={
+            "created_by_username": names.get(c.created_by_user_id, UNKNOWN_AUTHOR),
+            "is_mine": c.created_by_user_id == current_user.id,
+        })
+        for c in changes
+    ]
 
 
 @router.post("/{device_id}/pending-changes", response_model=schemas.PendingPolicyChange)
@@ -171,12 +191,13 @@ async def verify_against_device(
 @router.delete("/{device_id}/pending-changes", response_model=schemas.Msg)
 async def clear_pending_changes(
     device_id: int,
+    only_mine: bool = False,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Any:
-    """장비의 모든 대기중 변경사항을 초기화합니다."""
+    """장비의 대기중 변경사항을 초기화합니다. only_mine이면 요청한 사람이 만든 것만 지웁니다."""
     await _get_palo_alto_device(db, device_id)
-    await crud.pending_policy_change.clear_by_device(db, device_id)
+    await crud.pending_policy_change.clear_by_device(db, device_id, current_user.id if only_mine else None)
     return {"msg": "초기화되었습니다."}
 
 
@@ -224,6 +245,16 @@ async def _reference_rule_name(db: AsyncSession, reference_policy_id: Optional[i
     return reference_policy.rule_name
 
 
+async def _plan_authors(db: AsyncSession, changes, my_id: int) -> List[schemas.PlanAuthor]:
+    counts: dict = {}
+    for c in changes:
+        if c.change_type != "new_object":
+            counts[c.created_by_user_id] = counts.get(c.created_by_user_id, 0) + 1
+    names = await _usernames(db, counts.keys())
+    authors = [schemas.PlanAuthor(username=names.get(uid, UNKNOWN_AUTHOR), count=n, is_me=uid == my_id) for uid, n in counts.items()]
+    return sorted(authors, key=lambda a: (not a.is_me, a.username))
+
+
 @router.post("/{device_id}/plan", response_model=schemas.BulkPolicyPlanResponse)
 async def plan_bulk_policy(
     device_id: int,
@@ -239,7 +270,9 @@ async def plan_bulk_policy(
     device = await _get_palo_alto_device(db, device_id)
     warnings: list = []
 
-    changes = await crud.pending_policy_change.get_by_device(db, device_id)
+    all_changes = await crud.pending_policy_change.get_by_device(db, device_id)
+    authors = await _plan_authors(db, all_changes, current_user.id)
+    changes = [c for c in all_changes if c.created_by_user_id == current_user.id] if request.only_mine else all_changes
     create_changes = sort_create_changes([c for c in changes if c.change_type == "create"])
     object_changes = [c for c in changes if c.change_type == "new_object"]
     modify_changes = sort_modify_changes([c for c in changes if c.change_type == "modify"])
@@ -465,4 +498,5 @@ async def plan_bulk_policy(
         vsys=selected_vsys,
         available_vsys=available_vsys,
         device_multi_vsys=device.multi_vsys,
+        authors=authors,
     )

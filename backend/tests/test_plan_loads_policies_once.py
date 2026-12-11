@@ -23,7 +23,7 @@ def test_plan_with_many_moves_loads_policies_once(monkeypatch):
     policies = [_policy(i) for i in range(1, 51)]
     moves = [
         SimpleNamespace(id=100 + i, change_type="move", target_policy_id=i, client_key=f"k-1-{i}",
-                        payload={"position": "top"}, created_at=None)
+                        payload={"position": "top"}, created_at=None, created_by_user_id=None)
         for i in range(1, 21)
     ]
     loads = {"n": 0}
@@ -60,7 +60,7 @@ def test_plan_with_many_moves_loads_policies_once(monkeypatch):
     monkeypatch.setattr(ep, "_reference_rule_name", fake_ref)
     monkeypatch.setattr(ia, "_find_conflicts", lambda real, virtual, index: [])
 
-    result = asyncio.run(ep.plan_bulk_policy(1, schemas.BulkPolicyPlanRequest(), None, None))
+    result = asyncio.run(ep.plan_bulk_policy(1, schemas.BulkPolicyPlanRequest(), None, SimpleNamespace(id=1)))
 
     assert len(result.move_commands) == 20
     assert loads["n"] == 1

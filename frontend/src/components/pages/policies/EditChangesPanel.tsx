@@ -1,5 +1,5 @@
-import { RotateCcw, Terminal, ShieldCheck, Undo2, X, PanelRightClose, AlertTriangle } from 'lucide-react'
-import { sortCreatesInPasteOrder, type PendingPolicyChange } from '@/api/policyBuilder'
+import { RotateCcw, Terminal, ShieldCheck, Undo2, X, PanelRightClose, AlertTriangle, Users } from 'lucide-react'
+import { sortCreatesInPasteOrder, isOthersChange, type PendingPolicyChange } from '@/api/policyBuilder'
 import { Button } from '@/components/ui/button'
 import { EditActionMenu } from '@/components/pages/policy-builder/EditActionMenu'
 import { PENDING_STATUS_META, type PendingStatus } from './policyCellUtils'
@@ -35,7 +35,7 @@ function describeChange(c: PendingPolicyChange, nameById: Map<number, string>) {
 export function EditChangesPanel({
   deviceName, changes, nameById, counts, selectedCount,
   canUndo, onUndo, onRevertChange, onJumpTo, onClearAll, onVerify, onGenerate, verifyLoading, planLoading,
-  loadError, risk, onCollapse, menuProps,
+  loadError, risk, onCollapse, menuProps, othersSummary, onlyMine, onOnlyMineChange,
 }: {
   deviceName: string
   changes: PendingPolicyChange[]
@@ -55,11 +55,17 @@ export function EditChangesPanel({
   risk: 'loading' | 'error' | { conflicts: number; warnings: number } | null
   onCollapse: () => void
   menuProps: React.ComponentProps<typeof EditActionMenu>
+  /** 다른 사람이 올린 변경 요약("lee 3건") — 없으면 null */
+  othersSummary: string | null
+  onlyMine: boolean
+  onOnlyMineChange: (v: boolean) => void
 }) {
   const visible = sortCreatesInPasteOrder(changes).filter((c) => c.change_type !== 'new_object')
   // 붙여넣은 순서를 눈으로 검증할 수 있도록 생성 항목에만 1부터 순번을 붙인다.
   const createRank = new Map(visible.filter((c) => c.change_type === 'create').map((c, i) => [c.id, i + 1]))
   const total = visible.length
+  const mineTotal = visible.filter((c) => !isOthersChange(c)).length
+  const cliCount = onlyMine ? mineTotal : total
   const chips = (Object.keys(TYPE_META) as (keyof PendingCounts)[])
     .filter((k) => counts[k] > 0)
 
@@ -95,11 +101,23 @@ export function EditChangesPanel({
           variant="gradient"
           size="auto"
           onClick={onGenerate}
-          disabled={total === 0 || planLoading}
+          disabled={cliCount === 0 || planLoading}
           className="w-full justify-center gap-1.5 px-4 py-2 text-13 font-bold rounded-md"
         >
-          <Terminal className="w-3.5 h-3.5" /> {planLoading ? 'CLI 생성 중…' : `CLI 생성 (${total}건)`}
+          <Terminal className="w-3.5 h-3.5" /> {planLoading ? 'CLI 생성 중…' : `CLI 생성 (${onlyMine ? '내 변경 ' : ''}${cliCount}건)`}
         </Button>
+        {othersSummary && (
+          <div className="rounded-md bg-ds-surface-container-low px-2.5 py-2 text-11 text-ds-on-surface-variant space-y-1.5">
+            <p className="flex items-start gap-1.5">
+              <Users className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden="true" />
+              <span>이 장비에는 다른 사람의 변경도 있습니다: <span className="font-semibold text-ds-on-surface">{othersSummary}</span></span>
+            </p>
+            <label className="flex items-center gap-1.5 cursor-pointer text-ds-on-surface">
+              <input type="checkbox" checked={onlyMine} onChange={(e) => onOnlyMineChange(e.target.checked)} className="accent-ds-tertiary" />
+              CLI는 내 변경만으로 생성
+            </label>
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -113,10 +131,11 @@ export function EditChangesPanel({
           <button
             type="button"
             onClick={onClearAll}
-            disabled={total === 0}
+            disabled={mineTotal === 0}
+            title={othersSummary ? '내가 만든 변경만 취소합니다. 다른 사람의 변경은 그대로 둡니다.' : undefined}
             className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-ds-error rounded-md hover:bg-ds-error/10 disabled:opacity-40 transition-colors"
           >
-            <RotateCcw className="w-3.5 h-3.5" /> 전체 취소
+            <RotateCcw className="w-3.5 h-3.5" /> {othersSummary ? '내 변경 취소' : '전체 취소'}
           </button>
         </div>
       </div>
@@ -180,7 +199,11 @@ export function EditChangesPanel({
                     {createRank.has(c.id) && <span className="mr-1 font-normal tabular-nums text-ds-on-surface-variant">#{createRank.get(c.id)}</span>}
                     {name}
                   </span>
-                  {detail && <span className="block text-11 text-ds-on-surface-variant truncate">{detail}</span>}
+                  {(detail || isOthersChange(c)) && (
+                    <span className="block text-11 text-ds-on-surface-variant truncate">
+                      {[detail, isOthersChange(c) ? `${c.created_by_username ?? '작성자 미상'} 작성` : ''].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
                 </span>
               </button>
               <button
