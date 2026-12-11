@@ -2,14 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Play, FolderPlus, Search, ChevronLeft, ChevronRight, AlertTriangle } from 'lucide-react'
+import { Play, FolderPlus, Search, ChevronLeft, ChevronRight, AlertTriangle, FileSpreadsheet, Loader2 } from 'lucide-react'
 import { Select as ShadSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { ActionMenu } from '@/components/shared/ActionMenu'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
-import { deleteAnalysisTask, type AnalysisTaskListItem } from '@/api/analysis'
+import { deleteAnalysisTask, downloadCheckReport, type AnalysisTaskListItem } from '@/api/analysis'
+import { useExportAction } from '@/hooks/useExportAction'
+import { errorMessage } from '@/lib/errorMessage'
 import { deleteAnalysisProject, type AnalysisProject } from '@/api/analysisProjects'
 import { queryKeys } from '@/api/queryKeys'
 import { formatDate } from '@/lib/utils'
@@ -38,6 +40,7 @@ export function AnalysisListPage() {
   const location = useLocation()
   const queryClient = useQueryClient()
   const { confirm, ConfirmDialogElement } = useConfirm()
+  const report = useExportAction()
   const [startOpen, setStartOpen] = useState(false)
   const [startInitial, setStartInitial] = useState<StartAnalysisInitial | null>(null)
   const [projectModuleType, setProjectModuleType] = useState<string | null>(null)
@@ -143,6 +146,21 @@ export function AnalysisListPage() {
         description={history.isLoading ? undefined : description}
         actions={
           <>
+            <Button
+              variant="subtle"
+              disabled={report.busy}
+              title="장비마다 분석별 마지막 결과를 엑셀 하나로 받습니다 (분석을 다시 실행하지 않음)"
+              onClick={() => report.run(async () => {
+                try {
+                  await downloadCheckReport()
+                } catch (e) {
+                  toast.error(errorMessage(e, '점검 보고서를 만들지 못했습니다.'))
+                }
+              })}
+            >
+              {report.busy ? <Loader2 className="!w-3.5 !h-3.5 animate-spin" /> : <FileSpreadsheet className="!w-3.5 !h-3.5" />}
+              점검 보고서
+            </Button>
             {projectItems.length === 1 ? (
               <Button variant="subtle" onClick={projectItems[0].onSelect}>
                 <FolderPlus className="!w-3.5 !h-3.5" />{projectItems[0].label}
