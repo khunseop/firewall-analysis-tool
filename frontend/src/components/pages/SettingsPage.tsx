@@ -21,7 +21,11 @@ const TABS: { key: Tab; label: string }[] = [
 ]
 
 export function SettingsPage() {
-  const [activeTab, setActiveTab] = useState<Tab>('general')
+  // ?tab=deletion_workflow처럼 다른 화면(대시보드 할 일)에서 탭을 지정해 들어올 수 있다
+  const [activeTab, setActiveTab] = useState<Tab>(() => {
+    const requested = new URLSearchParams(window.location.search).get('tab')
+    return TABS.some((t) => t.key === requested) ? (requested as Tab) : 'general'
+  })
   const { confirm, ConfirmDialogElement } = useConfirm()
   const dirtyRef = useRef(false)
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({})

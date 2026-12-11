@@ -257,6 +257,14 @@ export const verifyAgainstDevice = async (deviceId: number): Promise<PolicyVerif
   return res.data
 }
 
+export interface PendingSummaryRow { device_id: number; device_name: string; mine: number; others: number }
+
+/** 변경 계획이 남아 있는 장비마다 내 변경·다른 사람 변경 건수 */
+export const getPendingSummary = async (): Promise<PendingSummaryRow[]> => {
+  const res = await apiClient.get<PendingSummaryRow[]>('/policy-builder/pending-summary')
+  return res.data
+}
+
 export const planBulkPolicy = async (
   deviceId: number,
   payload: PlanVsysOptions = {},

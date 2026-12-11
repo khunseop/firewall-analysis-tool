@@ -126,6 +126,14 @@ class PreviewPolicyRow(BaseModel):
     pending_status: Optional[Literal["new", "modified", "deleted", "moved"]] = None
 
 
+class PendingSummaryRow(BaseModel):
+    """장비별 편집모드 변경 계획 건수 — 대시보드 '할 일'용 (신규 오브젝트 제외)."""
+    device_id: int
+    device_name: str
+    mine: int
+    others: int
+
+
 class PlanAuthor(BaseModel):
     """이 장비 변경 계획에 변경을 올린 사람별 건수(신규 오브젝트 제외)."""
     username: str

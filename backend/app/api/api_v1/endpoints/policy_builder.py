@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import crud, schemas
 from app.core.auth import get_current_user
 from app.db.session import get_db
+from app.models.device import Device
+from app.models.pending_policy_change import PendingPolicyChange
 from app.models.user import User
 from app.services.policy_builder import object_gap
 from app.services.policy_compare import compare_policies
@@ -53,6 +55,24 @@ async def _usernames(db: AsyncSession, user_ids) -> dict:
 
 
 UNKNOWN_AUTHOR = "(작성자 미상)"
+
+
+@router.get("/pending-summary", response_model=List[schemas.PendingSummaryRow])
+async def pending_summary(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """변경 계획이 남아 있는 장비마다 내 변경·다른 사람 변경 건수. 장비에 반영하지 않은 채 잊힌 계획을 찾는 용도."""
+    rows = await db.execute(
+        select(PendingPolicyChange.device_id, Device.name, PendingPolicyChange.created_by_user_id)
+        .join(Device, Device.id == PendingPolicyChange.device_id)
+        .where(PendingPolicyChange.change_type != "new_object")
+    )
+    summary: dict = {}
+    for device_id, device_name, user_id in rows:
+        s = summary.setdefault(device_id, {"device_id": device_id, "device_name": device_name, "mine": 0, "others": 0})
+        s["mine" if user_id == current_user.id else "others"] += 1
+    return [schemas.PendingSummaryRow(**s) for s in sorted(summary.values(), key=lambda s: (-s["mine"], s["device_name"]))]
 
 
 @router.get("/{device_id}/pending-changes", response_model=List[schemas.PendingPolicyChange])

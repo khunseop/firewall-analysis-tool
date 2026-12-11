@@ -3,6 +3,9 @@ export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
+      // 기본 투명도 단계(5 간격)에 없는 값 — 코드가 /3·/4·/8·/12를 쓰는데 클래스가 생성되지 않아
+      // 불투명 기본색으로 그려지고 있었다 (예: divide-ds-outline-variant/8이 진한 회색 선)
+      opacity: { 3: '0.03', 4: '0.04', 8: '0.08', 12: '0.12' },
       fontFamily: {
         sans: ['Pretendard', 'Inter', 'system-ui', 'sans-serif'],
         headline: ['Manrope', 'Pretendard', 'sans-serif'],

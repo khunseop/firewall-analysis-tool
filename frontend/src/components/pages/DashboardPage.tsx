@@ -20,6 +20,7 @@ import { DeviceSelectorSingle } from '@/components/shared/DeviceSelector'
 import { queryKeys } from '@/api/queryKeys'
 import { STATUS_CONFIG, STATUS_ORDER, VENDOR_BADGE } from '@/components/pages/devices/constants'
 import { AttentionPanel } from './dashboard/AttentionPanel'
+import { TodoPanel } from './dashboard/TodoPanel'
 import { computeAttention, problemRank, transformDeviceStats, type DeviceRow } from './dashboard/dashboardModel'
 
 const CATEGORY_OPTIONS: { value: ChangeStatCategory; label: string }[] = [
@@ -361,6 +362,9 @@ export function DashboardPage() {
       {!isLoading && !failedWithoutData && (
         <AttentionPanel groups={attentionGroups} totalDevices={rowData.length} healthyCount={healthyCount} onFocus={focusDevices} staleSince={isError ? updatedLabel : null} />
       )}
+
+      {/* 장비 상태와 따로 조회 — 장비 통계 조회가 실패해도 사람의 할 일은 보인다 */}
+      <TodoPanel />
 
       {/* 장비 현황 테이블 — 조회에 실패했다면 "등록된 장비가 없습니다"로 오인되지 않도록 아예 그리지 않는다 */}
       {!failedWithoutData && (

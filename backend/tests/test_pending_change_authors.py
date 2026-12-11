@@ -95,3 +95,13 @@ def test_plan_includes_everyone_by_default_and_reports_authors(monkeypatch):
 def test_plan_only_mine_excludes_other_users_changes(monkeypatch):
     r = _plan(monkeypatch, schemas.BulkPolicyPlanRequest(only_mine=True), 1)
     assert [c.command for c in r.delete_commands] == ["delete rulebase security rules r1"]
+
+
+def test_pending_summary_counts_mine_and_others_per_device():
+    async def fn(db, me, other):
+        # 신규 오브젝트는 정책 변경을 따라오는 부속이라 세지 않는다
+        await crud.pending_policy_change.create(
+            db, 1, schemas.PendingPolicyChangeCreate(change_type="new_object", client_key="o", payload={"name": "h"}), me.id)
+        rows = await ep.pending_summary(db, me)
+        return [(r.device_id, r.device_name, r.mine, r.others) for r in rows]
+    assert _with_db(fn) == [(1, "FW", 1, 2)]

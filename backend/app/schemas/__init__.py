@@ -22,6 +22,6 @@ from .policy_builder import (
     NewObjectSpec, NewPolicyRow, MoveTarget,
     ObjectGapItem, ObjectGapCheckRequest, ObjectGapCheckResponse,
     BulkPolicyPlanRequest, GeneratedCommand, InsertionConflict, PreviewRow, PreviewPolicyRow,
-    BulkPolicyPlanResponse, PlanAuthor, PolicyFieldCompare, PolicyVerifyResult,
+    BulkPolicyPlanResponse, PlanAuthor, PendingSummaryRow, PolicyFieldCompare, PolicyVerifyResult,
 )
 from .policy_compare import PolicyCompareRequest, PolicyCompareResult
