@@ -11,6 +11,7 @@ from sqlalchemy.future import select
 from sqlalchemy import desc
 from app.services.policy_export import build_policy_export
 from app.services.policy_indexer import rebuild_policy_indices
+from app.services.request_check import check_request
 from app.services.live_policy_diff import get_live_running_candidate_diff, LivePolicyDiffError
 from app.models.change_log import ChangeLog
 from app.models.sync_history import SyncHistory
@@ -105,6 +106,14 @@ async def referenced_object_names(db: AsyncSession, device_ids: List[int], polic
             ).distinct()
             found.update((await db.execute(q)).scalars().all())
     return found
+
+
+@router.post("/request-check")
+async def request_check(req: schemas.RequestCheckRequest, db: AsyncSession = Depends(get_db)):
+    """정책 신청 사전 검토: 조합마다 장비별로 그 트래픽을 통째로 포함하는 가장 위 정책."""
+    if not req.device_ids:
+        raise HTTPException(status_code=400, detail="장비를 선택하세요.")
+    return await check_request(db, req.device_ids, req.sources, req.destinations, req.services)
 
 
 @router.post("/policies/export")

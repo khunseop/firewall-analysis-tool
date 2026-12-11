@@ -129,6 +129,14 @@ class PolicySearchResponse(BaseModel):
     valid_object_names: List[str]
 
 
+class RequestCheckRequest(BaseModel):
+    """정책 신청 사전 검토 — 값은 콤마·줄바꿈으로 여러 개. 서비스가 비면 any."""
+    device_ids: List[int]
+    sources: List[str]
+    destinations: List[str]
+    services: List[str] = []
+
+
 # Response schema for policy count
 class PolicyCountResponse(BaseModel):
     total: int

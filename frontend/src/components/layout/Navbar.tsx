@@ -20,6 +20,7 @@ const NAV_GROUPS: { to: string; label: string; end?: boolean }[][] = [
   [
     { to: '/analysis', label: '분석' },
     { to: '/policy-diff', label: '정책 비교' },
+    { to: '/request-check', label: '신청 검토' },
   ],
   [{ to: '/schedules', label: '스케줄' }],
 ]
