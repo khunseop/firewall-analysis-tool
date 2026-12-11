@@ -55,7 +55,12 @@ class ObjectGapCheckResponse(BaseModel):
 
 class BulkPolicyPlanRequest(BaseModel):
     """Policies 편집모드의 '대기중 변경사항'을 모두 모아 CLI를 생성할 때 쓰는 요청. vsys 외에는 DB의
-    PendingPolicyChange 레코드에서 읽어온다."""
+    PendingPolicyChange 레코드에서 읽어온다.
+
+    include_vsys: 명령에 `vsys <이름>`을 넣을지. None이면 장비의 multi-vsys 값(on이면 포함)을 따른다.
+    vsys: 신규 정책·오브젝트를 만들 vsys. None이면 장비 정책의 vsys 중 vsys1 우선(없으면 첫 번째).
+    기존 정책 수정·삭제·이동·비활성화는 항상 그 정책 자신의 vsys를 쓴다."""
+    include_vsys: Optional[bool] = None
     vsys: Optional[str] = None
 
 
@@ -131,6 +136,11 @@ class BulkPolicyPlanResponse(BaseModel):
     preview_before: List[PreviewRow]
     preview_after: List[PreviewRow]
     warnings: List[str]
+    # 실제로 적용된 vsys 옵션 — 화면의 체크박스·선택 상자 초기값으로 쓴다.
+    include_vsys: bool = False
+    vsys: Optional[str] = None
+    available_vsys: List[str] = []
+    device_multi_vsys: Optional[str] = None
 
 
 class PolicyFieldCompare(BaseModel):

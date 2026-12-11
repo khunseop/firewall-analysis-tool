@@ -73,6 +73,7 @@
 - **결과 표·Excel에 후보만 표시**를 켜면 표와 Excel 내보내기가 후보만 담습니다.
 - **요약 복사**는 `NG정책 + Hit 0 + 생성일 90일 이상: 20건` 형식의 문구를 복사합니다.
 - **삭제 명령 다운로드**: Palo Alto는 `delete rulebase security rules` 명령(commit은 주석)을, NGF는 CLI가 없어 삭제할 정책 ID 목록을 받습니다.
+- Palo Alto는 **명령에 vsys 포함** 체크박스로 `delete vsys <vsys> rulebase …` 형식을 고릅니다. 기본값은 장비 상세정보의 Multi-vsys 값(on이면 포함)입니다.
 
 ## 설정
 

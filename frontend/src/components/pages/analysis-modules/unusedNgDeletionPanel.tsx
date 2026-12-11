@@ -13,6 +13,11 @@ export function UnusedNgDeletionPanel({ results, device, onFilteredChange }: Res
   const [minElapsed, setMinElapsed] = useState<number>(90)
   const [minUnusedDays, setMinUnusedDays] = useState<number>(NEVER_HIT_UNUSED_DAYS)
   const [applied, setApplied] = useState(false)
+  const isPaloAlto = device?.vendor?.toLowerCase() === 'paloalto'
+  const multiVsys = (device?.multi_vsys ?? '').toLowerCase()
+  // 기본값은 장비 multi-vsys 값(on이면 포함). 사용자가 직접 바꾸면 그 값을 쓴다.
+  const [includeVsysOverride, setIncludeVsysOverride] = useState<boolean | null>(null)
+  const includeVsys = includeVsysOverride ?? multiVsys === 'on'
 
   const unusedBase = useMemo(
     () => results.filter((r) => isBaseTarget(r) && isUnused(r, minUnusedDays)),
@@ -43,7 +48,7 @@ export function UnusedNgDeletionPanel({ results, device, onFilteredChange }: Res
 
   const downloadScript = () => {
     if (!device) return
-    const content = buildDeleteScript(candidates, device, condition)
+    const content = buildDeleteScript(candidates, device, condition, includeVsys)
     saveBlob(new Blob([content], { type: 'text/plain' }), `삭제명령_미사용NG_${device.name}_${minElapsed}일.txt`)
   }
 
@@ -98,7 +103,16 @@ export function UnusedNgDeletionPanel({ results, device, onFilteredChange }: Res
 
       <div className="flex items-center justify-between gap-4 pt-1">
         <p className="text-13 text-ds-on-surface"><span className="font-semibold">{shareText}</span></p>
-        <div className="flex gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          {isPaloAlto && (
+            <label
+              className="flex items-center gap-1.5 text-xs text-ds-on-surface cursor-pointer mr-1"
+              title={multiVsys === 'on' || multiVsys === 'off' ? `장비 multi-vsys: ${multiVsys}` : '장비 multi-vsys 값 미확인 — 장비 정보에서 확인하세요'}
+            >
+              <input type="checkbox" checked={includeVsys} onChange={(e) => setIncludeVsysOverride(e.target.checked)} />
+              명령에 vsys 포함{multiVsys !== 'on' && multiVsys !== 'off' ? ' (장비 값 미확인)' : ''}
+            </label>
+          )}
           <Button variant="subtle" size="auto" onClick={() => { void copyShare() }} className="px-3 py-1.5 text-xs font-semibold rounded-lg gap-1.5">
             <Copy className="w-3.5 h-3.5" aria-hidden="true" />요약 복사
           </Button>

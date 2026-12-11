@@ -29,7 +29,7 @@ import { diffMultiValueField, isFieldDiffEmpty } from '@/lib/policyDiff'
 import {
   listPendingChanges, addPendingChange, updatePendingChange, removePendingChange, clearPendingChanges, planBulkPolicy, getPreviewOrder,
   cleanupOrphanNewObjects, verifyAgainstDevice, revertPolicyPendingChanges,
-  type BulkPolicyPlanResponse, type PreviewPolicyRow, type PolicyVerifyResult, type PendingPolicyChange,
+  type BulkPolicyPlanResponse, type PlanVsysOptions, type PreviewPolicyRow, type PolicyVerifyResult, type PendingPolicyChange,
 } from '@/api/policyBuilder'
 import { CreatePolicyModal } from '@/components/pages/policy-builder/CreatePolicyModal'
 import { NewPolicyFormModal } from '@/components/pages/policy-builder/NewPolicyFormModal'
@@ -419,11 +419,11 @@ export function PoliciesPage() {
     setShowMoveDialog(true)
   }
 
-  const handleGenerateCli = async () => {
+  const handleGenerateCli = async (options?: PlanVsysOptions) => {
     if (!editDeviceId) return
     setPlanLoading(true)
     try {
-      const result = await planBulkPolicy(editDeviceId)
+      const result = await planBulkPolicy(editDeviceId, options)
       setPlanResult(result)
     } catch (e) {
       toast.error(errorMessage(e, 'CLI를 생성하지 못했습니다. 변경 목록을 확인하고 다시 시도하세요.'))
@@ -897,7 +897,7 @@ export function PoliciesPage() {
             onJumpTo={jumpToRow}
             onClearAll={handleClearPending}
             onVerify={handleVerifyAgainstDevice}
-            onGenerate={handleGenerateCli}
+            onGenerate={() => handleGenerateCli()}
             verifyLoading={verifyLoading}
             planLoading={planLoading}
             loadError={pendingLoadError}
@@ -1003,7 +1003,7 @@ export function PoliciesPage() {
               <DialogTitle className="font-headline text-ds-on-surface">{planResult ? '생성된 CLI' : '실제 장비 검증 결과'}</DialogTitle>
             </DialogHeader>
             <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-4">
-              {planResult && <PlanResultPanel plan={planResult} />}
+              {planResult && <PlanResultPanel plan={planResult} loading={planLoading} onReplan={(o) => { void handleGenerateCli(o) }} />}
               {verifyResult && <VerifyResultPanel results={verifyResult} />}
             </div>
           </DialogContent>

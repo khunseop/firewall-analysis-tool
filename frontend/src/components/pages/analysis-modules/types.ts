@@ -13,7 +13,7 @@ export interface QuickModuleParamsContext {
 /** 결과 상단 모듈 전용 패널의 props. onFilteredChange로 행을 넘기면 결과 표·Excel이 그 행만 보여주고, null이면 전체. */
 export interface ResultPanelProps {
   results: Record<string, unknown>[]
-  device?: { name: string; vendor: string }
+  device?: { name: string; vendor: string; multi_vsys?: string | null }
   onFilteredChange: (rows: Record<string, unknown>[] | null) => void
 }
 

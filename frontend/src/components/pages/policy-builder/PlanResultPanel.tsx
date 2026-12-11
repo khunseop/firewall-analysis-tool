@@ -1,7 +1,7 @@
 import { Copy, AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
-import type { BulkPolicyPlanResponse, GeneratedCommand, PolicyVerifyResult } from '@/api/policyBuilder'
+import type { BulkPolicyPlanResponse, GeneratedCommand, PlanVsysOptions, PolicyVerifyResult } from '@/api/policyBuilder'
 
 // HTTP(비보안 컨텍스트)로 접속한 경우 navigator.clipboard 자체가 존재하지 않아
 // execCommand 폴백이 필요하다. 이 버튼은 Radix Dialog(포커스 트랩) 안에 있으므로
@@ -88,7 +88,47 @@ function CommandSection({ title, commands }: { title: string; commands: Generate
   )
 }
 
-export function PlanResultPanel({ plan }: { plan: BulkPolicyPlanResponse }) {
+/** 명령에 vsys를 넣을지(기본: 장비 multi-vsys 값)와 신규 정책·오브젝트를 만들 vsys를 고른다. 바꾸면 CLI를 다시 만든다. */
+function VsysOptions({ plan, loading, onReplan }: {
+  plan: BulkPolicyPlanResponse; loading: boolean; onReplan: (o: PlanVsysOptions) => void
+}) {
+  const multi = (plan.device_multi_vsys ?? '').toLowerCase()
+  const deviceHint = multi === 'on' ? '장비 multi-vsys: on' : multi === 'off' ? '장비 multi-vsys: off' : '장비 multi-vsys 값 미확인 — 장비 정보에서 확인하세요'
+  const vsysChoices = plan.available_vsys.length > 0 ? plan.available_vsys : [plan.vsys ?? 'vsys1']
+  return (
+    <div className="flex items-center gap-4 flex-wrap rounded-md border border-ds-outline-variant/30 px-3 py-2">
+      <label className="flex items-center gap-2 text-xs text-ds-on-surface cursor-pointer">
+        <input
+          type="checkbox"
+          checked={plan.include_vsys}
+          disabled={loading}
+          onChange={(e) => onReplan({ include_vsys: e.target.checked, vsys: plan.vsys ?? undefined })}
+        />
+        명령에 vsys 포함
+      </label>
+      {plan.include_vsys && (
+        <label className="flex items-center gap-2 text-xs text-ds-on-surface">
+          신규 정책·오브젝트 vsys
+          <select
+            value={plan.vsys ?? ''}
+            disabled={loading}
+            onChange={(e) => onReplan({ include_vsys: true, vsys: e.target.value })}
+            className="h-7 px-2 text-xs bg-ds-surface-container-low border border-ds-outline-variant/30 rounded-md"
+          >
+            {vsysChoices.map((v) => <option key={v} value={v}>{v}</option>)}
+          </select>
+        </label>
+      )}
+      <span className="text-11 text-ds-on-surface-variant">
+        {deviceHint}{plan.include_vsys ? ' · 기존 정책 수정·삭제·이동은 각 정책의 vsys를 씁니다' : ''}
+      </span>
+    </div>
+  )
+}
+
+export function PlanResultPanel({ plan, loading, onReplan }: {
+  plan: BulkPolicyPlanResponse; loading: boolean; onReplan: (o: PlanVsysOptions) => void
+}) {
   // 오브젝트 생성 → 정책 생성/수정/삭제 → 이동 순서는 CLI를 그대로 순서대로 붙여넣어도
   // 참조 오류 없이 동작하도록 맞춘 순서다 — "전체 복사"도 같은 순서를 따른다.
   const allSections = [
@@ -99,6 +139,7 @@ export function PlanResultPanel({ plan }: { plan: BulkPolicyPlanResponse }) {
 
   return (
     <div className="space-y-4">
+      <VsysOptions plan={plan} loading={loading} onReplan={onReplan} />
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <p className="text-xs text-ds-on-surface-variant">
           총 {allSuccessCommands.length}건의 명령어

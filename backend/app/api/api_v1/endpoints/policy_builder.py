@@ -236,8 +236,7 @@ async def plan_bulk_policy(
     부족한 오브젝트 생성 CLI, 정책 생성/수정/삭제/이동 CLI를 만들고, 삽입·재배치 시
     충돌 여부와 배치 미리보기를 반환합니다.
     """
-    await _get_palo_alto_device(db, device_id)
-    vsys = request.vsys
+    device = await _get_palo_alto_device(db, device_id)
     warnings: list = []
 
     changes = await crud.pending_policy_change.get_by_device(db, device_id)
@@ -261,6 +260,15 @@ async def plan_bulk_policy(
     # 삽입 충돌 검증/이동 명령 생성 대상에서 제외하고 경고로 알린다.
     existing_active_policies = await crud.policy.get_all_active_policies_by_device(db, device_id)
     existing_rule_names = {p.rule_name for p in existing_active_policies}
+
+    # vsys 옵션: 포함 여부는 요청값 > 장비 multi-vsys 값. 신규 생성은 선택 vsys, 기존 정책 변경은 그 정책의 vsys.
+    available_vsys = sorted({p.vsys for p in existing_active_policies if p.vsys})
+    include_vsys = request.include_vsys if request.include_vsys is not None else (device.multi_vsys or "").lower() == "on"
+    selected_vsys = request.vsys or ("vsys1" if "vsys1" in available_vsys or not available_vsys else available_vsys[0])
+    vsys = selected_vsys if include_vsys else None
+
+    def _policy_vsys(policy) -> Optional[str]:
+        return (policy.vsys or selected_vsys) if include_vsys else None
     duplicate_rule_names = {row.rule_name for row in new_policies if row.rule_name in existing_rule_names}
     for name in sorted(duplicate_rule_names):
         warnings.append(
@@ -391,7 +399,7 @@ async def plan_bulk_policy(
         warnings.extend(move_warnings)
 
         reference_rule_name = await _reference_rule_name(db, move_target.reference_policy_id)
-        command, error = generate_move_command(target_policy.rule_name, move_target, reference_rule_name, vsys)
+        command, error = generate_move_command(target_policy.rule_name, move_target, reference_rule_name, _policy_vsys(target_policy))
         move_commands.append(schemas.GeneratedCommand(row_index=c.id, kind="move", command=command, error=error))
 
     # --- 기존 정책 수정 (modify: set append + delete) ---
@@ -403,11 +411,11 @@ async def plan_bulk_policy(
             continue
         has_added_values = any((diff or {}).get("added") for diff in (c.payload or {}).values())
         if has_added_values:
-            command, error, counts = generate_field_append_command(target_policy.rule_name, c.payload, vsys)
+            command, error, counts = generate_field_append_command(target_policy.rule_name, c.payload, _policy_vsys(target_policy))
             modify_commands.append(schemas.GeneratedCommand(row_index=c.id, kind="modify", command=command, error=error, counts=counts or None))
         for field, diff in (c.payload or {}).items():
             for value in diff.get("removed", []):
-                del_command, del_error = generate_field_delete_command(target_policy.rule_name, field, value, vsys)
+                del_command, del_error = generate_field_delete_command(target_policy.rule_name, field, value, _policy_vsys(target_policy))
                 modify_commands.append(schemas.GeneratedCommand(row_index=c.id, kind="modify", command=del_command, error=del_error))
 
     # --- 기존 정책 삭제 (delete) ---
@@ -417,7 +425,7 @@ async def plan_bulk_policy(
         if not target_policy:
             warnings.append(f"삭제 대상 정책(ID {c.target_policy_id})을 찾을 수 없어 건너뜁니다.")
             continue
-        command, error = generate_rule_delete_command(target_policy.rule_name, vsys)
+        command, error = generate_rule_delete_command(target_policy.rule_name, _policy_vsys(target_policy))
         delete_commands.append(schemas.GeneratedCommand(row_index=c.id, kind="delete", command=command, error=error))
 
     # --- 기존 정책 비활성화/활성화 (disable) --- 같은 정책은 마지막 변경만 반영
@@ -431,7 +439,7 @@ async def plan_bulk_policy(
         if not target_policy:
             warnings.append(f"비활성화 대상 정책(ID {c.target_policy_id})을 찾을 수 없어 건너뜁니다.")
             continue
-        command, error = generate_rule_disable_command(target_policy.rule_name, bool((c.payload or {}).get("disabled", True)), vsys)
+        command, error = generate_rule_disable_command(target_policy.rule_name, bool((c.payload or {}).get("disabled", True)), _policy_vsys(target_policy))
         disable_commands.append(schemas.GeneratedCommand(row_index=c.id, kind="disable", command=command, error=error))
     if disable_commands:
         warnings.append(
@@ -453,4 +461,8 @@ async def plan_bulk_policy(
         # "신규 정책끼리는 서로 충돌 여부를 검사하지 않습니다" 같은 고정 안내문이 이동/생성 건마다
         # analyze_insertion 호출 횟수만큼 반복 추가되므로, 동일 문구는 한 번만 보이도록 중복 제거한다.
         warnings=list(dict.fromkeys(warnings)),
+        include_vsys=include_vsys,
+        vsys=selected_vsys,
+        available_vsys=available_vsys,
+        device_multi_vsys=device.multi_vsys,
     )

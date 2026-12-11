@@ -74,6 +74,17 @@ export interface BulkPolicyPlanResponse {
   preview_before: PreviewRow[]
   preview_after: PreviewRow[]
   warnings: string[]
+  /** 실제로 적용된 vsys 옵션 (명령에 vsys 포함 여부 / 신규 생성 vsys / 장비 정책의 vsys 목록 / 장비 multi-vsys 값) */
+  include_vsys: boolean
+  vsys: string | null
+  available_vsys: string[]
+  device_multi_vsys: string | null
+}
+
+/** CLI 생성 옵션. 생략하면 백엔드가 장비 multi-vsys 값으로 기본값을 정한다. */
+export interface PlanVsysOptions {
+  include_vsys?: boolean
+  vsys?: string
 }
 
 export interface PreviewPolicyRow {
@@ -237,7 +248,7 @@ export const verifyAgainstDevice = async (deviceId: number): Promise<PolicyVerif
 
 export const planBulkPolicy = async (
   deviceId: number,
-  payload: { vsys?: string } = {},
+  payload: PlanVsysOptions = {},
 ): Promise<BulkPolicyPlanResponse> => {
   const res = await apiClient.post<BulkPolicyPlanResponse>(`/policy-builder/${deviceId}/plan`, payload)
   return res.data

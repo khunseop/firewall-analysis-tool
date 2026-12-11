@@ -13,7 +13,7 @@ from app.services.policy_builder import insertion_analyzer as ia
 
 def _policy(pid):
     return SimpleNamespace(
-        id=pid, rule_name=f"r{pid}", action="allow", seq=pid, enable=True,
+        id=pid, rule_name=f"r{pid}", vsys=None, action="allow", seq=pid, enable=True,
         source="any", destination="any", service="any", application="any",
         address_members=[], service_members=[],
     )
@@ -33,7 +33,7 @@ def test_plan_with_many_moves_loads_policies_once(monkeypatch):
         return policies
 
     async def fake_device(db, device_id):
-        return SimpleNamespace(id=device_id, vendor="paloalto")
+        return SimpleNamespace(id=device_id, vendor="paloalto", multi_vsys=None)
 
     async def fake_changes(db, device_id):
         return moves

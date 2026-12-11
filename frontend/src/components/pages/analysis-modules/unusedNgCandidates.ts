@@ -27,7 +27,8 @@ export const isUnused = (r: Row, minUnusedDays: number) => {
 export const usageLabel = (minUnusedDays: number) =>
   minUnusedDays >= NEVER_HIT_UNUSED_DAYS ? 'Hit 0' : `Hit 0 또는 미사용 ${minUnusedDays}일 이상`
 
-export function buildDeleteScript(rows: Row[], device: { name: string; vendor: string }, condition: string) {
+/** includeVsys: multi-vsys 장비면 `delete vsys <vsys> rulebase ...`, 아니면 vsys 없이 `delete rulebase ...`. */
+export function buildDeleteScript(rows: Row[], device: { name: string; vendor: string }, condition: string, includeVsys: boolean) {
   const header = [
     `# ${device.name} 미사용 NG 정책 삭제 (자동 생성 — 참고용)`,
     `# 조건: ${condition} · ${rows.length}건`,
@@ -39,7 +40,7 @@ export function buildDeleteScript(rows: Row[], device: { name: string; vendor: s
   }
   const lines = [...header, '# commit은 주석 처리되어 있습니다 — 확인 후 직접 주석을 해제해 실행하세요.', '', 'configure']
   for (const r of rows) {
-    const vsys = r['Vsys'] ? `vsys ${String(r['Vsys'])} ` : ''
+    const vsys = includeVsys && r['Vsys'] ? `vsys ${String(r['Vsys'])} ` : ''
     lines.push(`delete ${vsys}rulebase security rules "${String(r['Rule Name'] ?? '')}"`)
   }
   lines.push('', '# commit', 'exit')
