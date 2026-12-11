@@ -4,52 +4,9 @@ import { Copy, FileCode2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { saveBlob } from '@/api/client'
 import type { ResultPanelProps } from './types'
-
-type Row = Record<string, unknown>
-
-const ELAPSED_THRESHOLDS = [90, 120, 180, 365] as const
-const NEVER_HIT_UNUSED_DAYS = 99999
-
-const toNumber = (v: unknown): number | null => {
-  if (v == null || v === '' || v === '-') return null
-  const n = Number(v)
-  return Number.isFinite(n) ? n : null
-}
-
-/** 기본 조건: NG 정책 + allow + 신청 유형 확인됨(Unknown 제외). */
-const isBaseTarget = (r: Row) =>
-  r['NG 정책 여부'] === 'Y'
-  && String(r['Action'] ?? '').toLowerCase() === 'allow'
-  && r['Request Type'] !== 'Unknown'
-
-/** 미사용 조건: Hit Count 0 이거나 Unused Days가 기준 이상(기본 99999 = 한 번도 안 쓰임). */
-const isUnused = (r: Row, minUnusedDays: number) => {
-  if (toNumber(r['Hit Count']) === 0) return true
-  const unused = toNumber(r['Unused Days'])
-  return unused != null && unused >= minUnusedDays
-}
-
-const usageLabel = (minUnusedDays: number) =>
-  minUnusedDays >= NEVER_HIT_UNUSED_DAYS ? 'Hit 0' : `Hit 0 또는 미사용 ${minUnusedDays}일 이상`
-
-function buildDeleteScript(rows: Row[], device: { name: string; vendor: string }, condition: string) {
-  const header = [
-    `# ${device.name} 미사용 NG 정책 삭제 (자동 생성 — 참고용)`,
-    `# 조건: ${condition} · ${rows.length}건`,
-    '# 분석 시점 스냅샷 기준입니다. 반드시 검토 후 사용하세요.',
-  ]
-  if (device.vendor.toLowerCase() !== 'paloalto') {
-    // NGF 등은 CLI 삭제 명령이 없어 대상 정책 ID 목록만 제공한다.
-    return [...header, '# 이 벤더는 CLI 삭제 명령을 지원하지 않습니다 — 아래 정책을 장비 관리 화면에서 삭제하세요.', '', ...rows.map((r) => String(r['Rule Name'] ?? ''))].join('\n')
-  }
-  const lines = [...header, '# commit은 주석 처리되어 있습니다 — 확인 후 직접 주석을 해제해 실행하세요.', '', 'configure']
-  for (const r of rows) {
-    const vsys = r['Vsys'] ? `vsys ${String(r['Vsys'])} ` : ''
-    lines.push(`delete ${vsys}rulebase security rules "${String(r['Rule Name'] ?? '')}"`)
-  }
-  lines.push('', '# commit', 'exit')
-  return lines.join('\n')
-}
+import {
+  ELAPSED_THRESHOLDS, NEVER_HIT_UNUSED_DAYS, buildDeleteScript, isBaseTarget, isUnused, toNumber, usageLabel,
+} from './unusedNgCandidates'
 
 /** 미사용 NG 정책 결과에서 삭제 후보를 조건별로 미리 세어 보고, 고른 조건으로 표·Excel·삭제 명령을 만든다. */
 export function UnusedNgDeletionPanel({ results, device, onFilteredChange }: ResultPanelProps) {
@@ -99,7 +56,7 @@ export function UnusedNgDeletionPanel({ results, device, onFilteredChange }: Res
             기본 조건: NG 정책 여부 Y · 액션 allow · 신청 유형 Unknown 제외
           </p>
         </div>
-        <label className="flex items-center gap-2 text-12 text-ds-on-surface cursor-pointer shrink-0">
+        <label className="flex items-center gap-2 text-xs text-ds-on-surface cursor-pointer shrink-0">
           <input type="checkbox" checked={applied} onChange={(e) => setApplied(e.target.checked)} />
           결과 표·Excel에 후보만 표시
         </label>
@@ -115,7 +72,7 @@ export function UnusedNgDeletionPanel({ results, device, onFilteredChange }: Res
                 type="button"
                 onClick={() => setMinElapsed(t)}
                 aria-pressed={minElapsed === t}
-                className={`px-3 py-1.5 rounded-md text-12 border tabular-nums ${minElapsed === t
+                className={`px-3 py-1.5 rounded-md text-xs border tabular-nums ${minElapsed === t
                   ? 'border-ds-tertiary bg-ds-tertiary/10 text-ds-on-surface font-semibold'
                   : 'border-ds-outline-variant/30 text-ds-on-surface-variant hover:text-ds-on-surface'}`}
               >

@@ -371,7 +371,7 @@ export function AnalysisDetailPage() {
               getRowId={resultRowId}
               getRowStyle={rowStyleFn}
               height="calc(100vh - 380px)"
-              noRowsText="이 분석의 결과 행이 없습니다."
+              noRowsText={filteredRows ? '조건에 맞는 후보가 없습니다.' : '이 분석의 결과 행이 없습니다.'}
             />
           </div>
         </>
