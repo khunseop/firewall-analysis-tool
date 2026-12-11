@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Plus, Trash2, ArrowRight } from 'lucide-react'
+import { Plus, Trash2, ArrowRight, ArrowLeft } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { formatRelativeTime } from '@/lib/utils'
 import { DeviceSelectorSingle } from '@/components/shared/DeviceSelector'
 import {
   listAnalysisProjects,
@@ -24,8 +26,10 @@ const STATUS_CONFIG: Record<string, { label: string; cls: string }> = {
   completed: { label: '완료',   cls: 'bg-status-ok-bg text-status-ok' },
 }
 
-function StatusBadge({ status }: { status: string }) {
-  const cfg = STATUS_CONFIG[status] ?? { label: status, cls: 'bg-gray-100 text-gray-500' }
+function StatusBadge({ status, running }: { status: string; running?: boolean }) {
+  const cfg = running
+    ? { label: '단계 실행 중', cls: 'bg-ds-tertiary/10 text-ds-tertiary' }
+    : STATUS_CONFIG[status] ?? { label: status, cls: 'bg-gray-100 text-gray-500' }
   return <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${cfg.cls}`}>{cfg.label}</span>
 }
 
@@ -137,19 +141,24 @@ export default function ProjectListPage() {
   }
 
   return (
-    <div className="h-full flex flex-col">
-      <div className="flex items-center justify-between px-6 py-4 border-b border-ds-outline-variant/30 shrink-0">
-        <div>
-          <h1 className="text-lg font-semibold text-ds-on-surface">{moduleLabel}</h1>
-          <p className="text-xs text-ds-on-surface-variant mt-0.5">방화벽별 작업을 프로젝트로 관리합니다.</p>
-        </div>
-        <button onClick={() => setCreateOpen(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-ds-tertiary text-white hover:bg-ds-tertiary/90">
-          <Plus className="w-4 h-4" />
-          새 프로젝트
-        </button>
+    <div className="flex flex-col gap-6">
+      <div className="space-y-2">
+        <Link to="/analysis" className="inline-flex items-center gap-1 text-xs text-ds-on-surface-variant hover:text-ds-tertiary">
+          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> 분석
+        </Link>
+        <PageHeader
+          title={moduleLabel}
+          description={`방화벽별 작업을 프로젝트로 관리합니다.${projects.length > 0 ? ` 프로젝트 ${projects.length}개` : ''}`}
+          actions={
+            <button onClick={() => setCreateOpen(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-ds-tertiary text-white hover:bg-ds-tertiary/90">
+              <Plus className="w-4 h-4" />
+              새 프로젝트
+            </button>
+          }
+        />
       </div>
 
-      <div className="flex-1 overflow-auto px-6 py-4">
+      <div className="card rounded-xl overflow-x-auto">
         {isLoading ? (
           <div className="flex items-center justify-center h-32 text-ds-on-surface-variant text-sm">로딩 중...</div>
         ) : projects.length === 0 ? (
@@ -164,7 +173,8 @@ export default function ProjectListPage() {
                 <th className="text-left py-2 px-3 font-medium text-ds-on-surface-variant w-12">#</th>
                 <th className="text-left py-2 px-3 font-medium text-ds-on-surface-variant">장비</th>
                 <th className="text-left py-2 px-3 font-medium text-ds-on-surface-variant">프로젝트명</th>
-                <th className="text-left py-2 px-3 font-medium text-ds-on-surface-variant w-24">상태</th>
+                <th className="text-left py-2 px-3 font-medium text-ds-on-surface-variant w-28">상태</th>
+                <th className="text-left py-2 px-3 font-medium text-ds-on-surface-variant w-44">작업자</th>
                 <th className="text-left py-2 px-3 font-medium text-ds-on-surface-variant w-28">기준일</th>
                 <th className="text-left py-2 px-3 font-medium text-ds-on-surface-variant w-28">생성일</th>
                 <th className="text-left py-2 px-3 font-medium text-ds-on-surface-variant w-16"></th>
@@ -186,7 +196,21 @@ export default function ProjectListPage() {
                     <div className="font-medium text-ds-on-surface">{p.name}</div>
                     {p.memo && <div className="text-xs text-ds-on-surface-variant truncate max-w-xs">{p.memo}</div>}
                   </td>
-                  <td className="py-3 px-3"><StatusBadge status={p.status} /></td>
+                  <td className="py-3 px-3"><StatusBadge status={p.status} running={p.has_running_task} /></td>
+                  <td className="py-3 px-3 text-xs">
+                    {p.last_worker ? (
+                      <>
+                        <div className="text-ds-on-surface">
+                          {p.last_worker} <span className="text-ds-on-surface-variant">· {formatRelativeTime(p.last_worked_at)}</span>
+                        </div>
+                        {p.started_by && p.started_by !== p.last_worker && (
+                          <div className="text-ds-on-surface-variant">시작: {p.started_by}</div>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-ds-on-surface-muted">아직 실행 안 함</span>
+                    )}
+                  </td>
                   <td className="py-3 px-3 text-xs">
                     {p.reference_date ? <span className="text-status-warn font-medium">{p.reference_date}</span> : <span className="text-ds-on-surface-muted">당일</span>}
                   </td>

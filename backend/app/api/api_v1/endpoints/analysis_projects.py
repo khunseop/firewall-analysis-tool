@@ -28,7 +28,7 @@ def _validate_module_type(module_type: str) -> None:
         raise HTTPException(status_code=400, detail=f"알 수 없는 모듈 타입: {module_type}")
 
 
-def _project_dict(project, device, has_running_task: bool = False) -> dict:
+def _project_dict(project, device, has_running_task: bool = False, workers: Optional[dict] = None) -> dict:
     return {
         "id": project.id,
         "module_type": project.module_type,
@@ -43,6 +43,10 @@ def _project_dict(project, device, has_running_task: bool = False) -> dict:
         "updated_at": project.updated_at.isoformat() if project.updated_at else None,
         # status=running은 '끝나지 않은 프로젝트'라는 뜻일 뿐 — 지금 단계가 돌고 있는지는 이 값으로 구분한다
         "has_running_task": has_running_task,
+        # 생성자는 기록되지 않으므로 실행 이력에서 '처음 단계를 돌린 사람'과 '마지막으로 돌린 사람·시각'을 보여 준다
+        "started_by": (workers or {}).get("started_by"),
+        "last_worker": (workers or {}).get("last_worker"),
+        "last_worked_at": (workers or {}).get("last_worked_at"),
     }
 
 
@@ -56,19 +60,25 @@ async def list_projects(
     _validate_module_type(module_type)
     projects = await apcrud.list_projects(db, module_type=module_type, device_id=device_id)
     running_ids: set = set()
+    workers: dict = {}
     ids = [p.id for p in projects]
     for i in range(0, len(ids), 800):  # SQLite IN 절 청킹
         rows = await db.execute(
-            select(AnalysisTask.analysis_project_id).where(
-                AnalysisTask.analysis_project_id.in_(ids[i:i + 800]),
-                AnalysisTask.task_status.in_([AnalysisTaskStatus.PENDING, AnalysisTaskStatus.IN_PROGRESS]),
-            )
+            select(AnalysisTask.analysis_project_id, AnalysisTask.task_status,
+                   AnalysisTask.requested_by_username, AnalysisTask.created_at)
+            .where(AnalysisTask.analysis_project_id.in_(ids[i:i + 800]))
+            .order_by(AnalysisTask.created_at)
         )
-        running_ids.update(r[0] for r in rows)
+        for project_id, status, username, created_at in rows:
+            if status in (AnalysisTaskStatus.PENDING, AnalysisTaskStatus.IN_PROGRESS):
+                running_ids.add(project_id)
+            w = workers.setdefault(project_id, {"started_by": username})
+            w["last_worker"] = username
+            w["last_worked_at"] = created_at.isoformat() if created_at else None
     result = []
     for p in projects:
         device = await crud.device.get_device(db=db, device_id=p.device_id)
-        result.append(_project_dict(p, device, p.id in running_ids))
+        result.append(_project_dict(p, device, p.id in running_ids, workers.get(p.id)))
     return result
 
 

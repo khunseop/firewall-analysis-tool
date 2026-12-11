@@ -15,6 +15,10 @@ export interface AnalysisProject {
   updated_at: string
   /** 지금 실행 중(대기 포함)인 단계가 있는지. status=running은 '끝나지 않은 프로젝트'일 뿐이다 */
   has_running_task?: boolean
+  /** 실행 이력 기준: 처음 단계를 돌린 사람 / 마지막으로 돌린 사람·시각 (실행 전이면 null) */
+  started_by?: string | null
+  last_worker?: string | null
+  last_worked_at?: string | null
 }
 
 export interface ProjectFileState {
