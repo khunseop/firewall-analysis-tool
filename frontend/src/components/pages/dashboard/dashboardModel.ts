@@ -1,4 +1,5 @@
 import type { DeviceStats } from '@/api/devices'
+import { syncFailureDetail } from '@/lib/syncStep'
 import { capacityLevel } from '@/lib/deviceCapacity'
 
 /** 마지막 동기화로부터 이 일수 이상 지나면 "오래된 동기화"로 경보한다. */
@@ -102,7 +103,7 @@ export function computeAttention(rows: DeviceRow[], now = Date.now()): Attention
 
   for (const r of rows) {
     if (isFailed(r.sync_status)) {
-      error.push({ id: r.id, name: r.name, detail: r.sync_step ? `실패 단계: ${r.sync_step}` : '동기화 실패' })
+      error.push({ id: r.id, name: r.name, detail: syncFailureDetail(r.sync_step) ?? '동기화 실패 (원인 기록 없음 — 다시 동기화하면 남습니다)' })
     } else if (!isRunning(r.sync_status)) {
       if (r.sync_time == null) {
         never.push({ id: r.id, name: r.name, detail: '동기화 이력 없음' })

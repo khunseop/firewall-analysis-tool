@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { CheckCircle2, Loader2, AlertTriangle, XCircle, Clock, Activity, Search, X } from 'lucide-react'
-import { getNotifications, type NotificationCategory, type NotificationType } from '@/api/notifications'
+import { getNotifications, type NotificationType } from '@/api/notifications'
 import { formatRelativeTime } from '@/lib/utils'
 import { TableSkeleton } from '@/components/shared/Skeleton'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -23,32 +23,33 @@ const TYPE_BADGE: Record<string, string> = {
   error:   'bg-red-100 text-status-danger',
 }
 
-const CATEGORY_BORDER: Record<string, string> = {
-  sync:     'border-l-ds-tertiary',
-  analysis: 'border-l-purple-500',
-  system:   'border-l-ds-outline-variant',
-}
-
 const CATEGORY_LABEL: Record<string, string> = {
-  sync:     '동기화',
-  analysis: '분석',
-  system:   '시스템',
+  sync:              '동기화',
+  schedule:          '스케줄',
+  analysis:          '분석',
+  deletion_workflow: '삭제 워크플로우',
+  device:            '장비',
+  user:              '계정',
+  auth:              '로그인',
+  system:            '시스템',
 }
 
-type TabKey = 'all' | NotificationCategory | 'error'
+type TabKey = 'work' | 'sync' | 'analysis' | 'error' | 'account'
 
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'all',      label: '전체' },
-  { key: 'sync',     label: '동기화' },
-  { key: 'analysis', label: '분석' },
-  { key: 'system',   label: '시스템' },
-  { key: 'error',    label: '오류' },
+// 로그인·계정 기록은 양이 많아 실제 작업 알림을 덮으므로 기본 탭에서 빼고 따로 모은다
+const ACCOUNT_CATEGORIES = 'auth,user'
+const TABS: { key: TabKey; label: string; filter: { category?: string; exclude_category?: string; type?: NotificationType } }[] = [
+  { key: 'work',     label: '작업 알림',   filter: { exclude_category: ACCOUNT_CATEGORIES } },
+  { key: 'sync',     label: '동기화',      filter: { category: 'sync,schedule' } },
+  { key: 'analysis', label: '분석',        filter: { category: 'analysis,deletion_workflow' } },
+  { key: 'error',    label: '오류',        filter: { type: 'error' } },
+  { key: 'account',  label: '로그인·계정', filter: { category: ACCOUNT_CATEGORIES } },
 ]
 
 const PAGE_SIZE = 50
 
 export function NotificationsPage() {
-  const [activeTab, setActiveTab] = useState<TabKey>('all')
+  const [activeTab, setActiveTab] = useState<TabKey>('work')
   const [search, setSearch] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -56,10 +57,7 @@ export function NotificationsPage() {
   const [appliedDateFrom, setAppliedDateFrom] = useState('')
   const [appliedDateTo, setAppliedDateTo] = useState('')
 
-  const category = activeTab !== 'all' && activeTab !== 'error'
-    ? (activeTab as NotificationCategory)
-    : undefined
-  const type: NotificationType | undefined = activeTab === 'error' ? 'error' : undefined
+  const tabFilter = TABS.find((t) => t.key === activeTab)?.filter ?? {}
 
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery({
     queryKey: queryKeys.notifications(activeTab, appliedSearch, appliedDateFrom, appliedDateTo),
@@ -67,8 +65,7 @@ export function NotificationsPage() {
       getNotifications({
         skip: pageParam as number,
         limit: PAGE_SIZE,
-        category,
-        type,
+        ...tabFilter,
         search: appliedSearch || undefined,
         date_from: appliedDateFrom || undefined,
         date_to: appliedDateTo || undefined,
@@ -211,15 +208,14 @@ export function NotificationsPage() {
                 {items.map((n) => {
                   const typeConf = TYPE_CONFIG[n.type] ?? TYPE_CONFIG.info
                   const Icon = typeConf.icon
-                  const borderCls = CATEGORY_BORDER[n.category ?? 'system'] ?? 'border-l-ds-outline-variant'
                   return (
-                    <tr key={n.id} className={`hover:bg-ds-surface-container-low/30 transition-colors border-l-2 ${borderCls}`}>
+                    <tr key={n.id} className="hover:bg-ds-surface-container-low/30 transition-colors">
                       <td className="px-5 py-3">
                         <span className="text-xs text-ds-on-surface-variant whitespace-nowrap">{formatRelativeTime(n.timestamp)}</span>
                       </td>
                       <td className="px-5 py-3">
                         {n.category && (
-                          <span className="text-10 font-bold text-ds-on-surface-variant uppercase tracking-wide">
+                          <span className="text-11 font-semibold text-ds-on-surface-variant whitespace-nowrap">
                             {CATEGORY_LABEL[n.category] ?? n.category}
                           </span>
                         )}

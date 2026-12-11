@@ -11,11 +11,13 @@ import datetime
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Form, Depends
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app import crud
 from app.crud import crud_analysis_project as apcrud
+from app.models.analysis import AnalysisTask, AnalysisTaskStatus
 
 router = APIRouter()
 
@@ -26,7 +28,7 @@ def _validate_module_type(module_type: str) -> None:
         raise HTTPException(status_code=400, detail=f"알 수 없는 모듈 타입: {module_type}")
 
 
-def _project_dict(project, device) -> dict:
+def _project_dict(project, device, has_running_task: bool = False) -> dict:
     return {
         "id": project.id,
         "module_type": project.module_type,
@@ -39,6 +41,8 @@ def _project_dict(project, device) -> dict:
         "reference_date": project.reference_date.isoformat() if project.reference_date else None,
         "created_at": project.created_at.isoformat() if project.created_at else None,
         "updated_at": project.updated_at.isoformat() if project.updated_at else None,
+        # status=running은 '끝나지 않은 프로젝트'라는 뜻일 뿐 — 지금 단계가 돌고 있는지는 이 값으로 구분한다
+        "has_running_task": has_running_task,
     }
 
 
@@ -51,10 +55,20 @@ async def list_projects(
     """모듈 타입별 프로젝트 목록 조회."""
     _validate_module_type(module_type)
     projects = await apcrud.list_projects(db, module_type=module_type, device_id=device_id)
+    running_ids: set = set()
+    ids = [p.id for p in projects]
+    for i in range(0, len(ids), 800):  # SQLite IN 절 청킹
+        rows = await db.execute(
+            select(AnalysisTask.analysis_project_id).where(
+                AnalysisTask.analysis_project_id.in_(ids[i:i + 800]),
+                AnalysisTask.task_status.in_([AnalysisTaskStatus.PENDING, AnalysisTaskStatus.IN_PROGRESS]),
+            )
+        )
+        running_ids.update(r[0] for r in rows)
     result = []
     for p in projects:
         device = await crud.device.get_device(db=db, device_id=p.device_id)
-        result.append(_project_dict(p, device))
+        result.append(_project_dict(p, device, p.id in running_ids))
     return result
 
 

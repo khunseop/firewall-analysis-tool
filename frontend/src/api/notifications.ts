@@ -1,7 +1,7 @@
 import { apiClient } from './client'
 
 export type NotificationType = 'info' | 'success' | 'warning' | 'error'
-export type NotificationCategory = 'sync' | 'analysis' | 'system'
+export type NotificationCategory = 'sync' | 'schedule' | 'analysis' | 'deletion_workflow' | 'device' | 'user' | 'auth' | 'system'
 
 export interface NotificationLog {
   id: number
@@ -37,7 +37,10 @@ export const createNotification = async (payload: NotificationLogCreate): Promis
 export const getNotifications = async (params: {
   skip?: number
   limit?: number
-  category?: NotificationCategory
+  /** 쉼표로 여러 구분 */
+  category?: string
+  /** 뺄 구분(쉼표로 여러 개) */
+  exclude_category?: string
   type?: NotificationType
   search?: string
   date_from?: string

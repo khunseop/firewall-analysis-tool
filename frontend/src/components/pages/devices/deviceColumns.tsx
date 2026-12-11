@@ -1,4 +1,5 @@
 import { formatRelativeTime } from '@/lib/utils'
+import { syncFailureDetail } from '@/lib/syncStep'
 import { ExternalLink } from 'lucide-react'
 import type { ColDef } from '@ag-grid-community/core'
 import { type Device } from '@/api/devices'
@@ -20,13 +21,12 @@ export function buildColumnDefs(onShowDetail: (device: Device) => void, hidden: 
     cellRenderer: (p: { data: Device }) => {
       const conf = STATUS_CONFIG[p.data?.last_sync_status ?? '']
       const failed = p.data?.last_sync_status === 'failure' || p.data?.last_sync_status === 'error'
-      const step = p.data?.last_sync_step
-      // 실패 사유(마지막 진행 단계)를 툴팁에만 두면 키보드·터치로 볼 수 없어 텍스트로 병기한다.
+      // 실패하면 '어느 단계에서 왜'를 라벨 대신 보여 준다(문구에 '실패'가 들어 있음). 툴팁만으로는 키보드·터치로 못 본다.
+      const detail = failed ? syncFailureDetail(p.data?.last_sync_step) : null
       return conf
-        ? <span className={`flex items-center gap-1.5 text-11 font-semibold min-w-0 ${conf.text}`} title={step ?? ''}>
+        ? <span className={`flex items-center gap-1.5 text-11 font-semibold min-w-0 ${conf.text}`} title={detail ?? conf.label}>
             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${conf.dot}`} />
-            <span className="shrink-0">{conf.label}</span>
-            {failed && step && <span className="font-normal truncate">· {step}</span>}
+            <span className="truncate">{detail ?? conf.label}</span>
           </span>
         : <span className="text-ds-on-surface-muted text-xs">—</span>
     },

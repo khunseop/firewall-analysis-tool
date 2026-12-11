@@ -20,7 +20,7 @@ import { PROJECT_MODULES } from './analysis-modules'
 
 const STATUS_CONFIG: Record<string, { label: string; cls: string }> = {
   draft:     { label: '초안',   cls: 'bg-gray-100 text-gray-600' },
-  running:   { label: '진행중', cls: 'bg-blue-50 text-blue-600' },
+  running:   { label: '작업 중', cls: 'bg-blue-50 text-blue-600' },
   completed: { label: '완료',   cls: 'bg-status-ok-bg text-status-ok' },
 }
 

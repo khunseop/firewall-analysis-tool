@@ -23,6 +23,7 @@ async def get_notification_logs(
     search: Optional[str] = None,
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
+    exclude_category: Optional[str] = None,
 ) -> tuple[List[NotificationLog], int]:
     """알림 로그 목록 조회"""
     from sqlalchemy import or_
@@ -33,8 +34,12 @@ async def get_notification_logs(
 
     filters = []
 
+    # 구분은 쉼표로 여러 개 — 화면 탭 하나가 여러 구분을 묶는다(예: 동기화 = sync,schedule)
     if category:
-        filters.append(NotificationLog.category == category)
+        filters.append(NotificationLog.category.in_([c.strip() for c in category.split(",") if c.strip()]))
+    if exclude_category:
+        excluded = [c.strip() for c in exclude_category.split(",") if c.strip()]
+        filters.append(or_(NotificationLog.category.is_(None), NotificationLog.category.not_in(excluded)))
     if type:
         filters.append(NotificationLog.type == type)
     if search:

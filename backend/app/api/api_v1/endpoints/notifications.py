@@ -29,7 +29,8 @@ async def create_notification(
 async def get_notifications(
     skip: int = Query(0, ge=0),
     limit: int = Query(200, ge=1, le=2000),
-    category: Optional[str] = Query(None),
+    category: Optional[str] = Query(None, description="구분(쉼표로 여러 개)"),
+    exclude_category: Optional[str] = Query(None, description="뺄 구분(쉼표로 여러 개) — 예: auth,user"),
     type: Optional[str] = Query(None),
     search: Optional[str] = Query(None, description="제목/메시지/장비명 텍스트 검색"),
     date_from: Optional[str] = Query(None, description="시작 날짜 (ISO 형식: 2024-01-01T00:00:00)"),
@@ -39,7 +40,7 @@ async def get_notifications(
     """알림 로그 목록 조회"""
     logs, total = await crud.notification_log.get_notification_logs(
         db, skip=skip, limit=limit, category=category, type=type,
-        search=search, date_from=date_from, date_to=date_to,
+        search=search, date_from=date_from, date_to=date_to, exclude_category=exclude_category,
     )
 
     return {

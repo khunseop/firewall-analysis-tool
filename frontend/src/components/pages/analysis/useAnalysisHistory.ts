@@ -40,7 +40,7 @@ function toRow(item: AnalysisTaskListItem | AnalysisProject, kind: 'quick' | 'pr
   return {
     id: `project-${p.id}`, kind, typeKey: p.module_type, typeLabel: mod?.label ?? p.module_type, title: p.name,
     deviceId: p.device_id, deviceName: p.device_name, deviceIp: p.device_ip,
-    status: statusMetaOf(p.status, 'project'), timestamp: p.created_at, href: `/analysis/projects/${p.module_type}/${p.id}`, raw: p,
+    status: statusMetaOf(p.status, 'project', p.has_running_task), timestamp: p.created_at, href: `/analysis/projects/${p.module_type}/${p.id}`, raw: p,
   }
 }
 
@@ -73,7 +73,7 @@ export function useAnalysisHistory({ search, typeFilter, statusFilter, periodDay
     },
     enabled: typeFilter === 'all' || isProjectType,
     staleTime: 5_000,
-    refetchInterval: (q) => (q.state.data?.some((p) => p.status === 'running') ? POLL_MS : false),
+    refetchInterval: (q) => (q.state.data?.some((p) => p.has_running_task) ? POLL_MS : false),
   })
 
   // 프로젝트 목록 API는 검색을 지원하지 않아 장비명 검색은 여기서 적용한다(분석 실행은 서버에서 이미 필터링됨).

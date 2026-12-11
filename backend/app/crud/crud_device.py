@@ -98,7 +98,7 @@ async def update_sync_status(
     실시간 상태 변경은 WebSocket을 통해 프론트엔드로 브로드캐스트됩니다.
     
     :param status: 동기화 상태 ('running', 'success', 'failure')
-    :param step: 세부 진행 단계 (예: 'Collecting Policies', 'Indexing', 'Completed')
+    :param step: 세부 진행 단계 (예: '정책 수집 중', '정책 인덱싱 중', '완료')
     """
     import logging
     logger = logging.getLogger(__name__)
@@ -110,9 +110,9 @@ async def update_sync_status(
     if status in {"success", "failure"}:
         device.last_sync_at = datetime.now(ZoneInfo("Asia/Seoul")).replace(tzinfo=None)
 
-    # 성공 시 세부 단계를 'Completed'로 강제 설정하여 명확성 확보
+    # 성공 시 세부 단계를 '완료'로 강제 설정하여 명확성 확보
     if status == "success":
-        device.last_sync_step = "Completed"
+        device.last_sync_step = "완료"
 
     db.add(device)
     

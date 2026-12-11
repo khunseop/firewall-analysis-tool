@@ -1,4 +1,5 @@
 import { useRef, useCallback, useState, useMemo, useEffect } from 'react'
+import { syncFailureDetail } from '@/lib/syncStep'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { RefreshCw, Search, XCircle, AlertTriangle, ChevronDown } from 'lucide-react'
 import type { ColDef, IRowNode } from '@ag-grid-community/core'
@@ -109,11 +110,11 @@ const COLUMN_DEFS: ColDef<DeviceRow>[] = [
       const conf = STATUS_CONFIG[p.data?.sync_status ?? '']
       const failed = p.data?.sync_status === 'failure' || p.data?.sync_status === 'error'
       if (!conf) return <span className="text-11 text-ds-on-surface-variant">동기화 이력 없음</span>
+      const detail = failed ? syncFailureDetail(p.data?.sync_step) : null
       return (
-        <span className={`flex items-center gap-1.5 text-11 font-semibold min-w-0 ${conf.text}`} title={p.data?.sync_step ?? ''}>
+        <span className={`flex items-center gap-1.5 text-11 font-semibold min-w-0 ${conf.text}`} title={detail ?? conf.label}>
           <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${conf.dot}`} />
-          <span className="shrink-0">{conf.label}</span>
-          {failed && p.data?.sync_step && <span className="font-normal truncate">· {p.data.sync_step}</span>}
+          <span className="truncate">{detail ?? conf.label}</span>
         </span>
       )
     },

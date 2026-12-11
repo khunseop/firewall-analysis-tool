@@ -20,6 +20,11 @@ async def log_activity(
     username: Optional[str] = None,
 ) -> None:
     """활동 감사 로그를 notification_logs 테이블에 기록합니다."""
+    if device_id is not None and device_name is None:
+        # 호출부가 ID만 넘겨도 알림 화면에 장비 이름이 보이도록 채운다
+        from app.models.device import Device
+        device = await db.get(Device, device_id)
+        device_name = device.name if device else None
     log = NotificationLog(
         timestamp=datetime.now(ZoneInfo("Asia/Seoul")).replace(tzinfo=None),
         title=title,

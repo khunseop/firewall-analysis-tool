@@ -2,7 +2,7 @@ import { getQuickModule } from '../analysis-modules'
 import type { AnalysisTask, AnalysisTaskListItem } from '@/api/analysis'
 
 /** 목록·상세·진행 줄이 같은 상태 표현을 쓰도록 한 곳에 둔다. 상태는 색만이 아니라 라벨 텍스트와 함께 보인다. */
-export type StatusGroup = 'running' | 'success' | 'failure' | 'draft'
+export type StatusGroup = 'running' | 'open' | 'success' | 'failure' | 'draft'
 
 export interface StatusMeta { label: string; group: StatusGroup; dot: string; text: string }
 
@@ -15,12 +15,13 @@ export const TASK_STATUS: Record<string, StatusMeta> = {
 
 export const PROJECT_STATUS: Record<string, StatusMeta> = {
   draft:     { label: '초안',   group: 'draft',   dot: 'bg-ds-outline',                 text: 'text-ds-on-surface-variant' },
-  running:   { label: '진행 중', group: 'running', dot: 'bg-ds-tertiary animate-pulse', text: 'text-ds-tertiary' },
+  // 프로젝트의 running은 '아직 끝내지 않음'이라는 뜻 — 실제로 단계가 돌고 있을 때만 진행 중으로 보인다(statusMetaOf)
+  running:   { label: '작업 중', group: 'open',    dot: 'bg-ds-tertiary',               text: 'text-ds-tertiary' },
   completed: { label: '완료',   group: 'success', dot: 'bg-emerald-500',                text: 'text-status-ok' },
 }
 
 export const STATUS_GROUP_LABEL: Record<StatusGroup, string> = {
-  running: '진행 중', success: '완료', failure: '실패', draft: '초안',
+  running: '진행 중', open: '작업 중(프로젝트)', success: '완료', failure: '실패', draft: '초안',
 }
 
 /** 정상(탐지 0건)이 "문제 없음"을 뜻하는 분석 유형. 영향도·미사용 NG 정책 리포트는 0건이어도 "정상"이라 부르지 않는다. */
@@ -75,7 +76,8 @@ export function formatDuration(startedAt: string | null, completedAt: string | n
 export const isActiveTask = (t: Pick<AnalysisTaskListItem, 'task_status'>) =>
   t.task_status === 'pending' || t.task_status === 'in_progress'
 
-export function statusMetaOf(status: string, kind: 'quick' | 'project'): StatusMeta {
+export function statusMetaOf(status: string, kind: 'quick' | 'project', hasRunningTask = false): StatusMeta {
+  if (kind === 'project' && hasRunningTask) return { ...TASK_STATUS.in_progress, label: '단계 실행 중' }
   const meta = (kind === 'quick' ? TASK_STATUS : PROJECT_STATUS)[status]
   return meta ?? { label: status, group: 'draft', dot: 'bg-ds-outline', text: 'text-ds-on-surface-variant' }
 }

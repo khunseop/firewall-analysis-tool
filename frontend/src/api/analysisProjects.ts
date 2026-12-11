@@ -13,6 +13,8 @@ export interface AnalysisProject {
   reference_date: string | null
   created_at: string
   updated_at: string
+  /** 지금 실행 중(대기 포함)인 단계가 있는지. status=running은 '끝나지 않은 프로젝트'일 뿐이다 */
+  has_running_task?: boolean
 }
 
 export interface ProjectFileState {

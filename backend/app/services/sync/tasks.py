@@ -2,7 +2,7 @@ import asyncio
 import logging
 import json
 from datetime import datetime
-from typing import Any, List, Iterable, Dict, Tuple
+from typing import Any, List, Iterable, Dict, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -500,6 +500,18 @@ async def _get_existing_hit_date_count(device_id: int) -> int:
         return result.scalar_one()
 
 
+_DATA_TYPE_LABELS = {
+    "network_objects": "네트워크 객체", "network_groups": "네트워크 그룹",
+    "services": "서비스", "service_groups": "서비스 그룹", "policies": "정책",
+}
+
+
+def describe_sync_failure(last_step: Optional[str], error: BaseException) -> str:
+    """실패 시 장비에 남길 단계 문구 — 어디까지 갔고 왜 실패했는지 (예: '정책 수집 중 실패: API 요청 시간 초과')."""
+    reason = (str(error).strip().splitlines() or [""])[0][:150] or type(error).__name__
+    return f"{last_step} 실패: {reason}" if last_step else f"실패: {reason}"
+
+
 async def _update_status(device_id: int, step: str, status: str = "in_progress") -> models.Device | None:
     """장비 동기화 상태를 갱신하고 최신 device 객체를 반환합니다 (장비가 없으면 None)."""
     async with SessionLocal() as db:
@@ -597,7 +609,7 @@ async def _index_and_finalize(device_id: int) -> None:
         device = await crud.device.get_device(db=db, device_id=device_id)
         if not device:
             return
-        await crud.device.update_sync_status(db, device=device, status="in_progress", step="Indexing policies...")
+        await crud.device.update_sync_status(db, device=device, status="in_progress", step="정책 인덱싱 중")
         await db.commit()
 
         # 변경되었거나 인덱싱되지 않은 정책들 재인덱싱 (Full-text search용)
@@ -690,7 +702,7 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
                 logging.warning(f"[orchestrator] Device not found: id={device_id}")
                 return
             # 상태 업데이트: 연결 중
-            await crud.device.update_sync_status(db=db, device=device, status="in_progress", step="Connecting...")
+            await crud.device.update_sync_status(db=db, device=device, status="in_progress", step="연결 중")
             await db.commit()
             await log_activity(
                 db,
@@ -710,11 +722,11 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
             await loop.run_in_executor(IO_EXECUTOR, getattr(collector, 'connect', lambda: None))
             
             # 연결 성공 후 상태 업데이트
-            device = await _update_status(device_id, "Connected")
+            device = await _update_status(device_id, "연결됨")
 
             # 3-1. 리소스 한도(임계치) 자동 수집 (Palo Alto 전용, manual 플래그가 False인 항목만 갱신)
             if device.vendor == 'paloalto':
-                device = await _update_status(device_id, "Collecting resource limits...")
+                device = await _update_status(device_id, "리소스 한도 수집 중")
                 try:
                     limits = await loop.run_in_executor(IO_EXECUTOR, collector.export_resource_limits)
                     if limits:
@@ -728,7 +740,7 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
 
                 # 3-2. 시스템 기본 정보(hostname/uptime/model/serial/sw-version/multi-vsys) 자동 수집
                 # (Palo Alto 전용, manual 플래그가 False인 항목만 갱신, uptime은 항상 갱신)
-                device = await _update_status(device_id, "Collecting system info...")
+                device = await _update_status(device_id, "시스템 정보 수집 중")
                 try:
                     info = await loop.run_in_executor(IO_EXECUTOR, collector.export_system_info)
                     if info:
@@ -742,19 +754,19 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
 
             # 4. 데이터 수집 시퀀스 정의 (종속성 관계에 따라 순차 진행)
             collection_sequence = [
-                ("network_objects", "Collecting network objects...", collector.export_network_objects, schemas.NetworkObjectCreate),
-                ("network_groups", "Collecting network groups...", collector.export_network_group_objects, schemas.NetworkGroupCreate),
-                ("services", "Collecting services...", collector.export_service_objects, schemas.ServiceCreate),
-                ("service_groups", "Collecting service groups...", collector.export_service_group_objects, schemas.ServiceGroupCreate),
-                ("policies", "Collecting policies...", collector.export_security_rules, schemas.PolicyCreate),
+                ("network_objects", "네트워크 객체 수집 중", collector.export_network_objects, schemas.NetworkObjectCreate),
+                ("network_groups", "네트워크 그룹 수집 중", collector.export_network_group_objects, schemas.NetworkGroupCreate),
+                ("services", "서비스 수집 중", collector.export_service_objects, schemas.ServiceCreate),
+                ("service_groups", "서비스 그룹 수집 중", collector.export_service_group_objects, schemas.ServiceGroupCreate),
+                ("policies", "정책 수집 중", collector.export_security_rules, schemas.PolicyCreate),
             ]
 
             completed_msg_map = {
-                "network_objects": "Network objects collected",
-                "network_groups": "Network groups collected",
-                "services": "Services collected",
-                "service_groups": "Service groups collected",
-                "policies": "Policies collected",
+                "network_objects": "네트워크 객체 수집 완료",
+                "network_groups": "네트워크 그룹 수집 완료",
+                "services": "서비스 수집 완료",
+                "service_groups": "서비스 그룹 수집 완료",
+                "policies": "정책 수집 완료",
             }
 
             collected_dfs = {}
@@ -769,7 +781,7 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
                 logging.info(f"[orchestrator] Export completed for {data_type}, rows: {len(collected_dfs[data_type])}")
 
                 # 상태 업데이트: 각 단계 완료
-                device = await _update_status(device_id, completed_msg_map.get(data_type, f"{data_type} collected"))
+                device = await _update_status(device_id, completed_msg_map.get(data_type, f"{data_type} 수집 완료"))
 
             # 5. 후처리: 정책 히트(사용 이력) 정보 수집 (Palo Alto 전용)
             collect_hit_date = getattr(device, 'collect_last_hit_date', True) if device else True
@@ -778,7 +790,7 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
             
             if device.vendor == 'paloalto' and collect_hit_date:
                 logging.info(f"[orchestrator] Palo Alto device detected. Starting last_hit_date collection for device_id={device_id}")
-                device = await _update_status(device_id, "Collecting usage history...")
+                device = await _update_status(device_id, "사용이력 수집 중")
                 # 수집 실패/이상 여부를 판단하기 위해 기존에 저장돼 있던 사용이력 건수를 먼저 확인
                 previous_hit_date_count = await _get_existing_hit_date_count(device_id)
                 try:
@@ -801,7 +813,7 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
                         new_hit_date_count = int(collected_dfs["policies"]["last_hit_date"].notna().sum())
 
                         # 히트 정보 수집 완료 상태 업데이트
-                        device = await _update_status(device_id, "Usage history collected")
+                        device = await _update_status(device_id, "사용이력 수집 완료")
 
                         # 이전에는 이력이 있었는데 이번 수집 결과가 전부 비어있다면(파싱 실패 등)
                         # 조용히 기존 값을 지우지 말고 경고를 남긴다.
@@ -873,7 +885,7 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
 
             # 6. DB 동기화 실행 (수집된 데이터를 DB에 반영)
             for data_type, _, _, schema_create in collection_sequence:
-                device = await _update_status(device_id, f"Synchronizing {data_type}...")
+                device = await _update_status(device_id, f"{_DATA_TYPE_LABELS.get(data_type, data_type)} DB 반영 중")
 
                 df = collected_dfs[data_type]
                 df["device_id"] = device_id
@@ -894,7 +906,10 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
             async with SessionLocal() as db:
                 device_to_update = await crud.device.get_device(db=db, device_id=device_id)
                 if device_to_update:
-                    await crud.device.update_sync_status(db=db, device=device_to_update, status="failure", step="Failed")
+                    await crud.device.update_sync_status(
+                        db=db, device=device_to_update, status="failure",
+                        step=describe_sync_failure(device_to_update.last_sync_step, e),
+                    )
                     await db.commit()
                     await log_activity(
                         db,

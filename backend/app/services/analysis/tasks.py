@@ -100,7 +100,7 @@ async def _run_redundancy_analysis(db: AsyncSession, device_id: int, requested_b
             task_status='in_progress'
         )
         task = await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-        await log_activity(db, title="중복 정책 분석 시작", message=f"Device ID {device_id} 중복 정책 분석 시작", type="info", category="analysis", device_id=device_id)
+        await log_activity(db, title="중복 정책 분석 시작", message=f"중복 정책 분석 시작", type="info", category="analysis", device_id=device_id)
 
         try:
             # [단계 3] 실제 분석 로직 실행
@@ -134,7 +134,7 @@ async def _run_redundancy_analysis(db: AsyncSession, device_id: int, requested_b
                 result_count=await _stored_result_count(db, task.id, AnalysisTaskType.REDUNDANCY),
             )
             await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-            await log_activity(db, title="중복 정책 분석 완료", message=f"Device ID {device_id} 중복 정책 분석 완료", type="success", category="analysis", device_id=device_id)
+            await log_activity(db, title="중복 정책 분석 완료", message=f"중복 정책 분석 완료", type="success", category="analysis", device_id=device_id)
             logger.info(f"중복 정책 분석 성공. Task ID: {task.id}")
 
         except Exception as e:
@@ -145,7 +145,7 @@ async def _run_redundancy_analysis(db: AsyncSession, device_id: int, requested_b
                 error_message=str(e)
             )
             await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-            await log_activity(db, title="중복 정책 분석 실패", message=f"Device ID {device_id} 중복 정책 분석 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
+            await log_activity(db, title="중복 정책 분석 실패", message=f"중복 정책 분석 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
 
 
 async def run_unused_analysis_task(device_id: int, days: int = 90, requested_by_user_id: Optional[int] = None, requested_by_username: Optional[str] = None):
@@ -182,7 +182,7 @@ async def _run_unused_analysis(db: AsyncSession, device_id: int, days: int = 90,
             task_status='in_progress'
         )
         task = await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-        await log_activity(db, title="미사용 정책 분석 시작", message=f"Device ID {device_id} 미사용 정책 분석 시작 (기준: {days}일)", type="info", category="analysis", device_id=device_id)
+        await log_activity(db, title="미사용 정책 분석 시작", message=f"미사용 정책 분석 시작 (기준: {days}일)", type="info", category="analysis", device_id=device_id)
 
         try:
             # 분석 엔진 실행
@@ -207,7 +207,7 @@ async def _run_unused_analysis(db: AsyncSession, device_id: int, days: int = 90,
                 result_count=await _stored_result_count(db, task.id, AnalysisTaskType.UNUSED),
             )
             await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-            await log_activity(db, title="미사용 정책 분석 완료", message=f"Device ID {device_id} 미사용 정책 분석 완료", type="success", category="analysis", device_id=device_id)
+            await log_activity(db, title="미사용 정책 분석 완료", message=f"미사용 정책 분석 완료", type="success", category="analysis", device_id=device_id)
             logger.info(f"미사용 정책 분석 성공. Task ID: {task.id}")
 
         except Exception as e:
@@ -218,7 +218,7 @@ async def _run_unused_analysis(db: AsyncSession, device_id: int, days: int = 90,
                 error_message=str(e)
             )
             await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-            await log_activity(db, title="미사용 정책 분석 실패", message=f"Device ID {device_id} 미사용 정책 분석 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
+            await log_activity(db, title="미사용 정책 분석 실패", message=f"미사용 정책 분석 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
 
 
 async def run_impact_analysis_task(device_id: int, target_policy_ids: List[int], reference_policy_id: Optional[int] = None, move_direction: Optional[str] = None, requested_by_user_id: Optional[int] = None, requested_by_username: Optional[str] = None):
@@ -256,7 +256,7 @@ async def _run_impact_analysis(db: AsyncSession, device_id: int, target_policy_i
             task_status='in_progress'
         )
         task = await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-        await log_activity(db, title="영향도 분석 시작", message=f"Device ID {device_id} 정책 이동 영향도 분석 시작", type="info", category="analysis", device_id=device_id)
+        await log_activity(db, title="영향도 분석 시작", message=f"정책 이동 영향도 분석 시작", type="info", category="analysis", device_id=device_id)
 
         try:
             # 영향 분석 엔진 실행
@@ -286,7 +286,7 @@ async def _run_impact_analysis(db: AsyncSession, device_id: int, target_policy_i
                 result_count=await _stored_result_count(db, task.id, AnalysisTaskType.IMPACT),
             )
             await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-            await log_activity(db, title="영향도 분석 완료", message=f"Device ID {device_id} 정책 이동 영향도 분석 완료", type="success", category="analysis", device_id=device_id)
+            await log_activity(db, title="영향도 분석 완료", message=f"정책 이동 영향도 분석 완료", type="success", category="analysis", device_id=device_id)
             logger.info(f"정책이동 영향 분석 성공. Task ID: {task.id}")
 
         except Exception as e:
@@ -297,7 +297,7 @@ async def _run_impact_analysis(db: AsyncSession, device_id: int, target_policy_i
                 error_message=str(e)
             )
             await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-            await log_activity(db, title="영향도 분석 실패", message=f"Device ID {device_id} 정책 이동 영향도 분석 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
+            await log_activity(db, title="영향도 분석 실패", message=f"정책 이동 영향도 분석 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
 
 
 async def run_unreferenced_objects_analysis_task(device_id: int, requested_by_user_id: Optional[int] = None, requested_by_username: Optional[str] = None):
@@ -334,7 +334,7 @@ async def _run_unreferenced_objects_analysis(db: AsyncSession, device_id: int, r
             task_status='in_progress'
         )
         task = await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-        await log_activity(db, title="미참조 객체 분석 시작", message=f"Device ID {device_id} 미참조 객체 분석 시작", type="info", category="analysis", device_id=device_id)
+        await log_activity(db, title="미참조 객체 분석 시작", message=f"미참조 객체 분석 시작", type="info", category="analysis", device_id=device_id)
 
         try:
             # 미참조 객체 분석 엔진 실행
@@ -358,7 +358,7 @@ async def _run_unreferenced_objects_analysis(db: AsyncSession, device_id: int, r
                 result_count=await _stored_result_count(db, task.id, AnalysisTaskType.UNREFERENCED_OBJECTS),
             )
             await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-            await log_activity(db, title="미참조 객체 분석 완료", message=f"Device ID {device_id} 미참조 객체 분석 완료", type="success", category="analysis", device_id=device_id)
+            await log_activity(db, title="미참조 객체 분석 완료", message=f"미참조 객체 분석 완료", type="success", category="analysis", device_id=device_id)
             logger.info(f"미참조 객체 분석 성공. Task ID: {task.id}")
 
         except Exception as e:
@@ -369,7 +369,7 @@ async def _run_unreferenced_objects_analysis(db: AsyncSession, device_id: int, r
                 error_message=str(e)
             )
             await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-            await log_activity(db, title="미참조 객체 분석 실패", message=f"Device ID {device_id} 미참조 객체 분석 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
+            await log_activity(db, title="미참조 객체 분석 실패", message=f"미참조 객체 분석 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
 
 
 
@@ -407,7 +407,7 @@ async def _run_risky_ports_analysis(db: AsyncSession, device_id: int, target_pol
             task_status='in_progress'
         )
         task = await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-        await log_activity(db, title="위험 포트 분석 시작", message=f"Device ID {device_id} 위험 포트 분석 시작", type="info", category="analysis", device_id=device_id)
+        await log_activity(db, title="위험 포트 분석 시작", message=f"위험 포트 분석 시작", type="info", category="analysis", device_id=device_id)
 
         try:
             analyzer = RiskyPortsAnalyzer(db_session=db, task=task, target_policy_ids=target_policy_ids)
@@ -431,7 +431,7 @@ async def _run_risky_ports_analysis(db: AsyncSession, device_id: int, target_pol
                 result_count=await _stored_result_count(db, task.id, AnalysisTaskType.RISKY_PORTS),
             )
             await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-            await log_activity(db, title="위험 포트 분석 완료", message=f"Device ID {device_id} 위험 포트 분석 완료", type="success", category="analysis", device_id=device_id)
+            await log_activity(db, title="위험 포트 분석 완료", message=f"위험 포트 분석 완료", type="success", category="analysis", device_id=device_id)
             logger.info(f"위험 포트 정책 분석 작업 성공. Task ID: {task.id}")
 
         except Exception as e:
@@ -442,7 +442,7 @@ async def _run_risky_ports_analysis(db: AsyncSession, device_id: int, target_pol
                 error_message=str(e)
             )
             await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-            await log_activity(db, title="위험 포트 분석 실패", message=f"Device ID {device_id} 위험 포트 분석 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
+            await log_activity(db, title="위험 포트 분석 실패", message=f"위험 포트 분석 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
 
 
 async def run_over_permissive_analysis_task(device_id: int, target_policy_ids: Optional[List[int]] = None, requested_by_user_id: Optional[int] = None, requested_by_username: Optional[str] = None):
@@ -479,7 +479,7 @@ async def _run_over_permissive_analysis(db: AsyncSession, device_id: int, target
             task_status='in_progress'
         )
         task = await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-        await log_activity(db, title="과허용 정책 분석 시작", message=f"Device ID {device_id} 과허용 정책 분석 시작", type="info", category="analysis", device_id=device_id)
+        await log_activity(db, title="과허용 정책 분석 시작", message=f"과허용 정책 분석 시작", type="info", category="analysis", device_id=device_id)
 
         try:
             analyzer = OverPermissiveAnalyzer(db_session=db, task=task, target_policy_ids=target_policy_ids)
@@ -503,7 +503,7 @@ async def _run_over_permissive_analysis(db: AsyncSession, device_id: int, target
                 result_count=await _stored_result_count(db, task.id, AnalysisTaskType.OVER_PERMISSIVE),
             )
             await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-            await log_activity(db, title="과허용 정책 분석 완료", message=f"Device ID {device_id} 과허용 정책 분석 완료", type="success", category="analysis", device_id=device_id)
+            await log_activity(db, title="과허용 정책 분석 완료", message=f"과허용 정책 분석 완료", type="success", category="analysis", device_id=device_id)
             logger.info(f"과허용정책 분석 작업 성공. Task ID: {task.id}")
 
         except Exception as e:
@@ -514,7 +514,7 @@ async def _run_over_permissive_analysis(db: AsyncSession, device_id: int, target
                 error_message=str(e)
             )
             await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-            await log_activity(db, title="과허용 정책 분석 실패", message=f"Device ID {device_id} 과허용 정책 분석 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
+            await log_activity(db, title="과허용 정책 분석 실패", message=f"과허용 정책 분석 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
 
 
 async def run_unused_ng_policy_analysis_task(device_id: int, reference_date: Optional[date] = None, requested_by_user_id: Optional[int] = None, requested_by_username: Optional[str] = None):
@@ -552,7 +552,7 @@ async def _run_unused_ng_policy_analysis(db: AsyncSession, device_id: int, refer
             task_status='in_progress'
         )
         task = await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-        await log_activity(db, title="미사용 NG 정책 분석 시작", message=f"Device ID {device_id} 미사용 NG 정책 분석 시작", type="info", category="analysis", device_id=device_id)
+        await log_activity(db, title="미사용 NG 정책 분석 시작", message=f"미사용 NG 정책 분석 시작", type="info", category="analysis", device_id=device_id)
 
         try:
             analyzer = UnusedNgPolicyAnalyzer(db_session=db, task=task, reference_date=reference_date)
@@ -576,7 +576,7 @@ async def _run_unused_ng_policy_analysis(db: AsyncSession, device_id: int, refer
                 error_message=analyzer.usage_warning,
             )
             await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-            await log_activity(db, title="미사용 NG 정책 분석 완료", message=f"Device ID {device_id} 미사용 NG 정책 분석 완료", type="success", category="analysis", device_id=device_id)
+            await log_activity(db, title="미사용 NG 정책 분석 완료", message=f"미사용 NG 정책 분석 완료", type="success", category="analysis", device_id=device_id)
             logger.info(f"미사용 NG 정책 분석 성공. Task ID: {task.id}")
 
         except Exception as e:
@@ -587,4 +587,4 @@ async def _run_unused_ng_policy_analysis(db: AsyncSession, device_id: int, refer
                 error_message=str(e)
             )
             await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
-            await log_activity(db, title="미사용 NG 정책 분석 실패", message=f"Device ID {device_id} 미사용 NG 정책 분석 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
+            await log_activity(db, title="미사용 NG 정책 분석 실패", message=f"미사용 NG 정책 분석 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
