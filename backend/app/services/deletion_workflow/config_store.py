@@ -131,6 +131,45 @@ def _get(cfg: dict, path: str, default: Any = None) -> Any:
     return cur
 
 
+# 예전(FPAT) 정규식 키 → 지금 키
+_LEGACY_PATTERN_KEYS = {
+    "gsams3": "gsams_3_pattern",
+    "gsams1_rulename": "gsams_1_rulename_pattern",
+    "gsams1_user": "gsams_1_user_pattern",
+    "gsams1_description": "gsams_1_desc_pattern",
+    "gsams1_date": "gsams_1_date_pattern",
+}
+
+
+def upgrade_legacy(cfg: dict) -> dict:
+    """예전 구조로만 채워진 값을 지금 키로 옮긴다. 지금 키에 값이 있으면 건드리지 않고, 예전 키는 보존한다.
+
+    - parsing_patterns.<이름>.pattern → policy_processing.request_parsing.<키>
+    - application_info_column_mapping {집계컬럼: [별칭...]} → aggregation.final_columns(키 순서) + column_mapping(별칭→집계컬럼)
+    """
+    request_parsing = _get(cfg, "policy_processing.request_parsing")
+    legacy_patterns = cfg.get("parsing_patterns")
+    if isinstance(request_parsing, dict) and isinstance(legacy_patterns, dict):
+        for old, new in _LEGACY_PATTERN_KEYS.items():
+            pattern = _get(legacy_patterns, f"{old}.pattern")
+            if isinstance(pattern, str) and pattern and not request_parsing.get(new):
+                request_parsing[new] = pattern
+
+    aggregation = _get(cfg, "policy_processing.aggregation")
+    legacy_columns = cfg.get("application_info_column_mapping")
+    if isinstance(aggregation, dict) and isinstance(legacy_columns, dict) and legacy_columns \
+            and not aggregation.get("final_columns"):
+        aggregation["final_columns"] = list(legacy_columns.keys())
+        if not aggregation.get("column_mapping"):
+            mapping = {}
+            for target, aliases in legacy_columns.items():
+                for alias in aliases if isinstance(aliases, list) else []:
+                    if isinstance(alias, str) and alias != target:
+                        mapping.setdefault(alias, target)
+            aggregation["column_mapping"] = mapping
+    return cfg
+
+
 # ── 로드 ──────────────────────────────────────────────────────
 
 async def _read_json(db: AsyncSession, key: str):
@@ -151,7 +190,7 @@ async def load_config(db: AsyncSession) -> Dict[str, Any]:
         return {"status": "corrupt", "config": default_config(), "error": f"JSON 해석 실패: {e}"}
     if not isinstance(stored, dict):
         return {"status": "corrupt", "config": default_config(), "error": "설정이 객체(dict) 형식이 아닙니다."}
-    return {"status": "ok", "config": deep_merge(default_config(), stored), "error": None}
+    return {"status": "ok", "config": upgrade_legacy(deep_merge(default_config(), stored)), "error": None}
 
 
 async def load_config_dict(db: AsyncSession) -> Dict[str, Any]:

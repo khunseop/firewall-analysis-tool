@@ -268,3 +268,48 @@ def test_import_legacy_yaml_once(tmp_path):
 
 def test_import_legacy_yaml_skips_missing_file(tmp_path):
     assert _run(lambda db: cs.import_legacy_yaml(db, tmp_path / "none.yaml")) is False
+
+
+_LEGACY = {
+    "parsing_patterns": {
+        "gsams3": {"pattern": r"RS : (\w+) (\d{8})~(\d{8}) (\w+) (\w+-\w+) ?(\w+)?", "group_mapping": {"request_id": 5}},
+        "gsams1_rulename": {"pattern": "", "group_mapping": {"request_id": 1}},
+        "gsams1_date": {"pattern": r"\d{8}~\d{8}"},
+    },
+    "application_info_column_mapping": {
+        "REQUEST_ID": ["REQUEST_ID", "Request ID", "신청ID"],
+        "REQUEST_STATUS": ["REQUEST_STATUS", "신청상태"],
+        "TITLE": ["TITLE"],
+    },
+}
+
+
+def test_legacy_fpat_keys_fill_empty_new_keys_on_load():
+    async def scenario(db):
+        await _put_raw(db, json.dumps(_LEGACY, ensure_ascii=False))
+        return await cs.load_config(db)
+    cfg = _run(scenario)["config"]
+    agg = cfg["policy_processing"]["aggregation"]
+    assert agg["final_columns"] == ["REQUEST_ID", "REQUEST_STATUS", "TITLE"]
+    assert agg["column_mapping"] == {"Request ID": "REQUEST_ID", "신청ID": "REQUEST_ID", "신청상태": "REQUEST_STATUS"}
+    rp = cfg["policy_processing"]["request_parsing"]
+    assert rp["gsams_3_pattern"] == _LEGACY["parsing_patterns"]["gsams3"]["pattern"]
+    assert rp["gsams_1_date_pattern"] == r"\d{8}~\d{8}"
+    assert rp["gsams_1_rulename_pattern"] == ""
+    assert "application_info_column_mapping" in cfg  # 예전 키는 보존
+
+
+def test_legacy_keys_never_override_values_already_set():
+    stored = copy.deepcopy(_LEGACY)
+    stored["policy_processing"] = {
+        "request_parsing": {"gsams_3_pattern": "NEW (x)"},
+        "aggregation": {"final_columns": ["REQUEST_ID", "REQUEST_STATUS"]},
+    }
+
+    async def scenario(db):
+        await _put_raw(db, json.dumps(stored, ensure_ascii=False))
+        return await cs.load_config(db)
+    cfg = _run(scenario)["config"]
+    assert cfg["policy_processing"]["request_parsing"]["gsams_3_pattern"] == "NEW (x)"
+    assert cfg["policy_processing"]["aggregation"]["final_columns"] == ["REQUEST_ID", "REQUEST_STATUS"]
+    assert cfg["policy_processing"]["aggregation"]["column_mapping"] == {}

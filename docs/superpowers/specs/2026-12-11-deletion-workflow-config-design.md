@@ -103,3 +103,7 @@
 - load_config_dict: 손상 시 예외 → 파이프라인 태스크가 실패 사유를 남김
 - test-parsing: 샘플에서 각 필드 추출, 잘못된 정규식 오류 반환
 - 프론트: `tsc`/lint, 실제 화면에서 저장·검증 오류·이력 되돌리기 확인(Playwright)
+
+## 구현 중 추가 결정 (2026-12-11)
+
+- 실제 DB 설정이 예전 FPAT 구조(`parsing_patterns`, `application_info_column_mapping`)로만 채워져 있어, 처리 코드가 읽는 새 키(`request_parsing`, `aggregation.final_columns`)가 비어 신청 정보 집계 단계가 실패하는 상태였다. `load_config`가 새 키가 비어 있을 때만 예전 값을 옮겨 채운다(`upgrade_legacy`). 예전 키는 보존하고, 다음 저장부터 새 구조로 남는다.
