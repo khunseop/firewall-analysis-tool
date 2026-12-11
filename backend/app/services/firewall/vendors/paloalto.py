@@ -235,6 +235,10 @@ class PaloAltoAPI(FirewallInterface):
 
         return pd.DataFrame(security_rules)
 
+    def export_nat_rules(self) -> list:
+        """NAT 정책(VSYS별 rulebase/nat/rules)을 추출합니다."""
+        return parse_nat_rules(self.get_config())
+
     def export_network_objects(self) -> pd.DataFrame:
         """네트워크 주소 객체를 추출합니다."""
         config_xml = self.get_config()
@@ -834,3 +838,63 @@ def parse_resource_limits(output: str) -> dict:
         if field:
             limits[field] = int(match.group(2), 0) if match.group(2)[:2].lower() == "0x" else int(match.group(2))
     return limits
+
+
+def _members(el, path: str) -> list:
+    return [(m.text or "").strip() for m in el.findall(path) if (m.text or "").strip()]
+
+
+def _text(el, path: str):
+    found = el.find(path)
+    value = (found.text or "").strip() if found is not None else ""
+    return value or None
+
+
+def _src_translation(rule) -> tuple:
+    """(방식, 변환 주소 또는 인터페이스, 양방향)."""
+    st = rule.find("./source-translation")
+    if st is None or len(st) == 0:
+        return None, None, False
+    kind = st[0]
+    if kind.tag == "static-ip":
+        return "static-ip", _text(kind, "./translated-address"), _text(kind, "./bi-directional") == "yes"
+    iface = kind.find("./interface-address")
+    if iface is not None:
+        name, ip = _text(iface, "./interface"), _text(iface, "./ip")
+        return kind.tag, f"{name} ({ip})" if ip else name, False
+    addrs = _members(kind, "./translated-address/member")
+    return kind.tag, ",".join(addrs) or None, False
+
+
+def parse_nat_rules(config_xml: str) -> list:
+    """PAN-OS 설정 XML(/config)에서 VSYS별 NAT 규칙을 읽는다. 순서(seq)는 VSYS 안에서 1부터."""
+    tree = ET.fromstring(config_xml)
+    out = []
+    for vsys in tree.findall("./result/config/devices/entry/vsys/entry"):
+        vsys_name = vsys.attrib.get("name")
+        for idx, rule in enumerate(vsys.findall("./rulebase/nat/rules/entry")):
+            src_type, src_translated, bidir = _src_translation(rule)
+            dt = rule.find("./destination-translation")
+            if dt is None:
+                dt = rule.find("./dynamic-destination-translation")
+            desc = _text(rule, "./description")
+            out.append({
+                "vsys": vsys_name,
+                "seq": idx + 1,
+                "rule_name": str(rule.attrib.get("name")),
+                "enable": _text(rule, "./disabled") != "yes",
+                "nat_type": _text(rule, "./nat-type"),
+                "from_zone": ",".join(_members(rule, "./from/member")),
+                "to_zone": ",".join(_members(rule, "./to/member")),
+                "to_interface": _text(rule, "./to-interface"),
+                "source": ",".join(_members(rule, "./source/member")),
+                "destination": ",".join(_members(rule, "./destination/member")),
+                "service": _text(rule, "./service"),
+                "src_translation_type": src_type,
+                "src_translated": src_translated,
+                "bidirectional": bidir,
+                "dst_translated_address": _text(dt, "./translated-address") if dt is not None else None,
+                "dst_translated_port": _text(dt, "./translated-port") if dt is not None else None,
+                "description": desc.replace("\n", " ") if desc else None,
+            })
+    return out

@@ -23,6 +23,7 @@ export const queryKeys = {
 
   // 정책
   policySearch: (req: unknown) => ['policy-search', req] as const,
+  natRules: (deviceIds: number[]) => ['nat-rules', ...deviceIds] as const,
   policiesRaw: (deviceId: number | null | undefined) => ['policies-raw', deviceId] as const,
   policyHistory: (deviceId: number, ruleName: string) => ['policy-history', deviceId, ruleName] as const,
   policyDiff: (deviceId: number | null, fromSyncId: number | null, toSyncId: number | null) =>

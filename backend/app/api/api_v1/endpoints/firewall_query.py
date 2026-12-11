@@ -108,6 +108,12 @@ async def referenced_object_names(db: AsyncSession, device_ids: List[int], polic
     return found
 
 
+@router.get("/nat-rules", response_model=List[schemas.NatRule])
+async def read_nat_rules(device_ids: List[int] = Query(default=[]), db: AsyncSession = Depends(get_db)):
+    """수집된 NAT 정책(현재 Palo Alto만). 장비 순서 → VSYS → 순번."""
+    return await crud.nat_rule.get_nat_rules(db, device_ids)
+
+
 @router.post("/request-check")
 async def request_check(req: schemas.RequestCheckRequest, db: AsyncSession = Depends(get_db)):
     """정책 신청 사전 검토: 조합마다 장비별로 그 트래픽을 통째로 포함하는 가장 위 정책."""

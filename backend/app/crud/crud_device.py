@@ -16,6 +16,7 @@ from app.models.policy_members import PolicyAddressMember, PolicyServiceMember
 from app.models.analysis import AnalysisTask, AnalysisResult
 from app.models.change_log import ChangeLog
 from app.models.notification_log import NotificationLog
+from app.models.nat_rule import NatRule
 from app.schemas.device import DeviceCreate, DeviceUpdate, DeviceStats, DashboardStatsResponse
 
 async def get_device(db: AsyncSession, device_id: int):
@@ -80,6 +81,7 @@ async def remove_device(db: AsyncSession, id: int):
         await db.execute(delete(Service).where(Service.device_id == id))
         await db.execute(delete(ServiceGroup).where(ServiceGroup.device_id == id))
         await db.execute(delete(NotificationLog).where(NotificationLog.device_id == id))
+        await db.execute(delete(NatRule).where(NatRule.device_id == id))
         
         # 마지막으로 장비 삭제
         await db.execute(delete(Device).where(Device.id == id))

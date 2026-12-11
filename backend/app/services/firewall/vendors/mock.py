@@ -162,6 +162,23 @@ class MockFirewall:
         ])
         self.rules = pd.concat([self.rules, test_rules], ignore_index=True)
 
+    def export_nat_rules(self) -> list:
+        """시험용 NAT 정책 — 출발지 변환(인터페이스·고정)과 목적지 변환을 섞는다."""
+        rows = [
+            ("outbound-snat", "trust", "untrust", "10.0.0.0/8", "any", "any",
+             "dynamic-ip-and-port", "ethernet1/1 (203.0.113.1/24)", False, None, None),
+            ("web-dnat", "untrust", "untrust", "any", "203.0.113.10", "service-https",
+             None, None, False, "10.1.1.10", "8443"),
+            ("mail-static", "dmz", "untrust", "10.2.2.25", "any", "any",
+             "static-ip", "203.0.113.25", True, None, None),
+        ]
+        return [{
+            "vsys": "vsys1", "seq": i + 1, "rule_name": name, "enable": True, "nat_type": "ipv4",
+            "from_zone": fz, "to_zone": tz, "to_interface": None, "source": src, "destination": dst,
+            "service": svc, "src_translation_type": st, "src_translated": sa, "bidirectional": bi,
+            "dst_translated_address": da, "dst_translated_port": dp, "description": None,
+        } for i, (name, fz, tz, src, dst, svc, st, sa, bi, da, dp) in enumerate(rows)]
+
     def export_security_rules(self) -> pd.DataFrame:
         return self.rules.copy()
 
@@ -195,6 +212,9 @@ class MockCollector(FirewallInterface):
 
     def test_connection(self) -> bool:
         return True
+
+    def export_nat_rules(self) -> list:
+        return self.client.export_nat_rules()
 
     def export_security_rules(self, **kwargs):
         # time.sleep(random.uniform(3.1, 5.5))

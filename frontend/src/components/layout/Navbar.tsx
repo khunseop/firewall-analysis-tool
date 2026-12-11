@@ -16,6 +16,7 @@ const NAV_GROUPS: { to: string; label: string; end?: boolean }[][] = [
     { to: '/devices', label: '장비' },
     { to: '/policies', label: '정책' },
     { to: '/objects', label: '객체' },
+    { to: '/nat', label: 'NAT' },
   ],
   [
     { to: '/analysis', label: '분석' },

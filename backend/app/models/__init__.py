@@ -15,3 +15,4 @@ from .sync_history import SyncHistory
 from .analysis_project import AnalysisProject, AnalysisProjectFile
 from .pending_policy_change import PendingPolicyChange
 from .export_task import ExportTask
+from .nat_rule import NatRule

@@ -23,6 +23,7 @@ from app.services.sync.transform import (
     normalize_value,
 )
 from app.services.sync.collector import create_collector_from_device
+from app.services.firewall.interface import FirewallInterface
 from app.services.policy_indexer import rebuild_policy_indices
 from app.services.audit_log import log_activity
 
@@ -783,6 +784,25 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
                 # 상태 업데이트: 각 단계 완료
                 device = await _update_status(device_id, completed_msg_map.get(data_type, f"{data_type} 수집 완료"))
 
+            # 4-1. NAT 정책 수집 (지원 벤더만). 실패해도 동기화는 계속하고 기존 NAT 목록을 유지한다.
+            nat_rules = None
+            if type(collector).export_nat_rules is not FirewallInterface.export_nat_rules:
+                device = await _update_status(device_id, "NAT 정책 수집 중")
+                try:
+                    nat_rules = await loop.run_in_executor(IO_EXECUTOR, collector.export_nat_rules)
+                except Exception as e:
+                    logging.warning(f"Failed to collect NAT rules for device {device_id}: {e}. Continuing sync...", exc_info=True)
+                    async with SessionLocal() as db:
+                        await log_activity(
+                            db,
+                            title="NAT 정책 수집 실패",
+                            message=f"'{device.name}' NAT 정책을 수집하지 못했습니다(기존 NAT 목록은 유지): {str(e)[:200]}",
+                            type="warning",
+                            category="sync",
+                            device_id=device_id,
+                            device_name=device.name,
+                        )
+
             # 5. 후처리: 정책 히트(사용 이력) 정보 수집 (Palo Alto 전용)
             collect_hit_date = getattr(device, 'collect_last_hit_date', True) if device else True
             # 사용이력 수집이 실패하면 기존 최근 사용일을 지우지 않도록 DB 반영 단계에 알린다
@@ -895,6 +915,26 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
                     sync_data_task, device_id, data_type, items_to_sync,
                     preserve_hit_fields=(data_type == "policies" and hit_collection_failed),
                 )
+
+            if nat_rules is not None:
+                device = await _update_status(device_id, "NAT 정책 DB 반영 중")
+                try:
+                    async with SessionLocal() as db:
+                        await crud.nat_rule.replace_nat_rules(db, device_id, nat_rules)
+                        await db.commit()
+                except Exception as e:
+                    # 예: DB 마이그레이션 전이라 nat_rules 표가 없음 — NAT 때문에 동기화 전체를 실패시키지 않는다
+                    logging.warning(f"Failed to save NAT rules for device {device_id}: {e}. Continuing sync...", exc_info=True)
+                    async with SessionLocal() as db:
+                        await log_activity(
+                            db,
+                            title="NAT 정책 저장 실패",
+                            message=f"'{device.name}' NAT 정책을 저장하지 못했습니다. DB 업데이트(python backend/migrate.py)가 필요할 수 있습니다: {str(e)[:200]}",
+                            type="warning",
+                            category="sync",
+                            device_id=device_id,
+                            device_name=device.name,
+                        )
 
             # 7. 정책 인덱싱 및 마무리
             await _index_and_finalize(device_id)

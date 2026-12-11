@@ -158,6 +158,15 @@ class FirewallInterface(ABC):
         """
         raise NotImplementedError("export_last_hit_date는 해당 벤더에서 지원하지 않습니다.")
 
+    def export_nat_rules(self) -> list:
+        """NAT 정책 목록(dict 리스트 — app.models.nat_rule.NatRule 필드명)을 수집합니다.
+
+        Note:
+            지원하는 벤더(예: Palo Alto)에서만 구현합니다. 기본은 NotImplementedError —
+            동기화는 이 경우 NAT 수집을 건너뛴다.
+        """
+        raise NotImplementedError("export_nat_rules는 해당 벤더에서 지원하지 않습니다.")
+
     def export_resource_limits(self) -> Dict[str, int]:
         """장비의 리소스 한도(최대 정책/주소/서비스 개수 등)를 조회합니다.
 

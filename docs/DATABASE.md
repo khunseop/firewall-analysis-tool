@@ -157,6 +157,29 @@
 
 ---
 
+### `nat_rules` Table (NAT 정책)
+장비에서 수집한 NAT 정책입니다. 동기화 때마다 장비 단위로 통째로 바꾸며 변경 이력은 남기지 않습니다. 현재 Palo Alto(와 Mock)만 수집합니다. 장비 삭제 시 함께 삭제됩니다.
+
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | `INTEGER` | `PRIMARY KEY`, `NOT NULL` | 고유 식별자 |
+| `device_id` | `INTEGER` | `FOREIGN KEY (devices.id)`, `NOT NULL`, `INDEX` | 장비 ID |
+| `vsys` | `VARCHAR` | `NULLABLE` | VSYS |
+| `seq` | `INTEGER` | `NULLABLE` | VSYS 안 순서(1부터) |
+| `rule_name` | `VARCHAR` | `NOT NULL` | 정책명 |
+| `enable` | `BOOLEAN` | `NOT NULL` | 활성 여부 |
+| `nat_type` | `VARCHAR` | `NULLABLE` | ipv4 / nat64 / nptv6 |
+| `from_zone`, `to_zone` | `VARCHAR` | `NULLABLE` | 출발·도착 존(쉼표 구분) |
+| `to_interface` | `VARCHAR` | `NULLABLE` | 나가는 인터페이스 |
+| `source`, `destination` | `TEXT` | `NULLABLE` | 원래 출발지·목적지(쉼표 구분) |
+| `service` | `VARCHAR` | `NULLABLE` | 서비스 |
+| `src_translation_type` | `VARCHAR` | `NULLABLE` | 출발지 변환 방식(dynamic-ip-and-port / dynamic-ip / static-ip) |
+| `src_translated` | `TEXT` | `NULLABLE` | 변환 주소 또는 `인터페이스 (IP)` |
+| `bidirectional` | `BOOLEAN` | `NOT NULL` | 고정 IP 양방향 |
+| `dst_translated_address`, `dst_translated_port` | `VARCHAR` | `NULLABLE` | 목적지 변환 주소·포트 |
+| `description` | `TEXT` | `NULLABLE` | 설명 |
+| `collected_at` | `DATETIME` | `NOT NULL` | 수집 시각 |
+
 ## 3. 고속 검색 인덱스 테이블
 
 ### `policy_address_members` Table (주소 인덱스)
