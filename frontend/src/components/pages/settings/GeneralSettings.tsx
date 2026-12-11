@@ -29,7 +29,7 @@ export function GeneralSettings() {
 
   // 별도 탭에서 관리하는 키 제외
   const generalSettings = useMemo(
-    () => settings.filter((s) => !['risky_ports', 'deletion_workflow_config', 'policy_builder_defaults'].includes(s.key)),
+    () => settings.filter((s) => !['risky_ports', 'deletion_workflow_config', 'deletion_workflow_config_history', 'policy_builder_defaults'].includes(s.key)),
     [settings],
   )
   const changedKeys = generalSettings.filter((s) => edits[s.key] !== undefined && edits[s.key] !== s.value).map((s) => s.key)
