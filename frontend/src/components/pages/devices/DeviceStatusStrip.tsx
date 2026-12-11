@@ -24,7 +24,7 @@ export function DeviceStatusStrip({
         type="button"
         aria-pressed={isActive}
         onClick={() => onChange(isActive ? null : key)}
-        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors ${tone} ${
+        className={`flex items-center gap-1.5 px-2.5 h-6 rounded-md text-xs transition-colors ${tone} ${
           isActive ? 'bg-ds-tertiary/10 ring-1 ring-ds-tertiary/40' : 'hover:bg-ds-surface-container-low'
         }`}
       >

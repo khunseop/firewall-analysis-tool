@@ -331,7 +331,7 @@ export function ObjectsPage() {
                 role="tab"
                 aria-selected={activeTab === tab.key}
                 onClick={() => handleTabChange(tab.key)}
-                className={`px-4 py-1.5 text-13 font-semibold tracking-tight transition-colors duration-150 border-b-2 -mb-px ${
+                className={`h-9 px-4 text-13 font-semibold tracking-tight transition-colors duration-150 border-b-2 -mb-px ${
                   activeTab === tab.key
                     ? 'text-ds-tertiary border-ds-tertiary'
                     : 'text-ds-on-surface-variant border-transparent hover:text-ds-on-surface hover:border-ds-outline-variant/30'
@@ -366,7 +366,7 @@ export function ObjectsPage() {
               onClick={() => handleExport(current.filename)}
               disabled={rows.length === 0 || exportAction.busy}
               aria-busy={exportAction.busy}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-ds-on-surface-variant bg-ds-surface-container-low rounded-lg border border-ds-outline-variant/10 hover:text-ds-on-surface disabled:opacity-40 transition-colors"
+              className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-ds-on-surface-variant bg-ds-surface-container-low rounded-lg border border-ds-outline-variant/10 hover:text-ds-on-surface disabled:opacity-40 transition-colors"
             >
               {exportAction.busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
               {exportAction.busy ? '내보내는 중…' : 'Excel'}
@@ -393,7 +393,7 @@ export function ObjectsPage() {
               <p className="text-13 font-semibold text-ds-error">{current.noun} 목록을 불러오지 못했습니다</p>
               <p className="text-11 text-ds-on-surface-variant mt-0.5">{(objects.error as Error)?.message}</p>
             </div>
-            <Button variant="subtle" size="auto" onClick={retry} disabled={objects.isFetching} className="px-3 py-1.5 text-xs font-semibold rounded-lg shrink-0">
+            <Button variant="subtle" size="sm" onClick={retry} disabled={objects.isFetching} className="shrink-0">
               다시 시도
             </Button>
           </div>
@@ -407,7 +407,7 @@ export function ObjectsPage() {
               장비 {failedDevices.length}대의 {current.noun}를 불러오지 못해 나머지 장비의 결과만 표시 중입니다:{' '}
               <span className="font-mono font-semibold">{failedDevices.map((f) => deviceNameMap.get(f.deviceId) ?? `#${f.deviceId}`).join(', ')}</span>
             </p>
-            <Button variant="subtle" size="auto" onClick={retry} disabled={objects.isFetching} className="px-3 py-1.5 text-xs font-semibold rounded-lg shrink-0">
+            <Button variant="subtle" size="sm" onClick={retry} disabled={objects.isFetching} className="shrink-0">
               다시 시도
             </Button>
           </div>
@@ -419,7 +419,7 @@ export function ObjectsPage() {
             <p className="text-11 text-status-warn flex-1">
               사용 정책 수를 불러오지 못해 "사용 정책" 컬럼을 "확인 불가"로 표시합니다. 이 상태에서는 미사용 여부를 판단할 수 없습니다.
             </p>
-            <Button variant="subtle" size="auto" onClick={() => { void usageQuery.refetch() }} disabled={usageQuery.isFetching} className="px-3 py-1.5 text-xs font-semibold rounded-lg shrink-0">
+            <Button variant="subtle" size="sm" onClick={() => { void usageQuery.refetch() }} disabled={usageQuery.isFetching} className="shrink-0">
               다시 시도
             </Button>
           </div>

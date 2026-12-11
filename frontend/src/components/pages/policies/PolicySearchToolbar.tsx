@@ -119,7 +119,7 @@ export function PolicySearchToolbar({
             aria-label="빠른 검색: IP, 포트 또는 정책명"
             aria-describedby="policy-quick-kind"
             placeholder="IP, 포트(tcp/443) 또는 정책명 — Enter"
-            className="w-full pl-8 pr-24 py-1.5 text-xs bg-ds-surface-container-low border border-ds-outline-variant/20 rounded-lg focus:outline-none focus:border-ds-tertiary focus:ring-1 focus:ring-ds-tertiary placeholder:text-ds-on-surface-variant"
+            className="w-full pl-8 pr-24 h-8 text-xs bg-ds-surface-container-low border border-ds-outline-variant/20 rounded-lg focus:outline-none focus:border-ds-tertiary focus:ring-1 focus:ring-ds-tertiary placeholder:text-ds-on-surface-variant"
           />
           <span id="policy-quick-kind" aria-live="polite" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-11 text-ds-on-surface-variant pointer-events-none">
             {quickKind ? QUICK_SEARCH_KIND_LABEL[quickKind] : ''}
@@ -234,10 +234,8 @@ export function PolicySearchToolbar({
           </button>
           <Button
             variant="gradient"
-            size="auto"
-            onClick={() => onSearch()}
+                        onClick={() => onSearch()}
             disabled={searchDisabled || searching}
-            className="text-xs font-semibold px-4 py-1.5 rounded-lg"
           >
             {searching ? '검색 중…' : '검색'}
           </Button>

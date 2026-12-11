@@ -144,13 +144,13 @@ export function AnalysisListPage() {
         actions={
           <>
             {projectItems.length === 1 ? (
-              <Button variant="subtle" size="auto" onClick={projectItems[0].onSelect} className="gap-1.5 px-3 py-2 text-13 font-medium rounded-lg">
+              <Button variant="subtle" onClick={projectItems[0].onSelect}>
                 <FolderPlus className="!w-3.5 !h-3.5" />{projectItems[0].label}
               </Button>
             ) : projectItems.length > 1 ? (
               <ActionMenu label="프로젝트 만들기" icon={<FolderPlus className="!w-3.5 !h-3.5" />} items={projectItems} />
             ) : null}
-            <Button variant="gradient" size="auto" onClick={() => openStart(null)} className="gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-lg">
+            <Button variant="gradient" onClick={() => openStart(null)}>
               <Play className="!w-4 !h-4" />분석 실행
             </Button>
           </>
@@ -177,7 +177,7 @@ export function AnalysisListPage() {
           />
         </div>
         <ShadSelect value={typeFilter} onValueChange={setTypeFilter}>
-          <SelectTrigger aria-label="종류 필터" className="w-48 h-9 bg-white border-ds-outline-variant/30 text-sm"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="종류 필터" className="w-48 bg-white border-ds-outline-variant/30"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">전체 종류</SelectItem>
             {QUICK_MODULES.map((m) => <SelectItem key={m.type} value={m.type}>{m.label}</SelectItem>)}
@@ -185,14 +185,14 @@ export function AnalysisListPage() {
           </SelectContent>
         </ShadSelect>
         <ShadSelect value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusGroup | 'all')}>
-          <SelectTrigger aria-label="상태 필터" className="w-32 h-9 bg-white border-ds-outline-variant/30 text-sm"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="상태 필터" className="w-32 bg-white border-ds-outline-variant/30"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">전체 상태</SelectItem>
             {(Object.keys(STATUS_GROUP_LABEL) as StatusGroup[]).map((g) => <SelectItem key={g} value={g}>{STATUS_GROUP_LABEL[g]}</SelectItem>)}
           </SelectContent>
         </ShadSelect>
         <ShadSelect value={periodFilter} onValueChange={setPeriodFilter}>
-          <SelectTrigger aria-label="기간 필터" className="w-32 h-9 bg-white border-ds-outline-variant/30 text-sm"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="기간 필터" className="w-32 bg-white border-ds-outline-variant/30"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">전체 기간</SelectItem>
             <SelectItem value="7">최근 7일</SelectItem>
@@ -207,14 +207,14 @@ export function AnalysisListPage() {
         <div role="alert" className="rounded-xl border border-status-warn-line bg-status-warn-bg px-4 py-2.5 flex items-center gap-3 text-11 text-status-warn">
           <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span className="flex-1">분석 실행 이력을 불러오지 못해 프로젝트만 표시 중입니다. ({(history.quick.error as Error).message})</span>
-          <Button variant="subtle" size="auto" onClick={() => { void history.quick.refetch() }} className="px-3 py-1.5 text-xs font-semibold rounded-lg">다시 시도</Button>
+          <Button variant="subtle" size="sm" onClick={() => { void history.quick.refetch() }} >다시 시도</Button>
         </div>
       )}
       {!history.failedAll && history.projectsEnabled && history.projects.isError && (
         <div role="alert" className="rounded-xl border border-status-warn-line bg-status-warn-bg px-4 py-2.5 flex items-center gap-3 text-11 text-status-warn">
           <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span className="flex-1">프로젝트 이력을 불러오지 못해 분석 실행 이력만 표시 중입니다. ({(history.projects.error as Error).message})</span>
-          <Button variant="subtle" size="auto" onClick={() => { void history.projects.refetch() }} className="px-3 py-1.5 text-xs font-semibold rounded-lg">다시 시도</Button>
+          <Button variant="subtle" size="sm" onClick={() => { void history.projects.refetch() }} >다시 시도</Button>
         </div>
       )}
       {history.truncated && (
@@ -234,7 +234,7 @@ export function AnalysisListPage() {
                 이력이 없는 것이 아니라 조회에 실패한 것입니다. {((history.quick.error ?? history.projects.error) as Error | null)?.message}
               </p>
             </div>
-            <Button variant="subtle" size="auto" onClick={history.refetch} disabled={history.isFetching} className="px-3 py-1.5 text-xs font-semibold rounded-lg shrink-0">다시 시도</Button>
+            <Button variant="subtle" onClick={history.refetch} disabled={history.isFetching} className="shrink-0">다시 시도</Button>
           </div>
         ) : history.isLoading ? (
           <div className="py-16 text-center text-13 text-ds-on-surface-variant">이력을 불러오는 중…</div>
@@ -243,13 +243,13 @@ export function AnalysisListPage() {
             <EmptyState
               title="조건에 맞는 이력이 없습니다"
               description="검색어나 필터를 바꿔 보세요."
-              action={<Button variant="subtle" size="auto" onClick={() => { setSearchInput(''); setTypeFilter('all'); setStatusFilter('all'); setPeriodFilter('all') }} className="px-3 py-1.5 text-xs font-semibold rounded-lg">필터 초기화</Button>}
+              action={<Button variant="subtle" size="sm" onClick={() => { setSearchInput(''); setTypeFilter('all'); setStatusFilter('all'); setPeriodFilter('all') }} >필터 초기화</Button>}
             />
           ) : (
             <EmptyState
               title="아직 실행한 분석이 없습니다"
               description="분석을 실행하면 시점별 결과가 이력으로 남습니다."
-              action={<Button variant="gradient" size="auto" onClick={() => openStart(null)} className="px-4 py-2 text-sm font-semibold rounded-lg">분석 실행</Button>}
+              action={<Button variant="gradient" onClick={() => openStart(null)} >분석 실행</Button>}
             />
           )
         ) : (
@@ -262,14 +262,14 @@ export function AnalysisListPage() {
         <div className="flex items-center justify-center gap-3">
           <button
             onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1} aria-label="이전 페이지"
-            className="p-1.5 rounded-lg border border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low disabled:opacity-40 disabled:cursor-not-allowed"
+            className="inline-flex items-center justify-center w-7 h-7 rounded-lg border border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <ChevronLeft className="w-4 h-4" aria-hidden="true" />
           </button>
           <span className="text-xs text-ds-on-surface-variant tabular-nums">{page} / {totalPages} 페이지 (표시 {history.rows.length.toLocaleString()}건)</span>
           <button
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages} aria-label="다음 페이지"
-            className="p-1.5 rounded-lg border border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low disabled:opacity-40 disabled:cursor-not-allowed"
+            className="inline-flex items-center justify-center w-7 h-7 rounded-lg border border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <ChevronRight className="w-4 h-4" aria-hidden="true" />
           </button>

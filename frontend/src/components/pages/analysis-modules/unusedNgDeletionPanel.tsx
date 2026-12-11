@@ -113,10 +113,10 @@ export function UnusedNgDeletionPanel({ results, device, onFilteredChange }: Res
               명령에 vsys 포함{multiVsys !== 'on' && multiVsys !== 'off' ? ' (장비 값 미확인)' : ''}
             </label>
           )}
-          <Button variant="subtle" size="auto" onClick={() => { void copyShare() }} className="px-3 py-1.5 text-xs font-semibold rounded-lg gap-1.5">
+          <Button variant="subtle" size="sm" onClick={() => { void copyShare() }}>
             <Copy className="w-3.5 h-3.5" aria-hidden="true" />요약 복사
           </Button>
-          <Button variant="subtle" size="auto" onClick={downloadScript} disabled={!device || candidates.length === 0} className="px-3 py-1.5 text-xs font-semibold rounded-lg gap-1.5">
+          <Button variant="subtle" size="sm" onClick={downloadScript} disabled={!device || candidates.length === 0}>
             <FileCode2 className="w-3.5 h-3.5" aria-hidden="true" />삭제 명령 다운로드
           </Button>
         </div>

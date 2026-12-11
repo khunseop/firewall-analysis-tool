@@ -160,9 +160,8 @@ export function PlanResultPanel({ plan, loading, onReplan, onlyMine = false }: {
           <Button
             type="button"
             variant="gradient"
-            size="auto"
+            size="sm"
             onClick={() => copyText(allSuccessCommands.map((c) => c.command).join('\n'))}
-            className="text-xs font-semibold gap-1.5 px-3 py-1.5 rounded-md"
           >
             <Copy className="w-3.5 h-3.5" /> 전체 명령어 한번에 복사
           </Button>

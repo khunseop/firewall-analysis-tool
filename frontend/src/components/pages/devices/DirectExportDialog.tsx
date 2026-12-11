@@ -138,13 +138,13 @@ export function DirectExportDialog({ open, onClose, devices, onTasksStarted }: {
           <div className="flex gap-1.5">
             <button
               type="button" onClick={() => setSource('live')}
-              className={`px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${source === 'live' ? 'border-ds-slate bg-ds-slate/5 text-ds-slate' : 'border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low'}`}
+              className={`px-2.5 h-6 rounded-md text-11 font-semibold border transition-colors ${source === 'live' ? 'border-ds-slate bg-ds-slate/5 text-ds-slate' : 'border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low'}`}
             >
               실시간(장비 접속)
             </button>
             <button
               type="button" onClick={() => setSource('db')}
-              className={`px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${source === 'db' ? 'border-ds-slate bg-ds-slate/5 text-ds-slate' : 'border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low'}`}
+              className={`px-2.5 h-6 rounded-md text-11 font-semibold border transition-colors ${source === 'db' ? 'border-ds-slate bg-ds-slate/5 text-ds-slate' : 'border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low'}`}
             >
               DB(동기화 데이터)
             </button>
@@ -184,7 +184,7 @@ export function DirectExportDialog({ open, onClose, devices, onTasksStarted }: {
                 <button
                   key={mode}
                   type="button" onClick={() => setSshCommandMode(mode)}
-                  className={`px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${sshCommandMode === mode ? 'border-ds-slate bg-ds-slate/5 text-ds-slate' : 'border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low'}`}
+                  className={`px-2.5 h-6 rounded-md text-11 font-semibold border transition-colors ${sshCommandMode === mode ? 'border-ds-slate bg-ds-slate/5 text-ds-slate' : 'border-ds-outline-variant/30 text-ds-on-surface-variant hover:bg-ds-surface-container-low'}`}
                 >
                   {label}
                 </button>
@@ -202,7 +202,7 @@ export function DirectExportDialog({ open, onClose, devices, onTasksStarted }: {
               max={21600}
               value={timeout}
               onChange={(e) => setTimeout_(Number(e.target.value))}
-              className="bg-white border-ds-outline-variant/30 text-sm w-24 text-right"
+              className="bg-white border-ds-outline-variant/30 w-24 text-right"
             />
             <span className="text-11 text-ds-on-surface-variant">초 / 장비 (최대 6시간)</span>
           </div>
@@ -213,15 +213,13 @@ export function DirectExportDialog({ open, onClose, devices, onTasksStarted }: {
         </p>
 
         <DialogFooter>
-          <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">
+          <button type="button" onClick={onClose} className="h-8 px-3 text-13 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">
             취소
           </button>
           <Button
             variant="gradient"
-            size="auto"
             onClick={handleExport}
             disabled={submitting}
-            className="gap-1.5 px-5 py-2 text-sm font-bold rounded-md"
           >
             <FileDown className="w-3.5 h-3.5" />추출 시작
           </Button>

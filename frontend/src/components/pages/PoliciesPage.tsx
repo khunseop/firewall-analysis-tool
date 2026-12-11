@@ -710,7 +710,7 @@ export function PoliciesPage() {
       onClick={() => setShowCompare(true)}
       disabled={compareBlockReason !== null}
       title={compareBlockReason ?? '선택한 정책을 필드별로 비교합니다'}
-      className="shrink-0 flex items-center gap-1 px-2 py-1 rounded text-11 font-semibold border border-ds-outline-variant/30 hover:bg-ds-surface-container-high disabled:opacity-40 disabled:cursor-not-allowed"
+      className="shrink-0 flex items-center gap-1 px-2 h-6 rounded text-11 font-semibold border border-ds-outline-variant/30 hover:bg-ds-surface-container-high disabled:opacity-40 disabled:cursor-not-allowed"
     >
       <GitCompare className="w-3.5 h-3.5" /> 비교{compareRows.length >= 2 ? ` (${compareRows.length})` : ''}
     </button>
@@ -748,7 +748,7 @@ export function PoliciesPage() {
   const showPanel = editMode && !!editDeviceId && panelOpen
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       <PageHeader docSlug="policies"
         title="정책"
         description={searched ? `장비 ${deviceIds.length}대 대상` : '장비를 선택하고 검색하세요'}
@@ -757,7 +757,7 @@ export function PoliciesPage() {
             <button
               onClick={toggleEditMode}
               disabled={!canEdit && !editMode}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors disabled:opacity-60 ${
+              className={`flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-lg border transition-colors disabled:opacity-60 ${
                 editMode ? 'text-status-draft bg-status-draft-bg border-status-draft-line' : 'text-ds-on-surface-variant bg-ds-surface-container-low border-ds-outline-variant/10 hover:text-ds-on-surface'
               }`}
             >
@@ -767,7 +767,7 @@ export function PoliciesPage() {
               <button
                 onClick={toggleEditMode}
                 title="저장된 변경 계획이 있습니다. 편집모드에서 이어서 작업할 수 있습니다."
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-status-draft-line bg-status-draft-bg text-status-draft hover:bg-status-draft-line/20 transition-colors"
+                className="flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-lg border border-status-draft-line bg-status-draft-bg text-status-draft hover:bg-status-draft-line/20 transition-colors"
               >
                 {`변경 계획 ${pendingTotal}건 대기 중`}
               </button>
@@ -847,7 +847,7 @@ export function PoliciesPage() {
                   onChange={e => setQuickFilterInput(e.target.value)}
                   aria-label="검색 결과 안에서 거르기"
                   placeholder="검색 결과 안에서 거르기…"
-                  className="w-full pl-8 pr-8 py-1.5 text-xs bg-ds-surface-container-low border border-ds-outline-variant/20 rounded-lg focus:outline-none focus:border-ds-tertiary focus:ring-1 focus:ring-ds-tertiary placeholder:text-ds-on-surface-variant"
+                  className="w-full pl-8 pr-8 h-8 text-xs bg-ds-surface-container-low border border-ds-outline-variant/20 rounded-lg focus:outline-none focus:border-ds-tertiary focus:ring-1 focus:ring-ds-tertiary placeholder:text-ds-on-surface-variant"
                 />
                 {quickFilterInput && (
                   <button
@@ -872,7 +872,7 @@ export function PoliciesPage() {
             columnDefs={columnDefs}
             rowData={editMode ? editRows : displayedPolicies}
             getRowId={rowIdFromId}
-            height={editMode ? (searchChromeOpen ? 'calc(100vh - 330px)' : 'calc(100vh - 200px)') : 'calc(100vh - 300px)'}
+            height={editMode ? (searchChromeOpen ? 'calc(100vh - 388px)' : 'calc(100vh - 270px)') : 'calc(100vh - 350px)'}
             loading={editMode ? applyingChanges : searchQuery.isFetching}
             loadingLabel={
               editMode ? '변경사항 적용 중…'

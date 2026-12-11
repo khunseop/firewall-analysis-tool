@@ -99,10 +99,9 @@ export function EditChangesPanel({
         </div>
         <Button
           variant="gradient"
-          size="auto"
           onClick={onGenerate}
           disabled={cliCount === 0 || planLoading}
-          className="w-full justify-center gap-1.5 px-4 py-2 text-13 font-bold rounded-md"
+          className="w-full justify-center"
         >
           <Terminal className="w-3.5 h-3.5" /> {planLoading ? 'CLI 생성 중…' : `CLI 생성 (${onlyMine ? '내 변경 ' : ''}${cliCount}건)`}
         </Button>
@@ -133,7 +132,7 @@ export function EditChangesPanel({
             onClick={onClearAll}
             disabled={mineTotal === 0}
             title={othersSummary ? '내가 만든 변경만 취소합니다. 다른 사람의 변경은 그대로 둡니다.' : undefined}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-ds-error rounded-md hover:bg-ds-error/10 disabled:opacity-40 transition-colors"
+            className="flex items-center gap-1.5 h-8 px-2.5 text-xs font-medium text-ds-error rounded-md hover:bg-ds-error/10 disabled:opacity-40 transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" /> {othersSummary ? '내 변경 취소' : '전체 취소'}
           </button>

@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button'
 import { ScheduleFormDialog, type ScheduleFormData } from './schedules/ScheduleFormDialog'
 import { RUN_STATUS, formatDays, formatServerTime, sortSchedules } from './schedules/scheduleModel'
 
-const ICON_BTN = 'p-2 rounded-lg text-ds-on-surface-variant hover:bg-ds-surface-container-high transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 disabled:opacity-40'
+const ICON_BTN = 'inline-flex items-center justify-center w-7 h-7 rounded-lg text-ds-on-surface-variant hover:bg-ds-surface-container-high transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 disabled:opacity-40'
 
 function toForm(s: SyncSchedule, copy = false): ScheduleFormData {
   return {
@@ -120,9 +120,7 @@ export function SchedulesPage() {
         actions={
           <Button
             variant="gradient"
-            size="auto"
             onClick={() => { setEditTarget(null); setCopySource(null); setFormOpen(true) }}
-            className="gap-1.5 px-3 py-1.5 text-13 font-semibold rounded-lg"
           >
             <Plus className="w-3.5 h-3.5" />
             스케줄 추가

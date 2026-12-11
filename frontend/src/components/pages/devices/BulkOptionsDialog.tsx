@@ -36,7 +36,7 @@ export function BulkOptionsDialog({ open, onClose, count, initial, onSubmit }: {
           <div className="flex items-center gap-2">
             <span className="text-sm text-ds-on-surface-variant shrink-0">SSH 수집 명령</span>
             <ShadSelect value={form.ssh_hit_command_mode} onValueChange={(v) => setForm(f => ({ ...f, ssh_hit_command_mode: v as SshHitCommandChoice }))}>
-              <SelectTrigger className="bg-white border-ds-outline-variant/30 text-sm"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="bg-white border-ds-outline-variant/30"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {SSH_HIT_COMMAND_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
               </SelectContent>
@@ -44,8 +44,8 @@ export function BulkOptionsDialog({ open, onClose, count, initial, onSubmit }: {
           </div>
         </div>
         <DialogFooter>
-          <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
-          <Button variant="gradient" size="auto" onClick={() => onSubmit({ ...form, ssh_hit_command_mode: fromSshHitCommandChoice(form.ssh_hit_command_mode) })} className="px-5 py-2 text-sm font-bold rounded-md">적용</Button>
+          <button type="button" onClick={onClose} className="h-8 px-3 text-13 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
+          <Button variant="gradient" onClick={() => onSubmit({ ...form, ssh_hit_command_mode: fromSshHitCommandChoice(form.ssh_hit_command_mode) })} >적용</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

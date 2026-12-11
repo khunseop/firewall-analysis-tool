@@ -32,7 +32,7 @@ export function PolicySummaryBar({
         aria-pressed={isActive}
         title={title}
         onClick={() => onChange(isActive ? null : key)}
-        className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs transition-colors ${className} ${
+        className={`flex items-center gap-1 px-2 h-6 rounded-md text-xs transition-colors ${className} ${
           isActive ? 'bg-ds-tertiary/10 ring-1 ring-ds-tertiary/40' : 'hover:bg-ds-surface-container-low'
         }`}
       >

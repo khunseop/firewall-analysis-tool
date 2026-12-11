@@ -88,7 +88,7 @@ export function SettingsPage() {
                 tabIndex={selected ? 0 : -1}
                 onClick={() => selectTab(tab.key)}
                 onKeyDown={(e) => handleTabKeyDown(e, i)}
-                className={`shrink-0 px-4 py-2 text-13 font-semibold tracking-tight transition-colors duration-200 border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 rounded-t ${
+                className={`shrink-0 h-9 px-4 text-13 font-semibold tracking-tight transition-colors duration-200 border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 rounded-t ${
                   selected
                     ? 'text-ds-tertiary border-ds-tertiary'
                     : 'text-ds-on-surface-variant border-transparent hover:text-ds-on-surface hover:border-ds-outline-variant/30'

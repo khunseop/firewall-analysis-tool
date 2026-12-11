@@ -249,10 +249,9 @@ export function DuplicatePolicyTable({
           <div className="flex items-center gap-2">
             <Button
               variant="gradient"
-              size="auto"
+              size="sm"
               onClick={handleYamlAdd}
               disabled={!yamlInput.trim() || parsing}
-              className="gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg"
             >
               {parsing ? '파싱 중…' : '추가'}
             </Button>

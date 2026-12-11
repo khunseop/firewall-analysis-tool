@@ -91,6 +91,7 @@ ORM Models     (backend/app/models/)  ──►  SQLite fat.db (via Alembic)
 - **API 레이어**: `src/api/client.ts` — axios 인스턴스. 요청 인터셉터에서 Bearer 토큰 주입, 401 응답 시 자동 로그아웃 및 `/login` 리다이렉트. 파일 다운로드는 `saveBlob`/`downloadBlob`/`downloadBlobPost` 헬퍼로 일원화
 - **실시간 통신**: `src/hooks/useWebSocket.ts` — `useSyncStatusWebSocket` 훅. 쿠키 기반 인증, 지수 백오프(1s→최대 30s) 재연결, `isConnected` 반환
 - **UI 컴포넌트**: `src/components/ui/` (Radix UI 기반 shadcn 스타일), `src/components/shared/` (도메인 공유 — `ErrorBoundary`, `EmptyState`, `DeviceSelector` 등)
+- **크기 기준 (모든 화면 공통)**: 컨트롤 높이는 칩 24px(`h-6`) · 작은 버튼 28px(`Button size="sm"`, 표·카드 안 동작) · 기본 32px(`Button` 기본값·`Input`·`SelectTrigger`, 도구 줄·제목 옆·대화상자) · 탭 36px(`h-9`). 같은 줄에 놓인 요소는 같은 높이. 글자는 본문 13px(`text-13`) · 보조 12px(`text-xs`) · 부가 정보 11px(`text-11`), 화면 제목만 20px(`PageHeader`). `Button`에 높이·여백·글자 크기를 className으로 덮어쓰지 말 것. 세부 화면의 '뒤로'는 `PageHeader`의 `back` 또는 `BackLink`로 제목 위에 둔다
 - **페이지 하위 구조**: 대형 페이지는 디렉터리로 분해 — `pages/settings/`(탭별), `pages/devices/`(다이얼로그·그리드 셀), `pages/deletion-workflow/`(태스크 카드), `components/pages/guide/`(삭제 워크플로우 설명 페이지 `/guide/deletion-workflow` — 문구는 `guideContent.ts`에 분리, 파이프라인 로직이 바뀌면 함께 갱신)
 - **사용자 가이드**: `src/docs/*.md`(번호 접두어 = 목차 순서, 파일명 = `/docs/<slug>`)를 `lib/docsRegistry.ts`가 빌드 시 수집해 `/docs` 페이지에 렌더. `src/docs/site/`는 **사내 전용**(slug `site-*`) — 공개 레포 정리 시 폴더째 삭제. 화면 동작이 바뀌면 해당 문서도 함께 갱신. 캡처 규칙은 `src/docs/images/README.md`
 - **그리드**: Ag-Grid Community Edition (`AgGridWrapper.tsx`). `getRowId`는 렌더마다 새 함수가 생기지 않도록 모듈 레벨로 정의 (`lib/utils.ts`의 `rowIdFromId`)

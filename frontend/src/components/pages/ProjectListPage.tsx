@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Plus, Trash2, ArrowRight, ArrowLeft } from 'lucide-react'
+import { Plus, Trash2, ArrowRight } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -85,8 +86,8 @@ function CreateProjectDialog({ moduleType, moduleLabel, open, onClose }: {
             <Input type="date" className="mt-1" value={referenceDate} onChange={(e) => setReferenceDate(e.target.value)} />
           </div>
           <DialogFooter>
-            <button type="button" onClick={onClose} className="px-4 py-2 text-sm rounded-lg border border-ds-outline-variant hover:bg-black/5">취소</button>
-            <button type="submit" disabled={mutation.isPending} className="px-4 py-2 text-sm rounded-lg bg-ds-tertiary text-white hover:bg-ds-tertiary/90 disabled:opacity-50">
+            <button type="button" onClick={onClose} className="h-8 px-3 text-13 font-medium rounded-lg border border-ds-outline-variant hover:bg-black/5">취소</button>
+            <button type="submit" disabled={mutation.isPending} className="h-8 px-3 text-13 font-medium rounded-lg bg-ds-tertiary text-white hover:bg-ds-tertiary/90 disabled:opacity-50">
               {mutation.isPending ? '생성 중...' : '생성'}
             </button>
           </DialogFooter>
@@ -142,32 +143,28 @@ export default function ProjectListPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="space-y-2">
-        <Link to="/analysis" className="inline-flex items-center gap-1 text-xs text-ds-on-surface-variant hover:text-ds-tertiary">
-          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> 분석
-        </Link>
-        <PageHeader
-          title={moduleLabel}
-          description={`방화벽별 작업을 프로젝트로 관리합니다.${projects.length > 0 ? ` 프로젝트 ${projects.length}개` : ''}`}
-          actions={
-            <button onClick={() => setCreateOpen(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-ds-tertiary text-white hover:bg-ds-tertiary/90">
-              <Plus className="w-4 h-4" />
-              새 프로젝트
-            </button>
-          }
-        />
-      </div>
+      <PageHeader
+        back={{ to: '/analysis', label: '분석' }}
+        title={moduleLabel}
+        description={`방화벽별 작업을 프로젝트로 관리합니다.${projects.length > 0 ? ` 프로젝트 ${projects.length}개` : ''}`}
+        actions={
+          <Button variant="gradient" onClick={() => setCreateOpen(true)}>
+            <Plus />
+            새 프로젝트
+          </Button>
+        }
+      />
 
       <div className="card rounded-xl overflow-x-auto">
         {isLoading ? (
-          <div className="flex items-center justify-center h-32 text-ds-on-surface-variant text-sm">로딩 중...</div>
+          <div className="flex items-center justify-center h-32 text-ds-on-surface-variant text-13">로딩 중...</div>
         ) : projects.length === 0 ? (
           <EmptyState
             title="아직 프로젝트가 없습니다."
-            action={<button onClick={() => setCreateOpen(true)} className="text-sm text-ds-tertiary hover:underline">첫 프로젝트 만들기 →</button>}
+            action={<button onClick={() => setCreateOpen(true)} className="text-13 text-ds-tertiary hover:underline">첫 프로젝트 만들기 →</button>}
           />
         ) : (
-          <table className="w-full text-sm border-collapse">
+          <table className="w-full text-13 border-collapse">
             <thead>
               <tr className="border-b border-ds-outline-variant/30">
                 <th className="text-left py-2 px-3 font-medium text-ds-on-surface-variant w-12">#</th>

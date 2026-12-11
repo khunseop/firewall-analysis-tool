@@ -66,14 +66,12 @@ export function CreatePolicyModal({ deviceId, onClose, onCreated }: {
         </fieldset>
 
         <DialogFooter className="shrink-0">
-          <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
+          <button type="button" onClick={onClose} className="h-8 px-3 text-13 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
           <Button
             type="button"
             variant="gradient"
-            size="auto"
             disabled={!canSubmit || mutation.isPending}
             onClick={() => mutation.mutate()}
-            className="px-5 py-2 text-sm font-bold rounded-md"
           >
             {mutation.isPending ? '추가 중…' : `변경 계획에 추가 (${rows.length}건)`}
           </Button>

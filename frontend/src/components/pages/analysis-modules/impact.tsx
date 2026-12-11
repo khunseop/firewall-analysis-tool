@@ -60,7 +60,7 @@ export const impactModule: QuickAnalysisModule = {
           <div className="space-y-1.5">
             <label className="text-10 font-bold uppercase tracking-widest text-ds-slate">이동 방향</label>
             <ShadSelect value={moveDirection} onValueChange={(v) => ctx.setValue('moveDirection', v)} disabled={moveToEnd}>
-              <SelectTrigger className="bg-ds-surface-container-low border-ds-outline-variant/30 text-sm">
+              <SelectTrigger className="bg-ds-surface-container-low border-ds-outline-variant/30">
                 <SelectValue placeholder="이동 방향 선택" />
               </SelectTrigger>
               <SelectContent>

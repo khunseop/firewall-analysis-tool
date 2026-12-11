@@ -27,17 +27,15 @@ export function SettingsSaveBar({ dirty, saving, onSave, onRevert, blockedReason
           type="button"
           onClick={onRevert}
           disabled={!dirty || saving}
-          className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-ds-on-surface-variant rounded-lg border border-ds-outline-variant/30 hover:bg-ds-surface-container-low disabled:opacity-40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40"
+          className="flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-ds-on-surface-variant rounded-lg border border-ds-outline-variant/30 hover:bg-ds-surface-container-low disabled:opacity-40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40"
         >
           <Undo2 className="w-3.5 h-3.5" />되돌리기
         </button>
         <Button
           type="button"
           variant="gradient"
-          size="auto"
           onClick={onSave}
           disabled={!dirty || blocked || saving}
-          className="gap-1.5 px-4 py-2 text-13 font-semibold rounded-lg"
         >
           <Save className="w-3.5 h-3.5" />
           {saving ? '저장 중…' : '저장'}

@@ -199,8 +199,8 @@ export function StartAnalysisDialog({
               {module.label} · 장비 {deviceIds.length}대
             </span>
             <div className="flex gap-2">
-              <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
-              <Button type="button" variant="gradient" size="auto" onClick={submit} disabled={!canRun} className="px-5 py-2 text-sm font-bold rounded-md">
+              <button type="button" onClick={onClose} className="h-8 px-3 text-13 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
+              <Button type="button" variant="gradient" onClick={submit} disabled={!canRun}>
                 {singleMutation.isPending ? '요청 중…' : deviceIds.length > 1 ? `${deviceIds.length}대에 실행` : '실행'}
               </Button>
             </div>

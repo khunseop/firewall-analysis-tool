@@ -31,17 +31,17 @@ export function DeviceSelectionActions({
           <X className="w-3 h-3" />
         </button>
       </span>
-      <Button variant="subtle" size="auto" onClick={onSync} className="gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg">
+      <Button variant="subtle" onClick={onSync}>
         <RefreshCw className="!w-3 !h-3" />동기화
       </Button>
-      <Button variant="subtle" size="auto" onClick={onTestConnection} className="gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg">
+      <Button variant="subtle" onClick={onTestConnection}>
         <Wifi className="!w-3 !h-3" />연결 테스트
       </Button>
       <ActionMenu
         label="더 보기"
         ariaLabel="선택한 장비에 대한 더 많은 작업"
         icon={<MoreHorizontal className="!w-3.5 !h-3.5" />}
-        className="!px-2.5 !text-xs"
+       
         items={[
           { key: 'edit', label: '수정', icon: <Pencil className="w-3.5 h-3.5" />, onSelect: onEdit, disabled: !isSingle, title: isSingle ? undefined : '수정은 장비를 1대만 선택했을 때 사용할 수 있습니다.' },
           { key: 'options', label: '수집 옵션', icon: <Settings2 className="w-3.5 h-3.5" />, onSelect: onOptions },
@@ -51,8 +51,8 @@ export function DeviceSelectionActions({
       />
       <span className="w-px h-4 bg-ds-outline-variant/30 shrink-0" aria-hidden="true" />
       <Button
-        variant="subtle" size="auto" onClick={onDelete}
-        className="gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg !text-ds-error border-ds-error/20 hover:!bg-ds-error/10"
+        variant="subtle" onClick={onDelete}
+        className="!text-ds-error border-ds-error/20 hover:!bg-ds-error/10"
       >
         <Trash2 className="!w-3 !h-3" />삭제
       </Button>

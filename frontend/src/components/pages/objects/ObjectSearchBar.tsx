@@ -66,9 +66,8 @@ export function ObjectSearchBar({
         )}
       </div>
       <Button
-        variant="gradient" size="auto" onClick={submit}
+        variant="gradient" onClick={submit}
         disabled={disabled || !draft.trim() || searching}
-        className="px-3.5 py-1.5 text-xs font-semibold rounded-lg"
       >
         {searching ? '검색 중…' : '검색'}
       </Button>

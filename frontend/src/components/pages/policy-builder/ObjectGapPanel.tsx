@@ -81,7 +81,7 @@ export function ObjectGapPanel({ deviceId, rows, newObjects, onChange }: {
                     value={spec?.address_type ?? 'ip-mask'}
                     onValueChange={(v) => updateSpec(item.name, 'address', { address_type: v as NewObjectSpec['address_type'] })}
                   >
-                    <SelectTrigger className="w-28 h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="ip-mask">ip-netmask</SelectItem>
                       <SelectItem value="ip-range">ip-range</SelectItem>
@@ -101,7 +101,7 @@ export function ObjectGapPanel({ deviceId, rows, newObjects, onChange }: {
                     value={spec?.protocol ?? 'tcp'}
                     onValueChange={(v) => updateSpec(item.name, 'service', { protocol: v as NewObjectSpec['protocol'] })}
                   >
-                    <SelectTrigger className="w-24 h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="w-24"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="tcp">tcp</SelectItem>
                       <SelectItem value="udp">udp</SelectItem>

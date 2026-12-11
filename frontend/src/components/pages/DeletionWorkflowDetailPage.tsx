@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowLeft, AlertCircle, Loader2, Zap, RotateCcw, Square, CalendarDays, Pencil, X, Check, PackageCheck, RefreshCcw, Pause, AlertTriangle } from 'lucide-react'
+import { AlertCircle, Loader2, Zap, RotateCcw, Square, CalendarDays, Pencil, X, Check, PackageCheck, RefreshCcw, Pause, AlertTriangle } from 'lucide-react'
 import { runProjectExtract, resetAllProjectFiles, clearProjectOutputs, completeProject, startProjectAutoRun, stopProjectAutoRun } from '@/api/deletionWorkflow'
 import { getAnalysisProject, updateAnalysisProject, getProjectPipelineTaskResult, waitForPipelineTask, type AnalysisProjectDetail, type ProjectFileState } from '@/api/analysisProjects'
 import { getDevice, syncAll, getSyncStatus } from '@/api/devices'
@@ -10,10 +10,10 @@ import { queryKeys } from '@/api/queryKeys'
 import { PHASE1_TASKS, PHASE2_TASKS, PHASE3_TASKS, EXECUTION_ORDER, ALL_TASK_META, triggerDownload, hasOutput, isSkipped, getExternalFile, getDownstreamTaskIds } from './deletion-workflow/taskMeta'
 import { TaskCard } from './deletion-workflow/TaskCard'
 import { Task0Section } from './deletion-workflow/Task0Section'
+import { BackLink } from '@/components/shared/PageHeader'
 
 export default function DeletionWorkflowDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const navigate = useNavigate()
   const qc = useQueryClient()
   const projectId = Number(id)
 
@@ -369,18 +369,12 @@ export default function DeletionWorkflowDetailPage() {
     (hasOutput(files, 14) || hasOutput(files, 18))
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="flex flex-col gap-5">
       {/* 헤더 */}
-      <div className="flex items-center gap-4 px-6 py-4 border-b border-ds-outline-variant/30 shrink-0">
-        <button
-          onClick={() => navigate('/analysis')}
-          className="flex items-center gap-1 text-sm text-ds-on-surface-variant hover:text-ds-on-surface"
-        >
-          <ArrowLeft className="w-4 h-4" /> 목록으로
-        </button>
-        <div className="w-px h-4 bg-ds-outline-variant/30" />
+      <div className="flex items-start gap-4 shrink-0">
         <div className="flex-1 min-w-0">
-          <h1 className="text-base font-semibold text-ds-on-surface truncate">
+          <BackLink to="/analysis/projects/deletion_workflow" label="삭제 워크플로우" />
+          <h1 className="text-xl font-semibold tracking-tight text-ds-on-surface truncate">
             {project.device_name} / {project.name}
           </h1>
           <div className="flex items-center gap-2 mt-0.5 flex-wrap">
@@ -445,14 +439,14 @@ export default function DeletionWorkflowDetailPage() {
         <div className="flex items-center gap-2 shrink-0">
           {/* 완료됨 배지 or 완료 버튼 */}
           {project.status === 'completed' ? (
-            <span className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-status-ok-bg text-status-ok border border-status-ok-line">
+            <span className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg bg-status-ok-bg text-status-ok border border-status-ok-line">
               <PackageCheck className="w-3 h-3" /> 완료됨
             </span>
           ) : canComplete && (
             <button
               onClick={handleComplete}
               disabled={completing}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors"
+              className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors"
             >
               {completing ? <Loader2 className="w-3 h-3 animate-spin" /> : <PackageCheck className="w-3 h-3" />}
               완료
@@ -464,7 +458,7 @@ export default function DeletionWorkflowDetailPage() {
               onClick={stopAutoRun}
               disabled={!!serverAutoRun?.stopping}
               title={serverAutoRun?.active && serverAutoRun.started_by ? `${serverAutoRun.started_by}님이 시작한 자동실행 (서버에서 진행)` : undefined}
-              className="disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-status-warn-bg text-status-warn border border-status-warn-line hover:bg-amber-100 transition-colors"
+              className="disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg bg-status-warn-bg text-status-warn border border-status-warn-line hover:bg-amber-100 transition-colors"
             >
               <Square className="w-3 h-3" /> {serverAutoRun?.stopping ? '중지 중…' : '중지'}
             </button>
@@ -473,7 +467,7 @@ export default function DeletionWorkflowDetailPage() {
               onClick={() => startAutoRunFrom()}
               disabled={!!remoteRun}
               title={remoteRun ? '다른 단계가 실행 중입니다. 끝난 뒤에 실행하세요.' : undefined}
-              className="disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-ds-tertiary text-white hover:bg-ds-tertiary/90 transition-colors"
+              className="disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg bg-ds-tertiary text-white hover:bg-ds-tertiary/90 transition-colors"
             >
               <Zap className="w-3 h-3" /> 자동실행
             </button>
@@ -481,7 +475,7 @@ export default function DeletionWorkflowDetailPage() {
           {/* 초기화 */}
           <button
             onClick={() => setResetConfirm(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-ds-outline-variant/40 text-ds-on-surface-variant hover:bg-ds-surface-container transition-colors"
+            className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg border border-ds-outline-variant/40 text-ds-on-surface-variant hover:bg-ds-surface-container transition-colors"
           >
             <RotateCcw className="w-3 h-3" /> 초기화
           </button>
@@ -489,7 +483,7 @@ export default function DeletionWorkflowDetailPage() {
       </div>
 
       {/* 진행률 바 */}
-      <div className="px-6 py-3 border-b border-ds-outline-variant/20 bg-ds-surface-container-low/30 shrink-0">
+      <div className="shrink-0">
         <div className="flex items-center gap-3">
           <div className="flex-1 h-1.5 bg-ds-outline-variant/20 rounded-full overflow-hidden">
             <div
@@ -537,7 +531,7 @@ export default function DeletionWorkflowDetailPage() {
       </div>
 
       {/* 본문 */}
-      <div className="flex-1 overflow-auto px-6 py-5 space-y-6">
+      <div className="space-y-6">
 
         <Task0Section
           projectId={projectId}
@@ -634,20 +628,20 @@ export default function DeletionWorkflowDetailPage() {
             <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 onClick={() => { setSyncConfirm(null) }}
-                className="px-4 py-2 text-sm text-ds-on-surface-variant hover:text-ds-on-surface"
+                className="h-8 px-3 text-13 text-ds-on-surface-variant hover:text-ds-on-surface"
               >
                 취소
               </button>
               <button
                 onClick={syncConfirm.onSkip}
-                className="px-4 py-2 text-sm rounded-lg border border-ds-outline-variant/50 hover:bg-ds-surface-container text-ds-on-surface"
+                className="h-8 px-3 text-13 rounded-lg border border-ds-outline-variant/50 hover:bg-ds-surface-container text-ds-on-surface"
               >
                 그냥 진행
               </button>
               <button
                 onClick={syncConfirm.onSyncAndProceed}
                 disabled={syncing}
-                className="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-ds-tertiary text-white hover:bg-ds-tertiary/90 disabled:opacity-50"
+                className="flex items-center gap-1.5 h-8 px-3 text-13 font-medium rounded-lg bg-ds-tertiary text-white hover:bg-ds-tertiary/90 disabled:opacity-50"
               >
                 {syncing && <Loader2 className="w-4 h-4 animate-spin" />}
                 <RefreshCcw className="w-4 h-4" />
@@ -673,14 +667,14 @@ export default function DeletionWorkflowDetailPage() {
             <div className="flex items-center justify-end gap-2">
               <button
                 onClick={() => setResetConfirm(false)}
-                className="px-4 py-2 text-sm text-ds-on-surface-variant hover:text-ds-on-surface"
+                className="h-8 px-3 text-13 text-ds-on-surface-variant hover:text-ds-on-surface"
               >
                 취소
               </button>
               <button
                 onClick={handleReset}
                 disabled={resetting}
-                className="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-ds-error text-white hover:bg-ds-error/90 disabled:opacity-50"
+                className="flex items-center gap-1.5 h-8 px-3 text-13 font-medium rounded-lg bg-ds-error text-white hover:bg-ds-error/90 disabled:opacity-50"
               >
                 {resetting && <Loader2 className="w-4 h-4 animate-spin" />}
                 초기화

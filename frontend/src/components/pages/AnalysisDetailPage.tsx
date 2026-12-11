@@ -3,10 +3,11 @@ import { useExportAction } from '@/hooks/useExportAction'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowLeft, Download, Trash2, RotateCcw, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react'
+import { Download, Trash2, RotateCcw, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react'
 import type { ColDef, RowStyle, RowClassParams } from '@ag-grid-community/core'
 import { AgGridWrapper } from '@/components/shared/AgGridWrapper'
 import { Button } from '@/components/ui/button'
+import { BackLink } from '@/components/shared/PageHeader'
 import { getAnalysisTaskDetail, getAnalysisTaskResultOrNull, deleteAnalysisTask } from '@/api/analysis'
 import { getDevice } from '@/api/devices'
 import { exportStyledToExcel } from '@/api/firewall'
@@ -82,7 +83,7 @@ function ResultSummary({
         {onDownloadScript && (
           <button
             onClick={onDownloadScript}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-ds-on-surface-variant bg-ds-surface-container-low rounded-lg border border-ds-outline-variant/10 hover:text-ds-on-surface transition-colors"
+            className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-ds-on-surface-variant bg-ds-surface-container-low rounded-lg border border-ds-outline-variant/10 hover:text-ds-on-surface transition-colors"
           >
             <Download className="w-3 h-3" aria-hidden="true" />
             이동 스크립트(PaloAlto)
@@ -92,7 +93,7 @@ function ResultSummary({
           onClick={onExport}
           disabled={exporting}
           aria-busy={exporting}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-ds-on-surface-variant bg-ds-surface-container-low rounded-lg border border-ds-outline-variant/10 hover:text-ds-on-surface transition-colors"
+          className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-ds-on-surface-variant bg-ds-surface-container-low rounded-lg border border-ds-outline-variant/10 hover:text-ds-on-surface transition-colors"
         >
           {exporting
             ? <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
@@ -207,13 +208,11 @@ export function AnalysisDetailPage() {
   if (taskQuery.isError || !task) {
     return (
       <div className="flex flex-col gap-4">
-        <button onClick={() => navigate('/analysis')} aria-label="분석 이력으로 돌아가기" className="self-start flex items-center gap-1.5 text-xs font-semibold text-ds-on-surface-variant hover:text-ds-on-surface">
-          <ArrowLeft className="w-4 h-4" aria-hidden="true" />분석 이력
-        </button>
+        <BackLink to="/analysis" label="분석" />
         <StatePanel
           tone="error" role="alert" icon={<AlertTriangle className="w-4 h-4" />}
           title="분석 작업을 불러오지 못했습니다"
-          action={<Button variant="subtle" size="auto" onClick={() => { void taskQuery.refetch() }} className="px-3 py-1.5 text-xs font-semibold rounded-lg shrink-0">다시 시도</Button>}
+          action={<Button variant="subtle" size="sm" onClick={() => { void taskQuery.refetch() }} className="shrink-0">다시 시도</Button>}
         >
           {(taskQuery.error as Error | null)?.message ?? '작업을 찾을 수 없습니다. 삭제된 이력일 수 있습니다.'}
         </StatePanel>
@@ -257,14 +256,8 @@ export function AnalysisDetailPage() {
     <div className="flex flex-col gap-6">
       {ConfirmDialogElement}
       <div className="flex items-start justify-between gap-3 shrink-0">
-        <div className="flex items-start gap-3">
-          <button
-            onClick={() => navigate('/analysis')}
-            aria-label="분석 이력으로 돌아가기"
-            className="p-1.5 mt-0.5 rounded-lg text-ds-on-surface-variant hover:bg-ds-surface-container-low hover:text-ds-on-surface transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          </button>
+        <div className="min-w-0">
+          <BackLink to="/analysis" label="분석" />
           <div>
             <h1 className="text-xl font-semibold tracking-tight text-ds-on-surface">{typeLabel}</h1>
             <p className="text-xs text-ds-on-surface-variant mt-0.5 font-mono">{deviceLabel}</p>
@@ -279,7 +272,7 @@ export function AnalysisDetailPage() {
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {finished && module && (
-            <Button variant="subtle" size="auto" onClick={rerun} className="gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg">
+            <Button variant="subtle" onClick={rerun}>
               <RotateCcw className="!w-3 !h-3" />같은 설정으로 다시 실행
             </Button>
           )}
@@ -287,7 +280,7 @@ export function AnalysisDetailPage() {
             onClick={handleDelete}
             disabled={running}
             title={running ? '진행 중에는 삭제할 수 없습니다' : undefined}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-ds-on-surface-variant hover:text-ds-error hover:bg-ds-error/10 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-ds-on-surface-variant hover:text-ds-error hover:bg-ds-error/10 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
             삭제
@@ -323,7 +316,7 @@ export function AnalysisDetailPage() {
       {task.task_status === 'success' && task.result_count !== 0 && resultQuery.isError && (
         <StatePanel
           tone="error" role="alert" icon={<AlertTriangle className="w-4 h-4" />} title="분석 결과를 불러오지 못했습니다"
-          action={<Button variant="subtle" size="auto" onClick={() => { void resultQuery.refetch() }} className="px-3 py-1.5 text-xs font-semibold rounded-lg shrink-0">다시 시도</Button>}
+          action={<Button variant="subtle" size="sm" onClick={() => { void resultQuery.refetch() }} className="shrink-0">다시 시도</Button>}
         >
           결과가 없는 것이 아니라 조회에 실패했습니다. {(resultQuery.error as Error | null)?.message}
         </StatePanel>

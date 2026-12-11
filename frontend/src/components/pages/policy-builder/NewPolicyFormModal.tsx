@@ -68,7 +68,7 @@ export function NewPolicyFormModal({ deviceId, onClose, onCreated }: {
             <div className="space-y-1">
               <label htmlFor={`${uid}-rule_action`} className="text-11 font-semibold text-ds-on-surface-variant">액션</label>
               <Select value={row.rule_action} onValueChange={(v) => update({ rule_action: v })}>
-                <SelectTrigger id={`${uid}-rule_action`} className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger id={`${uid}-rule_action`} ><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="allow">allow</SelectItem>
                   <SelectItem value="deny">deny</SelectItem>
@@ -102,14 +102,12 @@ export function NewPolicyFormModal({ deviceId, onClose, onCreated }: {
         </div>
 
         <DialogFooter>
-          <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
+          <button type="button" onClick={onClose} className="h-8 px-3 text-13 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
           <Button
             type="button"
             variant="gradient"
-            size="auto"
             disabled={!canSubmit || mutation.isPending}
             onClick={() => mutation.mutate()}
-            className="px-5 py-2 text-sm font-bold rounded-md"
           >
             {mutation.isPending ? '추가 중…' : '변경 계획에 추가'}
           </Button>

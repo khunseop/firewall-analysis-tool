@@ -126,7 +126,7 @@ export function RiskyPortsSettings() {
       <button
         type="button"
         onClick={addRow}
-        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-ds-tertiary bg-ds-tertiary/10 rounded-lg border border-ds-tertiary/20 hover:bg-ds-tertiary/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40"
+        className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-ds-tertiary bg-ds-tertiary/10 rounded-lg border border-ds-tertiary/20 hover:bg-ds-tertiary/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40"
       >
         <Plus className="w-3.5 h-3.5" />
         포트 추가

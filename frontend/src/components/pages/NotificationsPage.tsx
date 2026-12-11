@@ -110,7 +110,7 @@ export function NotificationsPage() {
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleApply()}
               placeholder="제목, 메시지, 장비명…"
-              className="flex-1 bg-transparent text-sm focus:outline-none text-ds-on-surface placeholder:text-ds-on-surface-muted"
+              className="flex-1 bg-transparent text-13 focus:outline-none text-ds-on-surface placeholder:text-ds-on-surface-muted"
             />
             {search && (
               <button onClick={() => setSearch('')} className="shrink-0">
@@ -127,7 +127,7 @@ export function NotificationsPage() {
             type="date"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
-            className="h-8 px-2.5 text-sm bg-ds-surface-container-low rounded-md border border-ds-outline-variant/20 focus:outline-none focus:border-ds-tertiary text-ds-on-surface"
+            className="h-8 px-2.5 text-13 bg-ds-surface-container-low rounded-lg border border-ds-outline-variant/20 focus:outline-none focus:border-ds-tertiary text-ds-on-surface"
           />
         </div>
 
@@ -138,7 +138,7 @@ export function NotificationsPage() {
             type="date"
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}
-            className="h-8 px-2.5 text-sm bg-ds-surface-container-low rounded-md border border-ds-outline-variant/20 focus:outline-none focus:border-ds-tertiary text-ds-on-surface"
+            className="h-8 px-2.5 text-13 bg-ds-surface-container-low rounded-lg border border-ds-outline-variant/20 focus:outline-none focus:border-ds-tertiary text-ds-on-surface"
           />
         </div>
 
@@ -146,11 +146,11 @@ export function NotificationsPage() {
           <button
             onClick={handleReset}
             disabled={!search && !dateFrom && !dateTo && !hasActiveFilter}
-            className="h-8 px-3 text-sm font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors disabled:opacity-40"
+            className="h-8 px-3 text-13 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors disabled:opacity-40"
           >
             초기화
           </button>
-          <Button variant="gradient" size="auto" onClick={handleApply} className="h-8 px-4 text-xs font-semibold rounded-lg">
+          <Button variant="gradient" onClick={handleApply}>
             검색
           </Button>
         </div>
@@ -165,7 +165,7 @@ export function NotificationsPage() {
               <button
                 key={tab.key}
                 onClick={() => setActiveTab(tab.key)}
-                className={`px-4 py-2.5 text-13 font-semibold tracking-tight transition-colors duration-200 border-b-2 -mb-px ${
+                className={`h-9 px-4 text-13 font-semibold tracking-tight transition-colors duration-200 border-b-2 -mb-px ${
                   activeTab === tab.key
                     ? 'text-ds-tertiary border-ds-tertiary'
                     : 'text-ds-on-surface-variant border-transparent hover:text-ds-on-surface'
@@ -227,7 +227,7 @@ export function NotificationsPage() {
                         </span>
                       </td>
                       <td className="px-5 py-3">
-                        <span className="text-sm font-semibold text-ds-on-surface">{n.title}</span>
+                        <span className="text-13 font-semibold text-ds-on-surface">{n.title}</span>
                       </td>
                       <td className="px-5 py-3">
                         {n.device_name && (
@@ -256,7 +256,7 @@ export function NotificationsPage() {
                 <button
                   onClick={() => fetchNextPage()}
                   disabled={isFetchingNextPage}
-                  className="flex items-center gap-2 text-sm font-semibold text-ds-tertiary hover:underline disabled:opacity-50"
+                  className="flex items-center gap-2 text-13 font-semibold text-ds-tertiary hover:underline disabled:opacity-50"
                 >
                   {isFetchingNextPage ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                   {isFetchingNextPage ? '로딩 중…' : `더 보기 (${total - items.length}건 남음)`}

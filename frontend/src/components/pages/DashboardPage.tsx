@@ -329,11 +329,9 @@ export function DashboardPage() {
         actions={
           <Button
             variant="subtle"
-            size="auto"
             onClick={() => { void refetch() }}
             disabled={isFetching}
             aria-busy={isFetching}
-            className="gap-1.5 px-3 py-1.5 text-13 font-medium rounded-lg"
           >
             <RefreshCw className={`!w-3.5 !h-3.5 ${isFetching ? 'animate-spin' : ''}`} />
             {isFetching ? '갱신 중…' : '갱신'}
@@ -353,7 +351,7 @@ export function DashboardPage() {
               {(error as Error)?.message}
             </p>
           </div>
-          <Button variant="subtle" size="auto" onClick={() => { void refetch() }} disabled={isFetching} className="px-3 py-1.5 text-xs font-semibold rounded-lg shrink-0">
+          <Button variant="subtle" size="sm" onClick={() => { void refetch() }} disabled={isFetching} className="shrink-0">
             다시 시도
           </Button>
         </div>
@@ -510,7 +508,7 @@ export function DashboardPage() {
                         key={opt.value}
                         onClick={() => setTrendCategory(opt.value)}
                         aria-pressed={trendCategory === opt.value}
-                        className={`px-2.5 py-1 rounded-md text-11 font-semibold transition-colors ${
+                        className={`px-2.5 h-6 rounded-md text-11 font-semibold transition-colors ${
                           trendCategory === opt.value
                             ? 'bg-white text-ds-on-surface shadow-sm'
                             : 'text-ds-on-surface-variant hover:text-ds-on-surface'

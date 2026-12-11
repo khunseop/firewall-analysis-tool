@@ -125,10 +125,9 @@ function ExtractionPanel({ devices, onExtracted }: ExtractionPanelProps) {
       <div className="flex flex-wrap gap-2">
         <Button
           variant="gradient"
-          size="auto"
+          size="sm"
           onClick={handleExtract}
           disabled={!deviceId || extractLoading}
-          className="gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg"
         >
           {extractLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
           정책 데이터 추출
@@ -378,10 +377,9 @@ function TaskCard({ meta, state, prevResult, onFilesChange, onRun, onDownload }:
         <div className="flex items-center gap-2">
           <Button
             variant="gradient"
-            size="auto"
+            size="sm"
             onClick={() => onRun(needsVendor ? vendor : undefined)}
             disabled={!canRun}
-            className="gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg"
           >
             {state.status === 'running' ? (
               <><Loader2 className="w-3 h-3 animate-spin" /> 실행 중…</>

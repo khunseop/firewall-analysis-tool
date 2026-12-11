@@ -155,7 +155,7 @@ export function SystemImportDialog({ onClose }: { onClose: () => void }) {
               <span className="text-11 text-ds-on-surface-variant">
                 {pasted.trim() ? `${pasted.trim().split('\n').length.toLocaleString()}줄` : '열 위치(A~AP)로 읽습니다. 일부 열만 복사하면 값이 다른 칸으로 들어갑니다.'}
               </span>
-              <Button type="submit" variant="gradient" size="auto" disabled={!pasted.trim() || previewMutation.isPending} className="shrink-0 px-4 py-2 text-sm font-bold rounded-md">
+              <Button type="submit" variant="gradient" disabled={!pasted.trim() || previewMutation.isPending} className="shrink-0">
                 {previewMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : '미리보기'}
               </Button>
             </div>
@@ -170,9 +170,9 @@ export function SystemImportDialog({ onClose }: { onClose: () => void }) {
             onChange={(e) => setUrlEdit(e.target.value)}
             placeholder="http://대시보드주소:5012"
             aria-label="시스템 현황 대시보드 주소"
-            className="bg-white border-ds-outline-variant/30 text-sm"
+            className="bg-white border-ds-outline-variant/30"
           />
-          <Button type="submit" variant="gradient" size="auto" disabled={!url.trim() || previewMutation.isPending} className="shrink-0 px-4 py-2 text-sm font-bold rounded-md">
+          <Button type="submit" variant="gradient" disabled={!url.trim() || previewMutation.isPending} className="shrink-0">
             {previewMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : '불러오기'}
           </Button>
         </form>
@@ -201,16 +201,16 @@ export function SystemImportDialog({ onClose }: { onClose: () => void }) {
             </label>
           )}
           {result && result.reverse.length > 0 && (
-            <Button variant="subtle" size="auto" onClick={() => undoMutation.mutate()} disabled={undoMutation.isPending} className="px-4 py-2 text-sm rounded-md">
+            <Button variant="subtle" onClick={() => undoMutation.mutate()} disabled={undoMutation.isPending}>
               {undoMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : '되돌리기'}
             </Button>
           )}
           {preview && (
-            <Button variant="gradient" size="auto" onClick={() => applyMutation.mutate()} disabled={!canApply} className="px-5 py-2 text-sm font-bold rounded-md">
+            <Button variant="gradient" onClick={() => applyMutation.mutate()} disabled={!canApply}>
               {applyMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : `선택한 ${selectedChanges.length}건 적용`}
             </Button>
           )}
-          <Button variant="subtle" size="auto" onClick={() => void handleClose()} className="px-4 py-2 text-sm rounded-md">닫기</Button>
+          <Button variant="subtle" onClick={() => void handleClose()} >닫기</Button>
         </DialogFooter>
       </DialogContent>
       {ConfirmDialogElement}

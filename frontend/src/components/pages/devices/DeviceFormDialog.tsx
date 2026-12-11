@@ -111,7 +111,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                         aria-required={required}
                         aria-invalid={!!err}
                         aria-describedby={err ? `device-form-${key}-error` : undefined}
-                        className="bg-white border-ds-outline-variant/30 text-sm"
+                        className="bg-white border-ds-outline-variant/30"
                       />
                       {err && <p id={`device-form-${key}-error`} role="alert" className="text-11 text-ds-error">{err}</p>}
                     </div>
@@ -120,7 +120,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                 <div className="space-y-1">
                   <Label htmlFor="device-form-vendor" className="text-10 font-bold uppercase tracking-widest text-ds-slate">벤더 *</Label>
                   <ShadSelect value={form.vendor} onValueChange={(v) => set('vendor', v)}>
-                    <SelectTrigger id="device-form-vendor" className="bg-white border-ds-outline-variant/30 text-sm">
+                    <SelectTrigger id="device-form-vendor" className="bg-white border-ds-outline-variant/30">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -145,7 +145,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                       aria-invalid={!!errorFor('password')}
                       aria-describedby={errorFor('password') ? 'device-form-password-error' : undefined}
                       placeholder={isNew ? undefined : '변경할 때만 입력'}
-                      className="bg-white border-ds-outline-variant/30 text-sm pr-9"
+                      className="bg-white border-ds-outline-variant/30 pr-9"
                     />
                     <button
                       type="button"
@@ -176,14 +176,14 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                     aria-required={isNew}
                     aria-invalid={!!errorFor('password_confirm')}
                     aria-describedby={errorFor('password_confirm') ? 'device-form-password_confirm-error' : undefined}
-                    className="bg-white border-ds-outline-variant/30 text-sm"
+                    className="bg-white border-ds-outline-variant/30"
                   />
                   {errorFor('password_confirm') && <p id="device-form-password_confirm-error" role="alert" className="text-11 text-ds-error">{errorFor('password_confirm')}</p>}
                 </div>
               </div>
               <div className="space-y-1">
                 <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate">설명</Label>
-                <Input value={form.description} onChange={(e) => set('description', e.target.value)} className="bg-white border-ds-outline-variant/30 text-sm" />
+                <Input value={form.description} onChange={(e) => set('description', e.target.value)} className="bg-white border-ds-outline-variant/30" />
               </div>
               {isNew && (
                 <p className="text-11 text-ds-on-surface-variant rounded-lg bg-ds-surface-container-low px-3 py-2 leading-relaxed">
@@ -205,7 +205,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                 <div className="space-y-1">
                   <Label htmlFor="device-form-ssh-cmd" className="text-10 font-bold uppercase tracking-widest text-ds-slate">SSH 수집 명령 (동기화·분석)</Label>
                   <ShadSelect value={form.ssh_hit_command_mode} onValueChange={(v) => set('ssh_hit_command_mode', v as SshHitCommandChoice)}>
-                    <SelectTrigger id="device-form-ssh-cmd" className="bg-white border-ds-outline-variant/30 text-sm">
+                    <SelectTrigger id="device-form-ssh-cmd" className="bg-white border-ds-outline-variant/30">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -223,7 +223,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                     placeholder="비워두면 기본 3600초"
                     value={form.ssh_hit_timeout}
                     onChange={(e) => set('ssh_hit_timeout', e.target.value)}
-                    className="bg-white border-ds-outline-variant/30 text-sm"
+                    className="bg-white border-ds-outline-variant/30"
                   />
                   <p className="text-11 text-ds-on-surface-variant">사용이력 추출이 오래 걸리는 장비는 값을 늘리세요. (30~21600초)</p>
                 </div>
@@ -254,21 +254,21 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                       value={form[key] as string}
                       onChange={(e) => set(key, e.target.value)}
                       disabled={!form[manualKey]}
-                      className="bg-white border-ds-outline-variant/30 text-sm disabled:bg-ds-surface-container disabled:text-ds-on-surface-variant"
+                      className="bg-white border-ds-outline-variant/30 disabled:bg-ds-surface-container disabled:text-ds-on-surface-variant"
                     />
                   </div>
                 ))}
                 <div className="space-y-1">
                   <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate">Uptime</Label>
-                  <Input value={form.uptime} disabled className="bg-white border-ds-outline-variant/30 text-sm disabled:bg-ds-surface-container disabled:text-ds-on-surface-variant" />
+                  <Input value={form.uptime} disabled className="bg-white border-ds-outline-variant/30 disabled:bg-ds-surface-container disabled:text-ds-on-surface-variant" />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate">OS명</Label>
-                  <Input value={form.os_name} onChange={(e) => set('os_name', e.target.value)} className="bg-white border-ds-outline-variant/30 text-sm" />
+                  <Input value={form.os_name} onChange={(e) => set('os_name', e.target.value)} className="bg-white border-ds-outline-variant/30" />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate">도입일</Label>
-                  <Input type="date" value={form.install_date} onChange={(e) => set('install_date', e.target.value)} className="bg-white border-ds-outline-variant/30 text-sm" />
+                  <Input type="date" value={form.install_date} onChange={(e) => set('install_date', e.target.value)} className="bg-white border-ds-outline-variant/30" />
                 </div>
               </div>
             </TabsContent>
@@ -283,7 +283,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                 ].map(({ label, key }) => (
                   <div key={key} className="space-y-1">
                     <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate">{label}</Label>
-                    <Input value={form[key] as string} onChange={(e) => set(key, e.target.value)} className="bg-white border-ds-outline-variant/30 text-sm" />
+                    <Input value={form[key] as string} onChange={(e) => set(key, e.target.value)} className="bg-white border-ds-outline-variant/30" />
                   </div>
                 ))}
               </div>
@@ -295,7 +295,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                 ].map(({ label, key }) => (
                   <div key={key} className="space-y-1">
                     <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate">{label}</Label>
-                    <Input value={form[key] as string} onChange={(e) => set(key, e.target.value)} className="bg-white border-ds-outline-variant/30 text-sm" />
+                    <Input value={form[key] as string} onChange={(e) => set(key, e.target.value)} className="bg-white border-ds-outline-variant/30" />
                   </div>
                 ))}
               </div>
@@ -326,7 +326,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                       value={form[key] as string}
                       onChange={(e) => set(key, e.target.value)}
                       disabled={!form[manualKey]}
-                      className="bg-white border-ds-outline-variant/30 text-sm disabled:bg-ds-surface-container disabled:text-ds-on-surface-variant"
+                      className="bg-white border-ds-outline-variant/30 disabled:bg-ds-surface-container disabled:text-ds-on-surface-variant"
                     />
                   </div>
                 ))}
@@ -334,8 +334,8 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
             </TabsContent>
           </Tabs>
           <DialogFooter>
-            <button type="button" onClick={() => void requestClose()} className="px-4 py-2 text-sm font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
-            <Button type="submit" variant="gradient" size="auto" disabled={isPending} className="px-5 py-2 text-sm font-bold rounded-md">
+            <button type="button" onClick={() => void requestClose()} className="h-8 px-3 text-13 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
+            <Button type="submit" variant="gradient" disabled={isPending}>
               {isPending ? '저장 중…' : isNew ? '장비 저장' : '변경 저장'}
             </Button>
           </DialogFooter>

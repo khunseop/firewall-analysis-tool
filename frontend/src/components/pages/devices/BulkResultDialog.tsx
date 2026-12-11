@@ -67,11 +67,11 @@ export function BulkResultDialog({ state, onClose }: { state: BulkRunState | nul
 
         <DialogFooter>
           {failed > 0 && state?.retry && !state.running && (
-            <Button type="button" variant="subtle" size="auto" onClick={state.retry} className="px-4 py-2 text-sm font-semibold rounded-md">
+            <Button type="button" variant="subtle" onClick={state.retry}>
               실패한 {failed}대만 다시 시도
             </Button>
           )}
-          <Button type="button" variant="gradient" size="auto" onClick={onClose} disabled={state?.running} className="px-5 py-2 text-sm font-bold rounded-md">
+          <Button type="button" variant="gradient" onClick={onClose} disabled={state?.running}>
             닫기
           </Button>
         </DialogFooter>

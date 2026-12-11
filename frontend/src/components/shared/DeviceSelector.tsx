@@ -184,7 +184,7 @@ function DeviceDropdownBase({
         disabled={disabled}
         title={disabled ? '편집모드 중에는 장비 선택을 변경할 수 없습니다 — 먼저 편집모드를 종료하세요.' : undefined}
         className={cn(
-          'flex items-center gap-2 text-13 font-semibold rounded-xl px-3.5 py-2 transition-all border',
+          'flex items-center gap-2 text-13 font-semibold rounded-lg h-8 px-3 transition-all border',
           disabled
             ? 'opacity-50 cursor-not-allowed text-ds-on-surface-variant border-ds-outline-variant/20 bg-ds-surface-container-low'
             : open

@@ -115,10 +115,8 @@ export function NewPolicyPasteInput({ rows, onChange, children }: {
           <Button
             type="button"
             variant="gradient"
-            size="auto"
             onClick={handleParse}
             disabled={!text.trim()}
-            className="px-4 py-1.5 text-sm font-bold rounded-md"
           >
             파싱
           </Button>

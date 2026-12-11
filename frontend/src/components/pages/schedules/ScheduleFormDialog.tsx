@@ -147,8 +147,8 @@ export function ScheduleFormDialog({ open, onClose, initial, isEdit, onSubmit, i
           </p>
 
           <DialogFooter>
-            <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
-            <Button type="submit" variant="gradient" size="auto" disabled={isPending} className="px-5 py-2 text-sm font-bold rounded-md">
+            <button type="button" onClick={onClose} className="h-8 px-3 text-13 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
+            <Button type="submit" variant="gradient" disabled={isPending}>
               {isPending ? '저장 중…' : '저장'}
             </Button>
           </DialogFooter>

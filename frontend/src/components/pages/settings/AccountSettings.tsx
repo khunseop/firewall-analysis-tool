@@ -86,9 +86,7 @@ export function AccountSettings() {
         <p className="text-sm text-ds-on-surface-variant">FAT에 로그인하는 계정을 관리합니다.</p>
         <Button
           variant="gradient"
-          size="auto"
           onClick={() => setCreateOpen(true)}
-          className="gap-1.5 px-3 py-1.5 text-13 font-semibold rounded-lg"
         >
           <Plus className="w-3.5 h-3.5" />
           계정 추가
@@ -173,15 +171,15 @@ export function AccountSettings() {
           <form onSubmit={(e) => { e.preventDefault(); createMutation.mutate() }} className="space-y-3 pt-1">
             <div className="space-y-1">
               <Label htmlFor={`${uid}-username`} className="text-xs font-semibold text-ds-slate">사용자명 *</Label>
-              <Input id={`${uid}-username`} value={newUser.username} onChange={(e) => setNewUser(p => ({ ...p, username: e.target.value }))} required className="bg-white border-ds-outline-variant/30 text-sm" />
+              <Input id={`${uid}-username`} value={newUser.username} onChange={(e) => setNewUser(p => ({ ...p, username: e.target.value }))} required className="bg-white border-ds-outline-variant/30" />
             </div>
             <div className="space-y-1">
               <Label htmlFor={`${uid}-password`} className="text-xs font-semibold text-ds-slate">비밀번호 *</Label>
-              <Input id={`${uid}-password`} type="password" autoComplete="new-password" value={newUser.password} onChange={(e) => setNewUser(p => ({ ...p, password: e.target.value }))} required className="bg-white border-ds-outline-variant/30 text-sm" />
+              <Input id={`${uid}-password`} type="password" autoComplete="new-password" value={newUser.password} onChange={(e) => setNewUser(p => ({ ...p, password: e.target.value }))} required className="bg-white border-ds-outline-variant/30" />
             </div>
             <div className="space-y-1">
               <Label htmlFor={`${uid}-password2`} className="text-xs font-semibold text-ds-slate">비밀번호 확인 *</Label>
-              <Input id={`${uid}-password2`} type="password" autoComplete="new-password" value={newUser.passwordConfirm} onChange={(e) => setNewUser(p => ({ ...p, passwordConfirm: e.target.value }))} required aria-invalid={newUser.passwordConfirm !== '' && newUser.passwordConfirm !== newUser.password} className="bg-white border-ds-outline-variant/30 text-sm aria-[invalid=true]:border-ds-error" />
+              <Input id={`${uid}-password2`} type="password" autoComplete="new-password" value={newUser.passwordConfirm} onChange={(e) => setNewUser(p => ({ ...p, passwordConfirm: e.target.value }))} required aria-invalid={newUser.passwordConfirm !== '' && newUser.passwordConfirm !== newUser.password} className="bg-white border-ds-outline-variant/30 aria-[invalid=true]:border-ds-error" />
               {newUser.passwordConfirm !== '' && newUser.passwordConfirm !== newUser.password && <p className="text-xs text-ds-error">비밀번호가 일치하지 않습니다.</p>}
             </div>
             <label className="flex items-center gap-2 text-sm cursor-pointer text-ds-on-surface-variant">
@@ -189,8 +187,8 @@ export function AccountSettings() {
               관리자 권한 부여
             </label>
             <DialogFooter>
-              <button type="button" onClick={() => setCreateOpen(false)} className="px-4 py-2 text-sm font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
-              <Button type="submit" variant="gradient" size="auto" disabled={createMutation.isPending || newUser.password !== newUser.passwordConfirm} className="px-5 py-2 text-sm font-bold rounded-md">
+              <button type="button" onClick={() => setCreateOpen(false)} className="h-8 px-3 text-13 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
+              <Button type="submit" variant="gradient" disabled={createMutation.isPending || newUser.password !== newUser.passwordConfirm}>
                 {createMutation.isPending ? '생성 중…' : '생성'}
               </Button>
             </DialogFooter>
@@ -215,7 +213,7 @@ export function AccountSettings() {
                   value={pwDialog.password}
                   onChange={(e) => setPwDialog(p => p ? { ...p, password: e.target.value } : null)}
                   required
-                  className="bg-white border-ds-outline-variant/30 text-sm"
+                  className="bg-white border-ds-outline-variant/30"
                 />
               </div>
               <div className="space-y-1">
@@ -228,13 +226,13 @@ export function AccountSettings() {
                   onChange={(e) => setPwDialog(p => p ? { ...p, passwordConfirm: e.target.value } : null)}
                   required
                   aria-invalid={pwDialog.passwordConfirm !== '' && pwDialog.passwordConfirm !== pwDialog.password}
-                  className="bg-white border-ds-outline-variant/30 text-sm aria-[invalid=true]:border-ds-error"
+                  className="bg-white border-ds-outline-variant/30 aria-[invalid=true]:border-ds-error"
                 />
                 {pwDialog.passwordConfirm !== '' && pwDialog.passwordConfirm !== pwDialog.password && <p className="text-xs text-ds-error">비밀번호가 일치하지 않습니다.</p>}
               </div>
               <DialogFooter>
-                <button type="button" onClick={() => setPwDialog(null)} className="px-4 py-2 text-sm font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
-                <Button type="submit" variant="gradient" size="auto" disabled={pwMutation.isPending || pwDialog.password !== pwDialog.passwordConfirm} className="px-5 py-2 text-sm font-bold rounded-md">
+                <button type="button" onClick={() => setPwDialog(null)} className="h-8 px-3 text-13 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
+                <Button type="submit" variant="gradient" disabled={pwMutation.isPending || pwDialog.password !== pwDialog.passwordConfirm}>
                   {pwMutation.isPending ? '변경 중…' : '변경'}
                 </Button>
               </DialogFooter>

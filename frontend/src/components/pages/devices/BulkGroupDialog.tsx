@@ -30,7 +30,7 @@ export function BulkGroupDialog({ open, onClose, count, existingGroups, initial,
             onChange={(e) => setGroup(e.target.value)}
             placeholder="그룹명 입력 (비워두면 그룹 해제)"
             list="existing-groups"
-            className="bg-white border-ds-outline-variant/30 text-sm"
+            className="bg-white border-ds-outline-variant/30"
           />
           {existingGroups.length > 0 && (
             <datalist id="existing-groups">
@@ -53,8 +53,8 @@ export function BulkGroupDialog({ open, onClose, count, existingGroups, initial,
           )}
         </div>
         <DialogFooter>
-          <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
-          <Button variant="gradient" size="auto" onClick={() => onSubmit(group)} className="px-5 py-2 text-sm font-bold rounded-md">적용</Button>
+          <button type="button" onClick={onClose} className="h-8 px-3 text-13 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
+          <Button variant="gradient" onClick={() => onSubmit(group)} >적용</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

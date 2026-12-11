@@ -430,18 +430,14 @@ export function DevicesPage() {
           <>
             <Button
               variant="subtle"
-              size="auto"
               onClick={() => queryClient.invalidateQueries({ queryKey: queryKeys.devices })}
-              className="gap-1.5 px-3 py-1.5 text-13 font-medium rounded-lg"
             >
               <RefreshCw className="!w-3.5 !h-3.5" />
               갱신
             </Button>
             <Button
               variant="subtle"
-              size="auto"
               onClick={() => setSystemImportOpen(true)}
-              className="gap-1.5 px-3 py-1.5 text-13 font-medium rounded-lg"
             >
               <Download className="!w-3.5 !h-3.5" />
               시스템 현황 가져오기
@@ -577,7 +573,7 @@ export function DevicesPage() {
             <div className="flex items-center gap-1.5 mt-2 flex-wrap">
               <button
                 onClick={() => setGroupFilter(null)}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${groupFilter === null ? 'bg-ds-slate/10 text-ds-slate border-ds-slate/30' : 'bg-ds-surface-container-low text-ds-on-surface-variant border-ds-outline-variant/20 hover:border-ds-outline-variant/40'}`}
+                className={`flex items-center gap-1 px-2.5 h-6 rounded-md text-11 font-semibold border transition-colors ${groupFilter === null ? 'bg-ds-slate/10 text-ds-slate border-ds-slate/30' : 'bg-ds-surface-container-low text-ds-on-surface-variant border-ds-outline-variant/20 hover:border-ds-outline-variant/40'}`}
               >
                 전체
                 <span className="tabular-nums opacity-60">{devices.length}</span>
@@ -586,7 +582,7 @@ export function DevicesPage() {
                 <button
                   key={g}
                   onClick={() => setGroupFilter(groupFilter === g ? null : g)}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${groupFilter === g ? 'bg-ds-slate/10 text-ds-slate border-ds-slate/30' : 'bg-ds-surface-container-low text-ds-on-surface-variant border-ds-outline-variant/20 hover:border-ds-outline-variant/40'}`}
+                  className={`flex items-center gap-1 px-2.5 h-6 rounded-md text-11 font-semibold border transition-colors ${groupFilter === g ? 'bg-ds-slate/10 text-ds-slate border-ds-slate/30' : 'bg-ds-surface-container-low text-ds-on-surface-variant border-ds-outline-variant/20 hover:border-ds-outline-variant/40'}`}
                 >
                   {g}
                   <span className="tabular-nums opacity-60">{groupCounts[g] ?? 0}</span>
@@ -595,7 +591,7 @@ export function DevicesPage() {
               {hasUngrouped && (
                 <button
                   onClick={() => setGroupFilter(groupFilter === '__ungrouped__' ? null : '__ungrouped__')}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-11 font-semibold border transition-colors ${groupFilter === '__ungrouped__' ? 'bg-ds-slate/10 text-ds-slate border-ds-slate/30' : 'bg-ds-surface-container-low text-ds-on-surface-variant border-ds-outline-variant/20 hover:border-ds-outline-variant/40'}`}
+                  className={`flex items-center gap-1 px-2.5 h-6 rounded-md text-11 font-semibold border transition-colors ${groupFilter === '__ungrouped__' ? 'bg-ds-slate/10 text-ds-slate border-ds-slate/30' : 'bg-ds-surface-container-low text-ds-on-surface-variant border-ds-outline-variant/20 hover:border-ds-outline-variant/40'}`}
                 >
                   미분류
                   <span className="tabular-nums opacity-60">{groupCounts['__ungrouped__'] ?? 0}</span>
@@ -611,7 +607,7 @@ export function DevicesPage() {
           rowData={devices}
           getRowId={rowIdFromId}
           quickFilterText={quickFilter}
-          height="calc(100vh - 280px)"
+          height="calc(100vh - 318px)"
           loading={isLoading}
           noRowsText={devices.length === 0
             ? "등록된 장비가 없습니다. 우측 상단 '장비 등록'에서 직접 입력하거나 Excel로 일괄 등록하세요."
@@ -741,13 +737,11 @@ export function DevicesPage() {
             <Input type="file" accept=".xlsx,.xls" onChange={(e) => setBulkFile(e.target.files?.[0] ?? null)} className="bg-white border-ds-outline-variant/30" />
           </div>
           <DialogFooter>
-            <button onClick={() => setBulkOpen(false)} className="px-4 py-2 text-sm font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
+            <button onClick={() => setBulkOpen(false)} className="h-8 px-3 text-13 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
             <Button
               variant="gradient"
-              size="auto"
               disabled={!bulkFile || bulkImportMutation.isPending}
               onClick={() => bulkFile && bulkImportMutation.mutate(bulkFile)}
-              className="px-5 py-2 text-sm font-bold rounded-md"
             >
               {bulkImportMutation.isPending ? '등록 중…' : '등록'}
             </Button>

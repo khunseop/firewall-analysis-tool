@@ -92,14 +92,12 @@ export function DeviceDetailDialog({ device, onClose, onEdit }: {
           </div>
         )}
         <DialogFooter>
-          <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">닫기</button>
+          <button type="button" onClick={onClose} className="h-8 px-3 text-13 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">닫기</button>
           {device && (
             <Button
               type="button"
               variant="gradient"
-              size="auto"
               onClick={() => onEdit(device)}
-              className="gap-1.5 px-5 py-2 text-sm font-bold rounded-md"
             >
               <Pencil className="w-3.5 h-3.5" />
               수정

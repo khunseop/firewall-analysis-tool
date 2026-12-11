@@ -145,8 +145,8 @@ export function PolicyGridPicker(props: PolicyGridPickerProps) {
           />
 
           <DialogFooter>
-            <button type="button" onClick={() => setOpen(false)} className="px-4 py-2 text-sm font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
-            <button type="button" onClick={handleConfirm} className="px-5 py-2 text-sm font-bold text-ds-on-tertiary btn-primary-gradient rounded-md">
+            <button type="button" onClick={() => setOpen(false)} className="h-8 px-3 text-13 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors">취소</button>
+            <button type="button" onClick={handleConfirm} className="h-8 px-3 text-13 font-semibold text-ds-on-tertiary btn-primary-gradient rounded-lg">
               {mode === 'multi' ? `선택 완료 (${pendingMulti.length})` : '선택 완료'}
             </button>
           </DialogFooter>

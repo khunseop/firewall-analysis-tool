@@ -18,12 +18,13 @@ export interface ActionMenuItem {
  * 방향키·Home·End 이동, Escape/바깥 클릭으로 닫기(닫으면 트리거로 포커스 복귀).
  */
 export function ActionMenu({
-  label, icon, items, variant = 'subtle', align = 'right', className = '', ariaLabel,
+  label, icon, items, variant = 'subtle', size = 'default', align = 'right', className = '', ariaLabel,
 }: {
   label: string
   icon?: ReactNode
   items: ActionMenuItem[]
   variant?: 'subtle' | 'gradient'
+  size?: 'sm' | 'default'
   align?: 'left' | 'right'
   className?: string
   ariaLabel?: string
@@ -67,12 +68,12 @@ export function ActionMenu({
         ref={triggerRef}
         type="button"
         variant={variant}
-        size="auto"
+        size={size}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={ariaLabel}
         onClick={() => setOpen((v) => !v)}
-        className={`gap-1.5 px-3 py-1.5 text-13 font-medium rounded-lg ${className}`}
+        className={className}
       >
         {icon}
         {label}

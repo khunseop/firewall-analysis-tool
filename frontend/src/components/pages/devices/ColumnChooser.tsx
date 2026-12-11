@@ -24,7 +24,7 @@ export function ColumnChooser({ hidden, onToggle }: { hidden: Set<string>; onTog
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-ds-on-surface-variant rounded-lg border border-ds-outline-variant/20 bg-ds-surface-container-low hover:text-ds-on-surface transition-colors"
+        className="flex items-center gap-1 h-8 px-2.5 text-xs font-medium text-ds-on-surface-variant rounded-lg border border-ds-outline-variant/20 bg-ds-surface-container-low hover:text-ds-on-surface transition-colors"
       >
         <Columns3 className="w-3.5 h-3.5" />컬럼
       </button>

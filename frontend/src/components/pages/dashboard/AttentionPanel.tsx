@@ -74,7 +74,7 @@ export function AttentionPanel({
                     type="button"
                     onClick={() => onFocus([it.id], `${it.name} · ${g.label}`)}
                     aria-label={`${it.name}, ${it.detail}. 장비 현황에서 보기`}
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-11 transition-colors ${tone.chip}`}
+                    className={`inline-flex items-center gap-1.5 px-2 h-6 rounded-md border text-11 transition-colors ${tone.chip}`}
                   >
                     <span className="font-mono font-semibold">{it.name}</span>
                     <span className="opacity-90">{it.detail}</span>

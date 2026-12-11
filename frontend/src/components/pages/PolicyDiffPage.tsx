@@ -209,7 +209,7 @@ export function PolicyDiffPage() {
     : null
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader docSlug="policy-diff"
         title="정책 비교"
         description={
@@ -302,10 +302,8 @@ export function PolicyDiffPage() {
               />
               <Button
                 variant="gradient"
-                size="auto"
                 onClick={() => canCompare && runCompare(selectedDeviceId!, fromSyncId!, toSyncId!)}
                 disabled={!canCompare || diffFetching}
-                className="gap-2 px-5 h-9 text-sm font-bold rounded-lg"
               >
                 {diffFetching ? '비교 중…' : '비교하기'}
               </Button>
