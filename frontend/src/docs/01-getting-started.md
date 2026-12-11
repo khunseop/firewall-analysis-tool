@@ -22,8 +22,10 @@ FAT(Firewall Analysis Tool)는 여러 벤더의 방화벽 정책을 한 곳에 �
 | 장비 | 장비 등록·수정, 연결 테스트, 동기화, 엑셀 추출 | [장비](/docs/devices) |
 | 정책 | 정책 조회·상세검색·엑셀 저장, 편집모드(CLI 생성) | [정책](/docs/policies), [상세검색](/docs/policy-search), [편집모드](/docs/policy-edit-mode) |
 | 객체 | 주소·서비스 객체와 그룹 조회 | [객체](/docs/objects) |
-| 분석 | 중복·미사용·위험 포트 등 분석 실행과 이력 | [분석](/docs/analysis) |
+| NAT | 장비에서 수집한 NAT 정책 조회·엑셀 저장(Palo Alto) | [NAT](/docs/nat) |
+| 분석 | 중복·미사용·위험 포트·만료 정책·중복 객체 등 분석 실행과 이력, 점검 보고서 | [분석](/docs/analysis) |
 | 정책 비교 | 두 시점(또는 두 장비)의 정책 차이 비교 | [정책 비교](/docs/policy-diff) |
+| 신청 검토 | 출발지·목적지·서비스가 이미 허용됐는지, 어느 정책에 걸리는지 확인 | [신청 검토](/docs/request-check) |
 | 스케줄 | 정기 자동 동기화 | [스케줄](/docs/schedules) |
 | 알림 | 동기화·분석 등 활동 기록 | [설정·알림](/docs/settings) |
 | 설정 | 동기화 병렬 수, 위험 포트, 정책 생성 기본값, 계정, 로그 정리 | [설정·알림](/docs/settings) |
