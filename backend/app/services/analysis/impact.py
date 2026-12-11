@@ -14,6 +14,23 @@ from app.services.analysis.common import load_active_policies_with_members
 logger = logging.getLogger(__name__)
 
 
+def _move_effect(target_action: str, other_action: str, is_moving_down: bool) -> Optional[str]:
+    """대상 정책이 다른 정책을 지나쳐 이동할 때의 효과. 이동 후 먼저 평가되는 쪽이 트래픽을 결정한다.
+
+    - 'blocked'  : 허용을 거부 아래로 내림 → 대상의 허용 트래픽이 거부에 막힘
+    - 'shadow'   : 거부를 허용 위로 올림 → 기존 허용 정책의 트래픽이 막힘
+    - 'unblocked': 허용을 거부 위로 올리거나 거부를 허용 아래로 내림 → 막히던 트래픽이 새로 허용됨
+    - 'precedes' : 허용을 다른 허용 위로 올림 → 먼저 평가될 뿐 허용/차단 결과는 같음
+    """
+    if target_action == 'allow' and other_action == 'deny':
+        return 'blocked' if is_moving_down else 'unblocked'
+    if target_action == 'deny' and other_action == 'allow':
+        return 'unblocked' if is_moving_down else 'shadow'
+    if target_action == 'allow' and other_action == 'allow' and not is_moving_down:
+        return 'precedes'
+    return None
+
+
 class ImpactAnalyzer:
     """
     정책 위치 이동 시 영향도를 분석하는 클래스입니다.
@@ -139,14 +156,11 @@ class ImpactAnalyzer:
             policy = policies[i]
             if not self._member_ranges_overlap(src, dst, svc, application, policy):
                 continue
-            if target_action == 'allow' and policy.action == 'deny':
+            effect = _move_effect(target_action, policy.action, is_moving_down)
+            if effect in ('blocked', 'shadow', 'unblocked'):
                 return i
-            if target_action == 'deny' and policy.action == 'allow':
+            if effect == 'precedes' and new_seq is not None and new_seq < (policy.seq or 0):
                 return i
-            if target_action == 'allow' and policy.action == 'allow':
-                policy_seq = policy.seq or 0
-                if new_seq is not None and new_seq < policy_seq:
-                    return i
         return None
 
     def _analyze_single_policy(self, target_policy: Policy, original_position: int, policies: List[Policy]) -> Dict[str, Any]:
@@ -241,59 +255,43 @@ class ImpactAnalyzer:
             if not self._policies_overlap(target_policy, policy):
                 continue
 
-            # 겹치는 구체적인 값(출발지/목적지/서비스) 계산 — 사유 문구에 포함
-            overlap_desc = self._describe_overlap(self._overlap_details(target_policy, policy))
+            effect = _move_effect(target_policy.action, policy.action, is_moving_down)
+            if effect is None:
+                continue
+            if effect == 'precedes' and not (new_seq is not None and new_seq < policy_seq):
+                continue
 
-            # [CASE 1] 이동한 정책이 상위 차단 정책에 걸리는지 확인
-            # 허용(Allow) 정책을 아래로 옮겼는데, 그 위에 거부(Deny) 정책이 있는 경우
-            if target_policy.action == 'allow' and policy.action == 'deny':
-                _track_nearest(i)
-                blocking_policies.append({
-                    "policy_id": policy.id,
-                    "policy": policy,
-                    "current_position": policy_seq,
-                    "impact_type": "차단 정책에 걸림",
-                    "reason": f"이동한 허용 정책 '{target_policy.rule_name}'이 기존 거부 정책 '{policy.rule_name}'(seq {policy_seq}) 뒤로 밀려나면서 차단됩니다. ({overlap_desc})",
-                    "target_policy_id": target_policy.id,
-                    "target_policy_name": target_policy.rule_name,
-                    "target_original_seq": original_seq,
-                    "target_new_seq": new_seq,
-                    "move_direction": "아래로" if is_moving_down else "위로"
-                })
+            t_name, p_name = target_policy.rule_name, policy.rule_name
+            if effect == 'blocked':
+                impact_type, bucket = "차단 정책에 걸림", blocking_policies
+                reason = f"이동한 허용 정책 '{t_name}'이 기존 거부 정책 '{p_name}'(seq {policy_seq}) 뒤로 밀려나면서 차단됩니다."
+            elif effect == 'unblocked':
+                impact_type, bucket = "차단 해제됨", blocking_policies
+                if target_policy.action == 'allow':
+                    reason = f"이동한 허용 정책 '{t_name}'이 거부 정책 '{p_name}'(seq {policy_seq})보다 먼저 평가되면서, '{p_name}'이 막던 트래픽이 허용됩니다."
+                else:
+                    reason = f"이동한 거부 정책 '{t_name}'이 허용 정책 '{p_name}'(seq {policy_seq}) 뒤로 밀려나면서, '{t_name}'이 막던 트래픽이 허용됩니다."
+            elif effect == 'shadow':
+                impact_type, bucket = "Shadow됨", shadowed_policies
+                reason = f"이동한 거부 정책 '{t_name}'이 기존 허용 정책 '{p_name}'(seq {policy_seq})보다 우선순위가 높아지면서 트래픽이 차단됩니다."
+            else:
+                impact_type, bucket = "Shadow됨", shadowed_policies
+                reason = f"이동한 허용 정책 '{t_name}'이 기존 허용 정책 '{p_name}'(seq {policy_seq})보다 먼저 평가됩니다."
 
-            # [CASE 2] 이동한 정책이 다른 정책을 무력화(Shadow)시키는지 확인
-            # 거부(Deny) 정책을 위로 옮겼을 때, 아래에 있는 기존 허용(Allow) 정책을 가리는 경우
-            if target_policy.action == 'deny' and policy.action == 'allow':
-                _track_nearest(i)
-                shadowed_policies.append({
-                    "policy_id": policy.id,
-                    "policy": policy,
-                    "current_position": policy_seq,
-                    "impact_type": "Shadow됨",
-                    "reason": f"이동한 거부 정책 '{target_policy.rule_name}'이 기존 허용 정책 '{policy.rule_name}'(seq {policy_seq})보다 우선순위가 높아지면서 트래픽이 차단됩니다. ({overlap_desc})",
-                    "target_policy_id": target_policy.id,
-                    "target_policy_name": target_policy.rule_name,
-                    "target_original_seq": original_seq,
-                    "target_new_seq": new_seq,
-                    "move_direction": "아래로" if is_moving_down else "위로"
-                })
-            # 같은 허용 정책이라도 위로 올라가면 아래 정책은 Shadow 처리됨
-            elif target_policy.action == 'allow' and policy.action == 'allow':
-                if new_seq is not None and new_seq < policy_seq:
-                    _track_nearest(i)
-                    shadowed_policies.append({
-                        "policy_id": policy.id,
-                        "policy": policy,
-                        "current_position": policy_seq,
-                        "impact_type": "Shadow됨",
-                        "reason": f"이동한 허용 정책 '{target_policy.rule_name}'이 기존 허용 정책 '{policy.rule_name}'(seq {policy_seq})보다 먼저 평가됩니다. ({overlap_desc})",
-                        "target_policy_id": target_policy.id,
-                        "target_policy_name": target_policy.rule_name,
-                        "target_original_seq": original_seq,
-                        "target_new_seq": new_seq,
-                        "move_direction": "아래로" if is_moving_down else "위로"
-                    })
-        
+            _track_nearest(i)
+            bucket.append({
+                "policy_id": policy.id,
+                "policy": policy,
+                "current_position": policy_seq,
+                "impact_type": impact_type,
+                "reason": f"{reason} ({self._describe_overlap(self._overlap_details(target_policy, policy))})",
+                "target_policy_id": target_policy.id,
+                "target_policy_name": t_name,
+                "target_original_seq": original_seq,
+                "target_new_seq": new_seq,
+                "move_direction": "아래로" if is_moving_down else "위로"
+            })
+
         final_move_direction = "아래로" if is_moving_down else "위로"
 
         # 이동 경로상 가장 가까운 충돌 정책 바로 앞까지를 '최대 안전 이동 위치'로 계산.
