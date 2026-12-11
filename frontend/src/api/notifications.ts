@@ -50,6 +50,7 @@ export const getNotifications = async (params: {
   if (params.skip !== undefined) query.append('skip', String(params.skip))
   if (params.limit !== undefined) query.append('limit', String(params.limit))
   if (params.category) query.append('category', params.category)
+  if (params.exclude_category) query.append('exclude_category', params.exclude_category)
   if (params.type) query.append('type', params.type)
   if (params.search) query.append('search', params.search)
   if (params.date_from) query.append('date_from', params.date_from)
