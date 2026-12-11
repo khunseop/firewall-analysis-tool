@@ -218,17 +218,14 @@ export function PolicyDiffPage() {
             {isPaloAlto && ' Palo Alto 장비는 Running과 Candidate를 장비에서 직접 받아와 비교할 수도 있습니다.'}
           </>
         }
+        // 다른 화면(정책·객체)과 같은 자리 — 장비는 항상 헤더 오른쪽에서 고른다
+        actions={<DeviceSelectorSingle value={selectedDeviceId} onChange={handleDeviceChange} />}
       />
 
       {/* 비교 설정 */}
       <div className="card rounded-xl px-5 py-5 space-y-5">
-        <div className="space-y-1.5 max-w-sm">
-          <span className="block text-xs font-semibold text-ds-slate">장비</span>
-          <DeviceSelectorSingle value={selectedDeviceId} onChange={handleDeviceChange} />
-        </div>
-
         {selectedDeviceId == null && (
-          <p className="text-13 text-ds-on-surface-variant">장비를 선택하면 비교할 시점을 고를 수 있습니다.</p>
+          <p className="text-13 text-ds-on-surface-variant">오른쪽 위에서 장비를 고르면 비교할 시점을 고를 수 있습니다.</p>
         )}
 
         {selectedDeviceId != null && historyLoading && (

@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { SlidersHorizontal, MoreHorizontal, Download, Loader2, Bookmark, BookmarkPlus, X } from 'lucide-react'
+import { SlidersHorizontal, MoreHorizontal, Download, Loader2, Bookmark, BookmarkPlus, X, Search } from 'lucide-react'
 import { QueryBuilder } from '@/components/shared/QueryBuilder'
 import { QB_FIELDS, OP_LABELS, generateId, newCondition, isConditionFilled, migrateLegacyTree, operatorNeedsValue, type FilterTree } from '@/components/shared/queryBuilderModel'
 import { Button } from '@/components/ui/button'
+import { detectQuickSearchKind, quickSearchTree, QUICK_SEARCH_KIND_LABEL } from '@/lib/quickPolicySearch'
 
 type Preset = { name: string; tree: FilterTree }
 // v2: 연산자 통일 이후 형식. 이전 키(fat_policy_presets)의 프리셋은 처음 한 번 변환해 옮긴다.
@@ -27,7 +28,7 @@ function loadPresets(): Preset[] {
 const MENU_ITEM = 'flex items-center gap-2 w-full px-3 py-1.5 text-xs text-left text-ds-on-surface hover:bg-ds-surface-container-low transition-colors disabled:opacity-40'
 
 /**
- * 검색 영역 — 항상 보이는 것은 "상세 검색 / 초기화 / 검색" 세 가지뿐이고,
+ * 검색 영역 — 항상 보이는 것은 "빠른 검색 / 상세 검색 / 초기화 / 검색"이고,
  * 내보내기·프리셋처럼 검색 이후에 쓰는 보조 기능은 "더 보기" 메뉴로 모았다.
  */
 export function PolicySearchToolbar({
@@ -43,10 +44,20 @@ export function PolicySearchToolbar({
   onExportUsage: () => void
   exporting: boolean
   onReset: () => void
-  onSearch: () => void
+  onSearch: (tree?: FilterTree) => void
   searchDisabled: boolean
   searching: boolean
 }) {
+  // 빠른 검색: IP·포트·정책명을 한 칸에 넣으면 종류를 알아내 상세 검색 조건으로 바꿔 바로 검색한다
+  const [quickText, setQuickText] = useState('')
+  const quickKind = detectQuickSearchKind(quickText)
+  const runQuickSearch = () => {
+    const tree = quickSearchTree(quickText)
+    if (tree.length === 0) return
+    onFilterTreeChange(tree)
+    onSearch(tree)
+  }
+
   const allConditions = filterTree.flatMap(g => g.conditions)
   const activeCount = allConditions.filter(isConditionFilled).length
   const hasConditions = activeCount > 0
@@ -95,6 +106,25 @@ export function PolicySearchToolbar({
   return (
     <div className="card rounded-xl shrink-0">
       <div className="flex items-center gap-2 px-4 py-2.5">
+        <form
+          role="search"
+          onSubmit={(e) => { e.preventDefault(); runQuickSearch() }}
+          className="relative w-80 shrink-0"
+        >
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ds-on-surface-variant pointer-events-none" aria-hidden="true" />
+          <input
+            type="text"
+            value={quickText}
+            onChange={(e) => setQuickText(e.target.value)}
+            aria-label="빠른 검색: IP, 포트 또는 정책명"
+            aria-describedby="policy-quick-kind"
+            placeholder="IP, 포트(tcp/443) 또는 정책명 — Enter"
+            className="w-full pl-8 pr-24 py-1.5 text-xs bg-ds-surface-container-low border border-ds-outline-variant/20 rounded-lg focus:outline-none focus:border-ds-tertiary focus:ring-1 focus:ring-ds-tertiary placeholder:text-ds-on-surface-variant"
+          />
+          <span id="policy-quick-kind" aria-live="polite" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-11 text-ds-on-surface-variant pointer-events-none">
+            {quickKind ? QUICK_SEARCH_KIND_LABEL[quickKind] : ''}
+          </span>
+        </form>
         <button
           onClick={() => {
             // 조건이 하나도 없으면 첫 조건 행을 미리 만들어 "조건 추가"를 한 번 더 누르지 않게 한다.
@@ -205,7 +235,7 @@ export function PolicySearchToolbar({
           <Button
             variant="gradient"
             size="auto"
-            onClick={onSearch}
+            onClick={() => onSearch()}
             disabled={searchDisabled || searching}
             className="text-xs font-semibold px-4 py-1.5 rounded-lg"
           >

@@ -4,6 +4,9 @@ import { AlertTriangle, ArrowRight, ChevronDown, ChevronRight, ChevronUp, Histor
 import type { Policy } from '@/api/firewall'
 import { getObjectDetails, getNetworkObjects, getNetworkGroups, type NetworkObject, type NetworkGroup } from '@/api/firewall'
 import { daysSinceHit } from '@/lib/utils'
+
+// 서버가 주는 마지막 사용일은 시간대 없는 장비 기준 시각(ISO) — 변환하지 않고 'YYYY-MM-DD HH:mm'으로만 다듬는다
+const formatHitDate = (v: string) => v.slice(0, 16).replace('T', ' ')
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { useNavigate } from 'react-router-dom'
 import { Skeleton } from './Skeleton'
@@ -538,13 +541,13 @@ export function PolicyDetailModal({
                   {!policy.last_hit_date ? (
                     <span className="text-11 font-medium text-amber-600">사용 기록 없음</span>
                   ) : days === null ? (
-                    <span className="text-xs text-ds-on-surface-variant">{policy.last_hit_date}</span>
+                    <span className="text-xs text-ds-on-surface-variant">{formatHitDate(policy.last_hit_date)}</span>
                   ) : days >= 90 ? (
                     <span className="inline-flex items-center gap-1 text-11 font-semibold text-ds-error">
-                      <AlertTriangle className="w-3 h-3" />{days}일 미사용 ({policy.last_hit_date})
+                      <AlertTriangle className="w-3 h-3" />{days}일 미사용 ({formatHitDate(policy.last_hit_date)})
                     </span>
                   ) : (
-                    <span className="text-11 text-ds-on-surface-variant">{days}일 전 ({policy.last_hit_date})</span>
+                    <span className="text-11 text-ds-on-surface-variant">{days}일 전 ({formatHitDate(policy.last_hit_date)})</span>
                   )}
                 </Section>
                 <Section label="히트 횟수">

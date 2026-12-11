@@ -12,9 +12,11 @@ export interface EditablePolicyRow extends Policy {
 
 /** 정책 그리드 컬럼 정의 — 편집모드 여부에 따라 편집 가능 컬럼·행 액션 버튼이 달라진다. */
 export function buildPolicyColumnDefs({
-  deviceNameMap, editMode, isRowEditable, onShowDetail, onRevertRow,
+  deviceNameMap, editMode, isRowEditable, onShowDetail, onRevertRow, singleDevice = false,
 }: {
   deviceNameMap: Map<number, string>
+  /** 장비를 1대만 골랐으면 모든 행이 같은 장비라 장비명 열을 숨긴다 */
+  singleDevice?: boolean
   editMode: boolean
   isRowEditable: (params: { data?: EditablePolicyRow }) => boolean
   onShowDetail: (row: EditablePolicyRow) => void
@@ -23,6 +25,7 @@ export function buildPolicyColumnDefs({
   return [
   {
     headerName: '장비명',
+    hide: singleDevice,
     width: 120,
     suppressSizeToFit: true,
     pinned: 'left',

@@ -2,7 +2,7 @@ import { useState, useMemo, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Download, Search, ArrowRight, AlertTriangle, Loader2 } from 'lucide-react'
+import { Download, ListFilter, ArrowRight, AlertTriangle, Loader2 } from 'lucide-react'
 import { useExportAction } from '@/hooks/useExportAction'
 import type { ColDef } from '@ag-grid-community/core'
 import { AgGridWrapper, type AgGridWrapperHandle } from '@/components/shared/AgGridWrapper'
@@ -350,10 +350,10 @@ export function ObjectsPage() {
           {/* 우측 툴바 */}
           <div className="flex items-center gap-2 ml-auto">
             <div className="flex items-center gap-1.5 bg-ds-surface-container-low rounded-lg px-2.5 py-1.5 border border-ds-outline-variant/10">
-              <Search className="w-3 h-3 text-ds-on-surface-variant shrink-0" />
+              <ListFilter className="w-3 h-3 text-ds-on-surface-variant shrink-0" aria-hidden="true" />
               <input
-                placeholder="결과 내 필터…"
-                aria-label="결과 내 필터"
+                placeholder="목록 안에서 거르기…"
+                aria-label="목록 안에서 거르기"
                 value={quickFilter}
                 onChange={(e) => setQuickFilter(e.target.value)}
                 className="text-xs bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-muted w-40"

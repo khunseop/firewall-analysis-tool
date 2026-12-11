@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useExportAction } from '@/hooks/useExportAction'
 import { errorMessage } from '@/lib/errorMessage'
-import { X, Search, Pencil, PanelRightOpen, ChevronUp, ChevronDown, GitCompare } from 'lucide-react'
+import { X, ListFilter, Pencil, PanelRightOpen, ChevronUp, ChevronDown, GitCompare } from 'lucide-react'
 import type { CellValueChangedEvent, RowClickedEvent } from '@ag-grid-community/core'
 import { AgGridWrapper, type AgGridWrapperHandle } from '@/components/shared/AgGridWrapper'
 import { rowIdFromId } from '@/lib/utils'
@@ -586,14 +586,15 @@ export function PoliciesPage() {
     }
   }, [searchParams]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const buildRequest = (): PolicySearchRequest => {
-    const payload = buildRequestFromFilterTree(filterTree, deviceIds)
+  const buildRequest = (tree: FilterTree = filterTree): PolicySearchRequest => {
+    const payload = buildRequestFromFilterTree(tree, deviceIds)
     return payload as unknown as PolicySearchRequest
   }
 
-  const handleSearch = async () => {
+  // tree: 빠른 검색처럼 조건을 막 바꾼 직후에는 상태 반영 전이라 새 조건을 직접 받는다
+  const handleSearch = async (tree?: FilterTree) => {
     if (deviceIds.length === 0) { toast.warning('장비를 선택하세요.'); return }
-    const req = buildRequest()
+    const req = buildRequest(tree)
     if (needsFilterForScreen(req)) {
       const ok = await confirm({
         title: '조건 없이 여러 장비를 조회할 수 없습니다',
@@ -734,8 +735,8 @@ export function PoliciesPage() {
 
   const handleRevertRow = useCallback((policyId: number) => revertRowRef.current(policyId), [])
   const columnDefs = useMemo(
-    () => buildPolicyColumnDefs({ deviceNameMap, editMode, isRowEditable, onShowDetail: setDetailModal, onRevertRow: handleRevertRow }),
-    [deviceNameMap, editMode, isRowEditable, handleRevertRow],
+    () => buildPolicyColumnDefs({ deviceNameMap, editMode, isRowEditable, onShowDetail: setDetailModal, onRevertRow: handleRevertRow, singleDevice: deviceIds.length === 1 }),
+    [deviceNameMap, editMode, isRowEditable, handleRevertRow, deviceIds.length],
   )
 
   const editBlockedReason = deviceIds.length !== 1
@@ -839,13 +840,13 @@ export function PoliciesPage() {
           {searched && (
             <div className="flex items-center gap-2 px-3 py-2 border-b border-ds-outline-variant/10 shrink-0">
               <div className="relative flex-1">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ds-on-surface-variant pointer-events-none" />
+                <ListFilter className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ds-on-surface-variant pointer-events-none" aria-hidden="true" />
                 <input
                   type="text"
                   value={quickFilterInput}
                   onChange={e => setQuickFilterInput(e.target.value)}
-                  aria-label="결과 내 검색"
-                  placeholder="결과 내 검색…"
+                  aria-label="검색 결과 안에서 거르기"
+                  placeholder="검색 결과 안에서 거르기…"
                   className="w-full pl-8 pr-8 py-1.5 text-xs bg-ds-surface-container-low border border-ds-outline-variant/20 rounded-lg focus:outline-none focus:border-ds-tertiary focus:ring-1 focus:ring-ds-tertiary placeholder:text-ds-on-surface-variant"
                 />
                 {quickFilterInput && (
