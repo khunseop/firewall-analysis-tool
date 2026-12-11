@@ -10,6 +10,8 @@ import pandas as pd
 
 from .base_processor import BaseProcessor
 
+DEFAULT_TITLE_BRACKET_PATTERN = r'^\[([^\[\]]{1,8})\]'
+
 logger = logging.getLogger(__name__)
 
 
@@ -47,17 +49,17 @@ class AutoRenewalChecker(BaseProcessor):
 
     def _remove_bracket_prefix(self, text: str) -> str:
         """[괄호] 머리말을 반복 제거합니다."""
-        bracket_pattern = self.config.get(
-            'policy_processing.aggregation.title_bracket_pattern',
-            r'^\[([^\[\]]{1,8})\]'
-        )
+        bracket_pattern = self.config.get('policy_processing.aggregation.title_bracket_pattern') or DEFAULT_TITLE_BRACKET_PATTERN
+        # 빈 문자열에 매치되는 패턴(빈 값, '^' 등)은 제목을 줄이지 못해 무한 반복하므로 기본 패턴을 쓴다
+        if re.match(bracket_pattern, ''):
+            logger.warning(f"제목 머리말 패턴이 빈 문자열과 매치되어 기본 패턴을 사용합니다: {bracket_pattern!r}")
+            bracket_pattern = DEFAULT_TITLE_BRACKET_PATTERN
         if isinstance(text, str) and text.startswith('['):
             while True:
                 m = re.match(bracket_pattern, text)
-                if m:
-                    text = text[len(m.group(0)):].strip()
-                else:
+                if not m or not m.group(0):
                     break
+                text = text[len(m.group(0)):].strip()
         return text
 
     def _safe_to_datetime(self, val) -> pd.Timestamp:
