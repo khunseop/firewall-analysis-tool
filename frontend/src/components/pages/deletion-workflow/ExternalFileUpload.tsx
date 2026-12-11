@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Upload, CheckCircle2, Loader2 } from 'lucide-react'
+import { Upload, CheckCircle2, Loader2, Info } from 'lucide-react'
 import { uploadExternalFile } from '@/api/deletionWorkflow'
 import type { ProjectFileState } from '@/api/analysisProjects'
 
@@ -29,7 +29,7 @@ export function ExternalFileUpload({
   return (
     <div className="flex items-center gap-2 text-xs flex-wrap">
       <span className="text-ds-on-surface-variant">
-        {required ? '📎' : '📋'} {label}{required ? ' (필수)' : ' (선택)'}:
+        {label}{required ? ' (필수)' : ' (선택)'}:
       </span>
       {existingFile ? (
         <span className="text-status-ok flex items-center gap-1">
@@ -50,7 +50,9 @@ export function ExternalFileUpload({
       <input ref={fileRef} type="file" className="hidden"
         onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])} />
       {hint && !existingFile && (
-        <span className="w-full text-10 text-ds-on-surface-muted ml-1">ℹ️ {hint}</span>
+        <span className="w-full flex items-start gap-1 text-10 text-ds-on-surface-muted ml-1">
+          <Info className="w-3 h-3 mt-px shrink-0" aria-hidden="true" />{hint}
+        </span>
       )}
     </div>
   )

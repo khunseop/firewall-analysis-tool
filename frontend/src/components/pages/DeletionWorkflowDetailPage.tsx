@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowLeft, AlertCircle, Loader2, Zap, RotateCcw, Square, CalendarDays, Pencil, X, Check, PackageCheck, RefreshCcw } from 'lucide-react'
+import { ArrowLeft, AlertCircle, Loader2, Zap, RotateCcw, Square, CalendarDays, Pencil, X, Check, PackageCheck, RefreshCcw, Pause, AlertTriangle } from 'lucide-react'
 import { runProjectExtract, resetAllProjectFiles, clearProjectOutputs, completeProject, startProjectAutoRun, stopProjectAutoRun } from '@/api/deletionWorkflow'
 import { getAnalysisProject, updateAnalysisProject, getProjectPipelineTaskResult, waitForPipelineTask, type AnalysisProjectDetail, type ProjectFileState } from '@/api/analysisProjects'
 import { getDevice, syncAll, getSyncStatus } from '@/api/devices'
 import { queryKeys } from '@/api/queryKeys'
-import { PHASE1_TASKS, PHASE2_TASKS, PHASE3_TASKS, EXECUTION_ORDER, ALL_TASK_META, triggerDownload, hasOutput, getExternalFile, getDownstreamTaskIds } from './deletion-workflow/taskMeta'
+import { PHASE1_TASKS, PHASE2_TASKS, PHASE3_TASKS, EXECUTION_ORDER, ALL_TASK_META, triggerDownload, hasOutput, isSkipped, getExternalFile, getDownstreamTaskIds } from './deletion-workflow/taskMeta'
 import { TaskCard } from './deletion-workflow/TaskCard'
 import { Task0Section } from './deletion-workflow/Task0Section'
 
@@ -345,10 +345,16 @@ export default function DeletionWorkflowDetailPage() {
   const files = project.files ?? []
   const hasPeerIp = Boolean(project.device_vendor)
 
-  // 진행률 계산
-  const phase1Done = PHASE1_TASKS.filter((t) => hasOutput(files, t.id)).length
-  const phase2Done = PHASE2_TASKS.filter((t) => hasOutput(files, t.id)).length
-  const phase3Done = PHASE3_TASKS.filter((t) => hasOutput(files, t.id)).length
+  // 진행률 계산 — MIS CSV 없이 건너뛴 단계도 끝난 것으로 센다
+  const stepDone = (t: (typeof ALL_TASK_META)[number]) => hasOutput(files, t.id) || isSkipped(t, files)
+  const phase1Done = PHASE1_TASKS.filter(stepDone).length
+  const phase2Done = PHASE2_TASKS.filter(stepDone).length
+  const phase3Done = PHASE3_TASKS.filter(stepDone).length
+
+  // 지금 할 일: 데이터 추출 뒤, 아직 끝나지 않은 첫 단계 (MIS CSV를 안 올린 MIS 매핑은 선택이라 지나친다)
+  const nextTaskId = !hasOutput(files, 0) ? null : EXECUTION_ORDER
+    .map((id) => ALL_TASK_META.find((t) => t.id === id)!)
+    .find((t) => !stepDone(t) && !(t.id === 5 && !getExternalFile(files, 5, 'external_1')))?.id ?? null
   const totalDone = phase1Done + phase2Done + phase3Done
   const totalTasks = PHASE1_TASKS.length + PHASE2_TASKS.length + PHASE3_TASKS.length
   const progressPct = Math.round((totalDone / totalTasks) * 100)
@@ -518,13 +524,13 @@ export default function DeletionWorkflowDetailPage() {
             </span>
           )}
           {!autoRunning && !remoteRun && autoRunBlockedMeta && (
-            <span className="text-11 text-status-warn whitespace-nowrap">
-              ⏸ {autoRunBlockedMeta.name} — 파일 업로드 필요
+            <span className="text-11 text-status-warn whitespace-nowrap flex items-center gap-1">
+              <Pause className="w-3 h-3" aria-hidden="true" />{autoRunBlockedMeta.name} — 파일 업로드 필요
             </span>
           )}
           {!autoRunning && !remoteRun && serverAutoRun?.error && (
-            <span className="text-11 text-status-danger truncate max-w-md" title={serverAutoRun.error}>
-              ⚠ 자동실행 중단 — {ALL_TASK_META.find((t) => t.id === serverAutoRun.failed_task_id)?.name ?? '실행'} 실패: {serverAutoRun.error}
+            <span className="text-11 text-status-danger truncate max-w-md flex items-center gap-1" title={serverAutoRun.error}>
+              <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />자동실행 중단 — {ALL_TASK_META.find((t) => t.id === serverAutoRun.failed_task_id)?.name ?? '실행'} 실패: {serverAutoRun.error}
             </span>
           )}
         </div>
@@ -553,7 +559,7 @@ export default function DeletionWorkflowDetailPage() {
           <div className="space-y-3">
             {PHASE1_TASKS.map((t) => (
               <TaskCard
-                key={t.id} task={t} phase={1}
+                key={t.id} task={t} phase={1} isNext={t.id === nextTaskId}
                 projectId={projectId} files={files}
                 autoRunCurrentTaskId={shownCurrentTaskId}
                 timing={shownTimings[t.id]}
@@ -573,7 +579,7 @@ export default function DeletionWorkflowDetailPage() {
           <div className="space-y-3">
             {PHASE2_TASKS.map((t) => (
               <TaskCard
-                key={t.id} task={t} phase={2}
+                key={t.id} task={t} phase={2} isNext={t.id === nextTaskId}
                 projectId={projectId} files={files}
                 autoRunCurrentTaskId={shownCurrentTaskId}
                 timing={shownTimings[t.id]}
@@ -593,7 +599,7 @@ export default function DeletionWorkflowDetailPage() {
           <div className="space-y-3">
             {PHASE3_TASKS.map((t) => (
               <TaskCard
-                key={t.id} task={t} phase={3}
+                key={t.id} task={t} phase={3} isNext={t.id === nextTaskId}
                 projectId={projectId} files={files}
                 autoRunCurrentTaskId={shownCurrentTaskId}
                 timing={shownTimings[t.id]}

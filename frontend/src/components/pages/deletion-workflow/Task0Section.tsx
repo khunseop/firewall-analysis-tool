@@ -159,7 +159,7 @@ export function Task0Section({
             </button>
           </div>
           <div className="ml-5 flex items-center gap-2 text-xs">
-            <span className="text-ds-on-surface-variant">📋 HA Secondary 히트카운트 Excel:</span>
+            <span className="text-ds-on-surface-variant">HA Secondary 히트카운트 Excel:</span>
             {haSecFile ? (
               <span className="text-status-ok flex items-center gap-1">
                 <CheckCircle2 className="w-3 h-3" /> {haSecFile.filename}

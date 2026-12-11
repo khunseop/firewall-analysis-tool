@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Play, Download, CheckCircle2, Loader2, RefreshCw } from 'lucide-react'
+import { Play, Download, CheckCircle2, Loader2, RefreshCw, Info, Lock, SkipForward } from 'lucide-react'
 import { runProjectTask, uploadExternalFile, downloadTaskFile } from '@/api/deletionWorkflow'
 import { getProjectPipelineTaskResult, waitForPipelineTask, type ProjectFileState } from '@/api/analysisProjects'
-import { triggerDownload, getOutputFiles, getExternalFile, formatElapsed, getDownstreamTaskIds, ALL_TASK_META, type TaskMeta } from './taskMeta'
+import { triggerDownload, getOutputFiles, getExternalFile, formatElapsed, getDownstreamTaskIds, missingRequirements, isSkipped, ALL_TASK_META, type TaskMeta } from './taskMeta'
 import { ExternalFileUpload } from './ExternalFileUpload'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
 
@@ -15,11 +15,13 @@ function downstreamWarning(taskId: number): string | null {
 }
 
 export function TaskCard({
-  task, projectId, files, phase, autoRunCurrentTaskId,
+  task, projectId, files, phase, autoRunCurrentTaskId, isNext = false,
   timing, onRefresh, onOutputReplaced, onWillRerun, onOutputSaved,
 }: {
   task: TaskMeta; projectId: number; files: ProjectFileState[]
   phase: 1 | 2 | 3; autoRunCurrentTaskId: number | null
+  /** 아직 끝나지 않은 첫 단계 — 지금 할 일로 강조한다 */
+  isNext?: boolean
   timing?: { startedAt: number; completedAt?: number }
   onRefresh: () => void; onOutputReplaced: (taskId: number) => void
   onWillRerun?: (taskId: number) => Promise<void>
@@ -38,6 +40,11 @@ export function TaskCard({
   const isAutoRunning = autoRunCurrentTaskId === task.id
   // 완료된 태스크는 auto-run이 가리켜도 스피너 대신 체크마크 표시
   const isBlinking = !done && (isAutoRunning || running)
+  const missingReqs = done ? [] : missingRequirements(task, files)
+  const missing = missingReqs.map((r) => r.label)
+  // 이 단계 자신의 업로드 칸은 아래 업로드 줄이 이미 보여 주므로, 앞 단계 결과만 "먼저 필요"로 적는다
+  const missingPrior = missingReqs.filter((r) => !r.options.every((o) => o.taskId === task.id)).map((r) => r.label)
+  const skipped = isSkipped(task, files)
 
   // effectiveStartedAt: auto-run은 timing prop, 수동 실행은 로컬 state
   const effectiveStartedAt = isAutoRunning ? (timing?.startedAt ?? null) : manualStartedAt
@@ -143,9 +150,11 @@ export function TaskCard({
   return (
     <>
     {ConfirmDialogElement}
-    <div className={`rounded-xl border p-4 space-y-3 transition-all ${
+    <div className={`rounded-xl border transition-all ${done ? 'px-4 py-2.5 space-y-2' : 'p-4 space-y-3'} ${
       isBlinking ? 'border-ds-tertiary/50 bg-ds-tertiary/4 shadow-sm' :
-      done ? 'border-status-ok-line bg-status-ok-bg/30' : 'border-ds-outline-variant/30 bg-white'
+      done ? 'border-status-ok-line bg-status-ok-bg/30' :
+      isNext ? 'border-ds-tertiary/60 bg-white shadow-sm' :
+      skipped ? 'border-ds-outline-variant/20 bg-ds-surface-container-low/40' : 'border-ds-outline-variant/30 bg-white'
     }`}>
       <div className="flex items-start justify-between">
         <div className="flex-1 min-w-0">
@@ -154,12 +163,20 @@ export function TaskCard({
               ? <Loader2 className="w-4 h-4 text-ds-tertiary animate-spin shrink-0" />
               : done
                 ? <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                : <div className="w-4 h-4 rounded-full border-2 border-ds-outline-variant/40 shrink-0" />
+                : skipped
+                  ? <SkipForward className="w-4 h-4 text-ds-on-surface-muted shrink-0" aria-hidden="true" />
+                  : <div className={`w-4 h-4 rounded-full border-2 shrink-0 ${isNext ? 'border-ds-tertiary' : 'border-ds-outline-variant/40'}`} />
             }
-            <span className="text-sm font-medium text-ds-on-surface">{task.name}</span>
+            <span className={`text-sm font-medium ${skipped ? 'text-ds-on-surface-variant' : 'text-ds-on-surface'}`}>{task.name}</span>
             <span className="px-1.5 py-0.5 text-10 rounded bg-ds-surface-container text-ds-on-surface-variant font-mono shrink-0">
               {stepLabel}
             </span>
+            {isNext && !isBlinking && (
+              <span className="px-1.5 py-0.5 text-10 rounded bg-ds-tertiary/10 text-ds-tertiary font-semibold shrink-0">다음 단계</span>
+            )}
+            {skipped && (
+              <span className="px-1.5 py-0.5 text-10 rounded bg-ds-surface-container text-ds-on-surface-variant shrink-0">건너뜀 — MIS CSV 없음</span>
+            )}
             {task.autoFromDb && (
               <span className="px-1.5 py-0.5 text-10 rounded bg-blue-50 text-blue-600 font-medium shrink-0">
                 FAT DB 자동
@@ -177,18 +194,28 @@ export function TaskCard({
               </span>
             )}
           </div>
-          <p className="text-xs text-ds-on-surface-variant mt-0.5 ml-6">{task.description}</p>
-          {/* Task 7 GSAMS 안내 */}
+          {/* 끝난 단계는 설명을 접어 남은 단계가 눈에 띄게 한다 */}
+          {!done && !skipped && <p className="text-xs text-ds-on-surface-variant mt-0.5 ml-6">{task.description}</p>}
+          {!done && !skipped && missingPrior.length > 0 && (
+            <p className="flex items-center gap-1 text-11 text-ds-on-surface-muted mt-1 ml-6">
+              <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+              먼저 필요: {missingPrior.join(', ')}
+            </p>
+          )}
+          {/* GSAMS 파일은 사람이 외부에서 받아 와야 하는 유일한 필수 단계 */}
           {task.id === 7 && !getExternalFile(files, 7, 'external_1') && (
             <p className="text-11 text-status-warn bg-status-warn-bg rounded px-2 py-1 mt-1 ml-6">
-              Phase 1 완료 후 외부에서 GSAMS Excel을 수령하여 업로드한 뒤 자동실행을 누르면 이어서 진행됩니다.
+              Phase 1의 신청번호 추출이 끝나면 그 목록으로 GSAMS에서 신청 정보 Excel을 받아 여기에 올리세요. 올린 뒤 자동실행을 누르면 여기서부터 이어집니다.
             </p>
           )}
         </div>
         <button
           onClick={handleRun}
-          disabled={running || isAutoRunning}
-          className="flex items-center gap-1 ml-3 px-3 py-1 text-xs rounded-lg bg-ds-tertiary/10 text-ds-tertiary hover:bg-ds-tertiary/20 disabled:opacity-50 shrink-0"
+          disabled={running || isAutoRunning || missing.length > 0}
+          title={missing.length > 0 ? `먼저 필요: ${missing.join(', ')}` : undefined}
+          className={`flex items-center gap-1 ml-3 px-3 py-1 text-xs rounded-lg disabled:opacity-50 disabled:cursor-not-allowed shrink-0 ${
+            isNext && missing.length === 0 ? 'bg-ds-tertiary text-white hover:bg-ds-tertiary/90' : 'bg-ds-tertiary/10 text-ds-tertiary hover:bg-ds-tertiary/20'
+          }`}
         >
           {running || isAutoRunning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
           {running || isAutoRunning ? '실행 중...' : done ? '재실행' : '실행'}
@@ -206,13 +233,15 @@ export function TaskCard({
                 onUploaded={onRefresh}
               />
               {!inp.required && inp.slot === 'external_1' && !getExternalFile(files, task.id, inp.slot) && task.id === 12 && (
-                <p className="text-11 text-ds-on-surface-muted mt-1 ml-1">
-                  ℹ️ 파일 없으면 Task 1 출력(히트카운트 병합)을 자동 사용합니다. 별도 사용이력 파일이 있으면 업로드하세요.
+                <p className="flex items-start gap-1 text-11 text-ds-on-surface-muted mt-1 ml-1">
+                  <Info className="w-3 h-3 mt-0.5 shrink-0" aria-hidden="true" />
+                  올리지 않으면 데이터 추출 때 받은 사용이력(HA 병합본이 있으면 그것)을 씁니다. 따로 받은 사용이력 파일이 있을 때만 올리세요.
                 </p>
               )}
               {!inp.required && inp.slot === 'external_1' && !getExternalFile(files, task.id, inp.slot) && task.id === 5 && (
-                <p className="text-11 text-ds-on-surface-muted mt-1 ml-1">
-                  ℹ️ 파일 없으면 이 단계를 건너뛰고 정책 파싱 결과를 그대로 다음 단계에서 사용합니다.
+                <p className="flex items-start gap-1 text-11 text-ds-on-surface-muted mt-1 ml-1">
+                  <Info className="w-3 h-3 mt-0.5 shrink-0" aria-hidden="true" />
+                  올리지 않으면 이 단계는 건너뛰고, 다음 단계가 신청정보 파싱 결과를 그대로 씁니다.
                 </p>
               )}
             </div>
