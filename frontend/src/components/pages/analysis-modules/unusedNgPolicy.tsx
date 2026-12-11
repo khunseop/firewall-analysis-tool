@@ -1,6 +1,7 @@
 import { FileSearch2 } from 'lucide-react'
 import type { ColDef } from '@ag-grid-community/core'
 import type { QuickAnalysisModule, QuickModuleParamsContext } from './types'
+import { UnusedNgDeletionPanel } from './unusedNgDeletionPanel'
 
 // 컬럼 그룹별 강조색 — 그리드와 Excel 내보내기(cellStyle.color가 그대로 폰트색으로 반영됨) 공통 적용
 const FLAG_COLOR = { color: '#005bc4', fontWeight: '600' }          // AD/NG 정책 여부
@@ -77,6 +78,7 @@ export const unusedNgPolicyModule: QuickAnalysisModule = {
     ]
     return device?.vendor?.toLowerCase() === 'ngf' ? cols.filter((c) => !NGF_HIDDEN_FIELDS.has(c.field as string)) : cols
   },
+  ResultPanel: UnusedNgDeletionPanel,
   summary: (r) => {
     const total = r.length
     const ad = r.filter((x) => x['AD 정책 여부'] === 'Y').length

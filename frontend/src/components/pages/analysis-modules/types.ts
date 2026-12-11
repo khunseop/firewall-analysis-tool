@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { ColDef, RowStyle, RowClassParams } from '@ag-grid-community/core'
 import type { StartAnalysisParams } from '@/api/analysis'
@@ -8,6 +8,13 @@ export interface QuickModuleParamsContext {
   deviceId: number | null
   values: Record<string, unknown>
   setValue: (key: string, value: unknown) => void
+}
+
+/** 결과 상단 모듈 전용 패널의 props. onFilteredChange로 행을 넘기면 결과 표·Excel이 그 행만 보여주고, null이면 전체. */
+export interface ResultPanelProps {
+  results: Record<string, unknown>[]
+  device?: { name: string; vendor: string }
+  onFilteredChange: (rows: Record<string, unknown>[] | null) => void
 }
 
 /** 장비+파라미터 선택 → 실행 → 그리드 결과 하나를 보는 단발성 분석 모듈. */
@@ -39,6 +46,8 @@ export interface QuickAnalysisModule {
   ) => ColDef[]
   summary: (results: Record<string, unknown>[]) => string
   rowStyle?: (p: RowClassParams<Record<string, unknown>>) => RowStyle | undefined
+  /** 결과 요약 아래에 놓이는 모듈 전용 패널(후보 추리기 등). */
+  ResultPanel?: ComponentType<ResultPanelProps>
   downloadScript?: (
     results: Record<string, unknown>[],
     device: { name: string; vendor: string },

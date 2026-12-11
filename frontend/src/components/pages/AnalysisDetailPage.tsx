@@ -189,6 +189,9 @@ export function AnalysisDetailPage() {
     [resultQuery.data]
   )
   const module = useMemo(() => (task ? getQuickModule(task.task_type) : undefined), [task])
+  // 모듈 전용 패널(ResultPanel)이 추린 행 — 있으면 결과 표·Excel이 이 행만 쓴다.
+  const [filteredRows, setFilteredRows] = useState<Record<string, unknown>[] | null>(null)
+  const visibleRows = filteredRows ?? results
   // PAN-OS 이동 스크립트는 계산 비용이 있어 결과/장비/모듈이 바뀔 때만 재계산한다.
   const downloadScript = useMemo(
     () => (device && module?.downloadScript
@@ -342,7 +345,7 @@ export function AnalysisDetailPage() {
             completedAt={resultQuery.data?.created_at ?? null}
             onExport={() => {
               const stamp = (task.completed_at ?? task.created_at).slice(0, 10)
-              const payload = buildExcelPayload(results, columnDefs, rowStyleFn ?? (() => undefined), `분석결과_${typeLabel}_${device?.name ?? task.device_id}_${stamp}`)
+              const payload = buildExcelPayload(visibleRows, columnDefs, rowStyleFn ?? (() => undefined), `분석결과_${typeLabel}_${device?.name ?? task.device_id}_${stamp}`)
               exportAction.run(() => exportStyledToExcel(payload)).catch((e: Error) => toast.error(e.message))
             }}
             exporting={exportAction.busy}
@@ -352,14 +355,19 @@ export function AnalysisDetailPage() {
                 : undefined
             }
           />
+          {module?.ResultPanel && (
+            <module.ResultPanel results={results} device={device} onFilteredChange={setFilteredRows} />
+          )}
           <div className="card rounded-xl">
             <div className="flex items-center justify-between px-5 py-3">
               <span className="text-13 font-semibold text-ds-on-surface">분석 결과 상세</span>
-              <span className="text-11 text-ds-on-surface-variant tabular-nums">{results.length.toLocaleString()}건</span>
+              <span className="text-11 text-ds-on-surface-variant tabular-nums">
+                {filteredRows ? `${visibleRows.length.toLocaleString()} / ${results.length.toLocaleString()}건 (후보만)` : `${results.length.toLocaleString()}건`}
+              </span>
             </div>
             <AgGridWrapper
               columnDefs={columnDefs}
-              rowData={results}
+              rowData={visibleRows}
               getRowId={resultRowId}
               getRowStyle={rowStyleFn}
               height="calc(100vh - 380px)"
