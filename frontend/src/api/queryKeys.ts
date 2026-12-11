@@ -65,4 +65,6 @@ export const queryKeys = {
   users: ['users'] as const,
   notifications: (tab: string, search: string, dateFrom: string, dateTo: string) =>
     ['notifications', tab, search, dateFrom, dateTo] as const,
+  /** 상단 메뉴의 새 알림 표시용 — 가장 최근 작업 알림 1건 */
+  notificationsLatest: ['notifications', 'latest'] as const,
 }

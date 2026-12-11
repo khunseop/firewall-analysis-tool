@@ -3,6 +3,10 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { DeviceSearch } from '@/components/shared/DeviceSearch'
 import { cn } from '@/lib/utils'
+import { useQuery } from '@tanstack/react-query'
+import { getNotifications } from '@/api/notifications'
+import { queryKeys } from '@/api/queryKeys'
+import { useSeenAt, notificationTime } from '@/lib/notificationSeen'
 
 // 메뉴 라벨은 각 화면의 PageHeader 제목과 같은 말을 쓴다(메뉴 → 화면 제목 매칭).
 // 업무 흐름에 따라 조회 | 분석 | 운영으로 묶고, 그룹 사이에 구분선을 둔다.
@@ -19,6 +23,25 @@ const NAV_GROUPS: { to: string; label: string; end?: boolean }[][] = [
   ],
   [{ to: '/schedules', label: '스케줄' }],
 ]
+
+/** 알림 메뉴 — 마지막으로 알림 화면을 본 뒤 새 작업 알림이 생겼으면 점으로 알린다 */
+function NotificationsLink() {
+  const seenAt = useSeenAt()
+  const { data } = useQuery({
+    queryKey: queryKeys.notificationsLatest,
+    queryFn: () => getNotifications({ limit: 1, exclude_category: 'auth,user' }),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  })
+  const latest = data?.items[0]
+  const hasNew = !!latest && notificationTime(latest.timestamp) > seenAt
+  return (
+    <NavLink to="/notifications" className={(p) => cn(utilLinkClass(p), 'relative')} aria-label={hasNew ? '알림 (새 알림 있음)' : undefined}>
+      알림
+      {hasNew && <span className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-ds-error" aria-hidden="true" />}
+    </NavLink>
+  )
+}
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary focus-visible:ring-inset'
 
@@ -120,7 +143,7 @@ export function Navbar() {
         <div className="w-px h-4 bg-ds-outline-variant/20 mx-2" />
 
         <NavLink to="/docs" className={utilLinkClass}>가이드</NavLink>
-        <NavLink to="/notifications" className={utilLinkClass}>알림</NavLink>
+        <NotificationsLink />
         <NavLink to="/settings" className={utilLinkClass}>설정</NavLink>
 
         <div className="w-px h-4 bg-ds-outline-variant/20 mx-2" />
