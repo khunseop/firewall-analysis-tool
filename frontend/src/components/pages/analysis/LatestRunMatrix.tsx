@@ -9,7 +9,7 @@ import { describeTaskResult, isActiveTask } from './analysisModel'
 /** 이 일수 이상 지난 결과는 "오래됨"으로 표시해, 최신처럼 보이는 낡은 값으로 오인되지 않게 한다. */
 export const STALE_RESULT_DAYS = 30
 const DAY_MS = 86_400_000
-/** 장비가 많을 때 기본으로 보여 줄 "조치 필요 장비" 최대 행 수. */
+/** 장비가 많을 때 기본으로 보여 줄 최대 행 수. */
 const COLLAPSED_ROW_LIMIT = 10
 
 const isStale = (t: AnalysisTaskListItem) =>
@@ -54,8 +54,8 @@ export function LatestRunMatrix({
     }
   }, [tasks])
 
-  // 접힌 상태에서도 "조치가 필요한 셀"이 몇 개인지 보이도록 마지막 결과 기준으로 센다.
-  // 장비가 많아도 훑을 수 있게, 장비별 실패·오래됨 수를 같이 구해 조치 필요 장비를 위로 올린다.
+  // 접힌 상태에서도 실패가 몇 개인지 보이도록 마지막 결과 기준으로 센다.
+  // 조치가 필요한 것은 실패뿐이다. 오래된 결과는 참고 정보라 경고색을 쓰지 않고, 정렬에서만 실패 다음으로 올린다.
   const { attention, ranked } = useMemo(() => {
     let failed = 0, stale = 0
     const perDevice = new Map<number, { failed: number; stale: number }>()
@@ -77,8 +77,8 @@ export function LatestRunMatrix({
     return { attention: { failed, stale }, ranked: ranked.map(([id, d]) => ({ id, d, ...perDevice.get(id)! })) }
   }, [latest, devices])
 
-  const needAction = ranked.filter((r) => r.failed + r.stale > 0)
-  const visible = showAll ? ranked : needAction.slice(0, COLLAPSED_ROW_LIMIT)
+  const needAction = ranked.filter((r) => r.failed > 0)
+  const visible = showAll ? ranked : (needAction.length > 0 ? needAction : ranked).slice(0, COLLAPSED_ROW_LIMIT)
   const hiddenCount = ranked.length - visible.length
 
   return (
@@ -91,13 +91,15 @@ export function LatestRunMatrix({
         마지막 실행 현황 {open ? '접기' : '보기'}
         {!error && devices.length > 0 && (
           <span className="flex items-center gap-2 text-11 font-semibold">
-            {attention.failed === 0 && attention.stale === 0 ? (
-              <span className="text-status-ok">실패·오래됨 없음</span>
+            {attention.failed === 0 ? (
+              <span className="text-status-ok">실패 없음</span>
             ) : (
-              <>
-                {attention.failed > 0 && <span className="inline-flex items-center gap-1 text-ds-error"><XCircle className="w-3.5 h-3.5" aria-hidden="true" />실패 {attention.failed}</span>}
-                {attention.stale > 0 && <span className="inline-flex items-center gap-1 text-status-warn"><Clock className="w-3.5 h-3.5" aria-hidden="true" />오래됨 {attention.stale}</span>}
-              </>
+              <span className="inline-flex items-center gap-1 text-ds-error"><XCircle className="w-3.5 h-3.5" aria-hidden="true" />실패 {attention.failed}</span>
+            )}
+            {attention.stale > 0 && (
+              <span className="inline-flex items-center gap-1 font-normal text-ds-on-surface-variant" title={`${STALE_RESULT_DAYS}일 넘게 다시 돌리지 않은 결과`}>
+                <Clock className="w-3.5 h-3.5" aria-hidden="true" />{STALE_RESULT_DAYS}일 넘은 결과 {attention.stale}
+              </span>
             )}
             {!open && <span className="font-normal text-ds-on-surface-variant">장비 {devices.length}대 · 마지막 실행 기준</span>}
           </span>
@@ -144,14 +146,14 @@ export function LatestRunMatrix({
                       return (
                         <td key={m.type} className="px-3 py-2 align-top">
                           <Link to={`/analysis/${t.id}`} className="block hover:underline">
-                            <span className={`flex items-center gap-1 font-semibold tabular-nums ${res.kind === 'failure' ? 'text-ds-error' : 'text-13 text-ds-on-surface'}`}>
+                            <span className={`flex items-center gap-1 tabular-nums ${res.kind === 'failure' ? 'font-semibold text-ds-error' : res.kind === 'unknown' ? 'text-ds-on-surface-variant' : 'font-semibold text-13 text-ds-on-surface'}`}>
                               {res.kind === 'failure' && <XCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
                               {res.kind === 'failure' ? '실패' : res.kind === 'running' ? '진행 중' : res.kind === 'unknown' ? '건수 기록 없음'
                                 : `${(t.result_count ?? 0).toLocaleString()}건`}
                             </span>
-                            <span className={`flex items-center gap-1 text-11 tabular-nums ${stale ? 'text-status-warn' : 'text-ds-on-surface-muted'}`} title={stale ? `${STALE_RESULT_DAYS}일 넘게 지난 결과입니다` : undefined}>
+                            <span className="flex items-center gap-1 text-11 tabular-nums text-ds-on-surface-muted" title={stale ? `${STALE_RESULT_DAYS}일 넘게 다시 돌리지 않은 결과입니다` : undefined}>
                               {stale && <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />}
-                              {formatRelativeTime(t.created_at)}{stale ? ' · 오래됨' : ''}
+                              {formatRelativeTime(t.created_at)}
                             </span>
                           </Link>
                         </td>
@@ -164,10 +166,10 @@ export function LatestRunMatrix({
                 <tr>
                   <td colSpan={QUICK_MODULES.length + 1} className="px-4 py-2 text-11 text-ds-on-surface-variant border-t border-ds-outline-variant/15">
                     {showAll
-                      ? `전체 ${ranked.length}대 · 조치가 필요한 장비를 위에 모았습니다. `
-                      : needAction.length === 0
-                        ? `실패하거나 ${STALE_RESULT_DAYS}일 넘은 결과가 있는 장비가 없습니다. `
-                        : `조치가 필요한 장비 ${needAction.length}대${hiddenCount > 0 && needAction.length > COLLAPSED_ROW_LIMIT ? ` 중 ${COLLAPSED_ROW_LIMIT}대` : ''}만 표시 중입니다. `}
+                      ? `전체 ${ranked.length}대 · 실패가 있는 장비를 위에 모았습니다. `
+                      : needAction.length > 0
+                        ? `실패가 있는 장비 ${needAction.length}대${needAction.length > COLLAPSED_ROW_LIMIT ? ` 중 ${COLLAPSED_ROW_LIMIT}대` : ''}를 표시 중입니다. `
+                        : `실패한 분석이 없습니다.${hiddenCount > 0 ? ` 장비 ${visible.length}대를 표시 중입니다.` : ''} `}
                     {(showAll || hiddenCount > 0) && (
                       <button type="button" onClick={() => setShowAll((v) => !v)} className="font-semibold text-ds-tertiary hover:underline">
                         {showAll ? '조치 필요 장비만 보기' : `전체 ${ranked.length}대 보기`}

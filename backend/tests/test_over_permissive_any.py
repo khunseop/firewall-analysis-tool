@@ -31,3 +31,34 @@ def test_fqdn_only_address_stays_zero():
         NS(direction="destination", ip_start=10, ip_end=10),
     ], service_members=[])
     assert _sizes(p)[0] == 0
+
+
+# ── 판정 기준: 범위 숫자만 나열하면 2,799건 전부가 '과허용'으로 보인다 ──
+from app.services.analysis.over_permissive import assess_risk, sort_by_risk
+
+
+def test_narrow_allow_policy_has_no_flags():
+    assert assess_risk(1, 256, 2, "allow") == []
+
+
+def test_any_and_wide_ranges_are_flagged():
+    flags = assess_risk(IPV4_ALL, 65536, 1000, "allow")
+    assert flags == ["출발지 any", "목적지 /16 이상", "서비스 1,000포트 이상"]
+
+
+def test_just_below_thresholds_is_not_flagged():
+    assert assess_risk(65535, 65535, 999, "allow") == []
+
+
+def test_deny_policy_is_never_over_permissive():
+    assert assess_risk(IPV4_ALL, IPV4_ALL, 65536, "deny") == []
+
+
+def test_sort_puts_most_flags_first_then_seq():
+    rows = [
+        {"risk_flags": [], "policy": NS(seq=1)},
+        {"risk_flags": ["출발지 any"], "policy": NS(seq=3)},
+        {"risk_flags": ["출발지 any", "목적지 any"], "policy": NS(seq=5)},
+        {"risk_flags": ["목적지 any"], "policy": NS(seq=2)},
+    ]
+    assert [r["policy"].seq for r in sort_by_risk(rows)] == [5, 2, 3, 1]

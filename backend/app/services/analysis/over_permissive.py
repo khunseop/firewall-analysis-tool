@@ -13,8 +13,37 @@ logger = logging.getLogger(__name__)
 IPV4_ALL = 2 ** 32
 
 
+# 판정 기준 — 이 이상이면 '검토 대상'. /16 = 65,536개 주소
+ADDRESS_WIDE = 2 ** 16
+SERVICE_WIDE = 1000
+
+
 def _has_any(field: Optional[str]) -> bool:
     return any(t.strip().lower() == "any" for t in (field or "").split(","))
+
+
+def _address_flag(label: str, size: int) -> Optional[str]:
+    if size >= IPV4_ALL:
+        return f"{label} any"
+    if size >= ADDRESS_WIDE:
+        return f"{label} /16 이상"
+    return None
+
+
+def assess_risk(src_size: int, dst_size: int, svc_size: int, action: Optional[str]) -> List[str]:
+    """과허용 판정 사유 목록. 비어 있으면 검토 대상이 아니다.
+    차단 정책은 넓을수록 안전하므로 판정하지 않는다."""
+    if (action or "").lower() != "allow":
+        return []
+    flags = [f for f in (_address_flag("출발지", src_size), _address_flag("목적지", dst_size)) if f]
+    if svc_size >= SERVICE_WIDE:
+        flags.append(f"서비스 {SERVICE_WIDE:,}포트 이상")
+    return flags
+
+
+def sort_by_risk(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """사유가 많은 정책부터, 같으면 정책 순서대로."""
+    return sorted(rows, key=lambda r: (-len(r["risk_flags"]), r["policy"].seq if r["policy"].seq is not None else 1 << 31))
 
 
 class OverPermissiveAnalyzer:
@@ -208,9 +237,11 @@ class OverPermissiveAnalyzer:
                 "policy": policy,
                 "source_range_size": source_range_size,
                 "destination_range_size": destination_range_size,
-                "service_range_size": service_range_size
+                "service_range_size": service_range_size,
+                "risk_flags": assess_risk(source_range_size, destination_range_size, service_range_size, policy.action),
             })
 
-        logger.info(f"{len(results)}개의 정책이 분석되었습니다.")
-        return results
+        flagged = sum(1 for r in results if r["risk_flags"])
+        logger.info(f"{len(results)}개 정책 분석 — 검토 대상 {flagged}개")
+        return sort_by_risk(results)
 
