@@ -17,6 +17,8 @@ from app.services.analysis.tasks import (
     run_risky_ports_analysis_task,
     run_over_permissive_analysis_task,
     run_unused_ng_policy_analysis_task,
+    run_policy_expiry_analysis_task,
+    run_duplicate_objects_analysis_task,
 )
 
 router = APIRouter()
@@ -31,6 +33,8 @@ _TASK_TYPE_LABELS = {
     "over_permissive": "과허용 정책",
     "deletion_workflow": "삭제 워크플로우",
     "unused_ng_policy": "미사용 NG 정책",
+    "policy_expiry": "만료 정책",
+    "duplicate_objects": "중복 객체",
 }
 
 
@@ -335,6 +339,42 @@ async def start_over_permissive_analysis(
     )
 
     return {"msg": "Over-permissive policy analysis has been started in the background."}
+
+async def _start_checked(db, device_id: int):
+    device = await crud.device.get_device(db, device_id=device_id)
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+    running_task = await crud.analysis.get_running_analysis_task(db, device_id=device_id)
+    if running_task:
+        raise HTTPException(status_code=409, detail=running_conflict_detail(running_task))
+
+
+@router.post("/policy-expiry/{device_id}", response_model=schemas.Msg)
+async def start_policy_expiry_analysis(
+    device_id: int,
+    days: int = 30,
+    background_tasks: BackgroundTasks = BackgroundTasks(),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """설명에 적힌 만료일이 지났거나 days일 안에 지나는 정책을 찾습니다."""
+    await _start_checked(db, device_id)
+    background_tasks.add_task(run_policy_expiry_analysis_task, device_id, days, current_user.id, current_user.username)
+    return {"msg": f"만료 정책 분석을 시작했습니다 (기준: {days}일)."}
+
+
+@router.post("/duplicate-objects/{device_id}", response_model=schemas.Msg)
+async def start_duplicate_objects_analysis(
+    device_id: int,
+    background_tasks: BackgroundTasks = BackgroundTasks(),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """값은 같은데 이름만 다른 객체를 찾습니다."""
+    await _start_checked(db, device_id)
+    background_tasks.add_task(run_duplicate_objects_analysis_task, device_id, current_user.id, current_user.username)
+    return {"msg": "중복 객체 분석을 시작했습니다."}
+
 
 @router.post("/unused-ng-policy/{device_id}", response_model=schemas.Msg)
 async def start_unused_ng_policy_analysis(

@@ -15,6 +15,8 @@ class AnalysisTaskType(str, enum.Enum):
     OVER_PERMISSIVE = "over_permissive"     # 과다 허용 정책 분석
     DELETION_WORKFLOW = "deletion_workflow" # 정책 삭제 워크플로우 파이프라인 단계 실행
     UNUSED_NG_POLICY = "unused_ng_policy"   # 미사용 NG 정책 분석 (quick, 사용이력 라이브 수집 포함)
+    POLICY_EXPIRY = "policy_expiry"         # 임시 정책 만료 분석 (설명의 만료일)
+    DUPLICATE_OBJECTS = "duplicate_objects" # 중복 객체 분석 (값 같고 이름만 다른 객체)
 
 class AnalysisTaskStatus(str, enum.Enum):
     """분석 작업 상태 정의"""

@@ -115,6 +115,14 @@ export const startAnalysis = async (
     const res = await apiClient.post(url)
     return res.data
   }
+  if (analysisType === 'policy_expiry') {
+    const res = await apiClient.post(`/analysis/policy-expiry/${deviceId}${days != null ? `?days=${days}` : ''}`)
+    return res.data
+  }
+  if (analysisType === 'duplicate_objects') {
+    const res = await apiClient.post(`/analysis/duplicate-objects/${deviceId}`)
+    return res.data
+  }
   throw new Error(`Unknown analysis type: ${analysisType}`)
 }
 

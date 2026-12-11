@@ -27,6 +27,8 @@ from .unreferenced_objects import UnreferencedObjectsAnalyzer
 from .risky_ports import RiskyPortsAnalyzer
 from .over_permissive import OverPermissiveAnalyzer
 from .unused_ng_policy import UnusedNgPolicyAnalyzer
+from .policy_expiry import PolicyExpiryAnalyzer
+from .duplicate_objects import DuplicateObjectsAnalyzer
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +50,7 @@ async def _stored_result_count(db: AsyncSession, task_id: int, task_type: Analys
     stored = await crud.analysis.get_analysis_result_by_task_id(db, task_id=task_id)
     data = stored.result_data if stored else None
     rows = [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []
-    if task_type == AnalysisTaskType.REDUNDANCY:
+    if task_type in (AnalysisTaskType.REDUNDANCY, AnalysisTaskType.DUPLICATE_OBJECTS):
         return len({r.get("set_number") for r in rows})
     if task_type == AnalysisTaskType.IMPACT:
         return sum(1 for r in rows if r.get("impact_type") == "최대 안전 이동 위치")
@@ -588,3 +590,59 @@ async def _run_unused_ng_policy_analysis(db: AsyncSession, device_id: int, refer
             )
             await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=task_update)
             await log_activity(db, title="미사용 NG 정책 분석 실패", message=f"미사용 NG 정책 분석 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
+
+
+async def _run_db_analysis(
+    db: AsyncSession, device_id: int, task_type: AnalysisTaskType, label: str, params: Optional[dict],
+    make_analyzer, requested_by_user_id: Optional[int], requested_by_username: Optional[str],
+):
+    """DB만 읽는 단발성 분석의 공통 실행 흐름(태스크 생성 → 실행 → 결과 저장 → 상태·알림)."""
+    device_lock = _get_device_analysis_lock(device_id)
+    if device_lock.locked():
+        logger.warning(f"분석 작업이 이미 진행 중입니다. Device ID: {device_id}")
+        return
+    async with device_lock:
+        task = await crud.analysis.create_analysis_task(db, obj_in=AnalysisTaskCreate(
+            device_id=device_id, task_type=task_type, created_at=get_kst_now(), params=params,
+            requested_by_user_id=requested_by_user_id, requested_by_username=requested_by_username,
+        ))
+        task = await crud.analysis.update_analysis_task(
+            db, db_obj=task, obj_in=AnalysisTaskUpdate(started_at=get_kst_now(), task_status='in_progress'))
+        await log_activity(db, title=f"{label} 시작", message=f"{label} 시작", type="info", category="analysis", device_id=device_id)
+        try:
+            results = await make_analyzer(task).analyze()
+            if results:
+                await crud.analysis.create_or_update_analysis_result(db, obj_in=AnalysisResultCreate(
+                    device_id=device_id, analysis_type=task_type.value,
+                    result_data=jsonable_encoder(results), task_id=task.id,
+                ))
+            await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=AnalysisTaskUpdate(
+                completed_at=get_kst_now(), task_status='success',
+                result_count=await _stored_result_count(db, task.id, task_type),
+            ))
+            await log_activity(db, title=f"{label} 완료", message=f"{label} 완료", type="success", category="analysis", device_id=device_id)
+        except Exception as e:
+            logger.error(f"{label} 실패. Task ID: {task.id}, Error: {e}", exc_info=True)
+            await crud.analysis.update_analysis_task(db, db_obj=task, obj_in=AnalysisTaskUpdate(
+                completed_at=get_kst_now(), task_status='failure', error_message=str(e)))
+            await log_activity(db, title=f"{label} 실패", message=f"{label} 실패: {str(e)[:200]}", type="error", category="analysis", device_id=device_id)
+
+
+async def run_policy_expiry_analysis_task(device_id: int, days: int = 30, requested_by_user_id: Optional[int] = None, requested_by_username: Optional[str] = None):
+    """임시 정책 만료 분석 백그라운드 진입점. 자체 세션을 연다."""
+    async with SessionLocal() as db:
+        await _run_db_analysis(
+            db, device_id, AnalysisTaskType.POLICY_EXPIRY, "만료 정책 분석", {"days": days},
+            lambda task: PolicyExpiryAnalyzer(db, task, days=days),
+            requested_by_user_id, requested_by_username,
+        )
+
+
+async def run_duplicate_objects_analysis_task(device_id: int, requested_by_user_id: Optional[int] = None, requested_by_username: Optional[str] = None):
+    """중복 객체 분석 백그라운드 진입점. 자체 세션을 연다."""
+    async with SessionLocal() as db:
+        await _run_db_analysis(
+            db, device_id, AnalysisTaskType.DUPLICATE_OBJECTS, "중복 객체 분석", None,
+            lambda task: DuplicateObjectsAnalyzer(db, task),
+            requested_by_user_id, requested_by_username,
+        )

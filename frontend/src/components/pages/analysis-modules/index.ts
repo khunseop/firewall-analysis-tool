@@ -6,6 +6,8 @@ import { unreferencedObjectsModule } from './unreferencedObjects'
 import { riskyPortsModule } from './riskyPorts'
 import { overPermissiveModule } from './overPermissive'
 import { unusedNgPolicyModule } from './unusedNgPolicy'
+import { policyExpiryModule } from './policyExpiry'
+import { duplicateObjectsModule } from './duplicateObjects'
 import { deletionWorkflowModule } from './deletionWorkflow'
 
 export const ANALYSIS_MODULES: AnalysisModule[] = [
@@ -16,6 +18,8 @@ export const ANALYSIS_MODULES: AnalysisModule[] = [
   riskyPortsModule,
   overPermissiveModule,
   unusedNgPolicyModule,
+  policyExpiryModule,
+  duplicateObjectsModule,
   deletionWorkflowModule,
 ]
 

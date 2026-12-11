@@ -25,11 +25,12 @@ export const STATUS_GROUP_LABEL: Record<StatusGroup, string> = {
 }
 
 /** 정상(탐지 0건)이 "문제 없음"을 뜻하는 분석 유형. 영향도·미사용 NG 정책 리포트는 0건이어도 "정상"이라 부르지 않는다. */
-const FINDING_TYPES = new Set(['redundancy', 'unused', 'unreferenced_objects', 'risky_ports', 'over_permissive'])
+const FINDING_TYPES = new Set(['redundancy', 'unused', 'unreferenced_objects', 'risky_ports', 'over_permissive', 'policy_expiry', 'duplicate_objects'])
 
 const RESULT_NOUN: Record<string, string> = {
   redundancy: '중복 세트', unused: '미사용 정책', unreferenced_objects: '미참조 객체',
   risky_ports: '위험 포트 정책', over_permissive: '과허용 정책', impact: '이동 대상', unused_ng_policy: '정책',
+  policy_expiry: '만료 정책', duplicate_objects: '중복 묶음',
 }
 
 type TaskLike = Pick<AnalysisTask, 'task_type' | 'task_status' | 'result_count' | 'error_message'>
