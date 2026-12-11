@@ -35,7 +35,7 @@ function ObjectFields({ obj }: { obj: NetworkObject }) {
     <div className="mt-1 ml-4 bg-ds-surface-container-lowest rounded p-2 space-y-1 border border-ds-outline-variant/15">
       {fields.map(f => (
         <div key={f.key} className="flex gap-2 text-11">
-          <span className="text-ds-slate/60 font-bold uppercase tracking-wider min-w-[60px] shrink-0">{f.label}</span>
+          <span className="text-ds-slate/60 font-bold min-w-[60px] shrink-0">{f.label}</span>
           <span className="font-mono text-ds-on-surface break-all">{String(f.value)}</span>
         </div>
       ))}
@@ -165,7 +165,7 @@ function ObjectPanel({
     <div className="flex flex-col h-full border-l border-ds-outline-variant/15">
       <div className="px-4 pt-4 pb-3 border-b border-ds-outline-variant/10 flex items-start justify-between gap-2 shrink-0">
         <div className="min-w-0">
-          <p className="text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted mb-1">객체 상세</p>
+          <p className="text-11 font-semibold text-ds-on-surface-muted mb-1">객체 상세</p>
           <p className="text-sm font-bold font-mono text-ds-on-surface break-all">{name}</p>
           {isGroup && (
             <span className="inline-block mt-1 text-10 font-bold uppercase bg-ds-secondary-container text-ds-tertiary px-1.5 py-0.5 rounded">그룹</span>
@@ -187,7 +187,7 @@ function ObjectPanel({
               .filter(([k]) => !SKIP.includes(k))
               .map(([k, v]) => (
                 <div key={k} className="flex gap-3">
-                  <span className="text-10 font-bold uppercase tracking-widest text-ds-slate min-w-[70px] shrink-0 mt-0.5">
+                  <span className="text-11 font-semibold text-ds-slate min-w-[70px] shrink-0 mt-0.5">
                     {LABELS[k] ?? k}
                   </span>
                   <span className="text-xs text-ds-on-surface font-mono break-all">{String(v ?? '-')}</span>
@@ -198,7 +198,7 @@ function ObjectPanel({
 
         {isGroup && members.length > 0 && (
           <div>
-            <p className="text-10 font-bold uppercase tracking-widest text-ds-slate mb-2">
+            <p className="text-11 font-semibold text-ds-slate mb-2">
               멤버 ({members.length}개)
             </p>
             <div className="bg-ds-surface-container-low rounded-lg p-3">
@@ -208,7 +208,7 @@ function ObjectPanel({
         )}
 
         <div className="space-y-2 pt-1">
-          <p className="text-10 text-ds-on-surface-variant font-medium uppercase tracking-wider">이 객체를 포함하는 정책</p>
+          <p className="text-10 text-ds-on-surface-variant font-medium">이 객체를 포함하는 정책</p>
           <div className="grid grid-cols-1 gap-1.5">
             {kind === 'service' ? (
               <button
@@ -347,7 +347,7 @@ function Section({ label, count, children, className = '' }: {
 }) {
   return (
     <div className={className}>
-      <p className="text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted mb-1.5 flex items-center gap-1.5">
+      <p className="text-11 font-semibold text-ds-on-surface-muted mb-1.5 flex items-center gap-1.5">
         {label}
         {count != null && count > 0 && (
           <span className="px-1.5 py-0.5 rounded bg-ds-surface-container text-10 font-semibold text-ds-on-surface-variant normal-case tracking-normal">

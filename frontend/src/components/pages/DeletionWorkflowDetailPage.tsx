@@ -547,7 +547,7 @@ export default function DeletionWorkflowDetailPage() {
         />
 
         <section>
-          <h2 className="text-xs font-semibold text-ds-on-surface-variant uppercase tracking-wider mb-3">
+          <h2 className="text-xs font-semibold text-ds-on-surface-variant mb-3">
             Phase 1 — 신청정보 처리
           </h2>
           <div className="space-y-3">
@@ -567,7 +567,7 @@ export default function DeletionWorkflowDetailPage() {
         </section>
 
         <section>
-          <h2 className="text-xs font-semibold text-ds-on-surface-variant uppercase tracking-wider mb-3">
+          <h2 className="text-xs font-semibold text-ds-on-surface-variant mb-3">
             Phase 2 — 정책 분류·공지
           </h2>
           <div className="space-y-3">
@@ -587,7 +587,7 @@ export default function DeletionWorkflowDetailPage() {
         </section>
 
         <section>
-          <h2 className="text-xs font-semibold text-ds-on-surface-variant uppercase tracking-wider mb-3">
+          <h2 className="text-xs font-semibold text-ds-on-surface-variant mb-3">
             Phase 3 — 자동연장예외 요청
           </h2>
           <div className="space-y-3">

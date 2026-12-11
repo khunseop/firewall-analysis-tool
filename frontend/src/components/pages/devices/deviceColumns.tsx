@@ -82,7 +82,7 @@ export function buildColumnDefs(onShowDetail: (device: Device) => void, hidden: 
     field: 'vendor', headerName: '벤더', minWidth: 90,
     valueGetter: (p) => VENDOR_OPTIONS.find(v => v.code === p.data?.vendor)?.label ?? p.data?.vendor ?? '',
     cellRenderer: (p: { data: Device }) => (
-      <span className={`inline-flex px-2 py-0.5 rounded text-11 font-bold uppercase tracking-wide ${VENDOR_BADGE[p.data?.vendor?.toLowerCase() ?? ''] ?? 'bg-gray-50 text-gray-600 border border-gray-200'}`}>
+      <span className={`inline-flex px-2 py-0.5 rounded text-11 font-semibold ${VENDOR_BADGE[p.data?.vendor?.toLowerCase() ?? ''] ?? 'bg-gray-50 text-gray-600 border border-gray-200'}`}>
         {VENDOR_OPTIONS.find(v => v.code === p.data?.vendor)?.label ?? p.data?.vendor}
       </span>
     ),

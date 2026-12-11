@@ -608,6 +608,7 @@ export function DevicesPage() {
           getRowId={rowIdFromId}
           quickFilterText={quickFilter}
           height="calc(100vh - 318px)"
+          shrinkToRows
           loading={isLoading}
           noRowsText={devices.length === 0
             ? "등록된 장비가 없습니다. 우측 상단 '장비 등록'에서 직접 입력하거나 Excel로 일괄 등록하세요."

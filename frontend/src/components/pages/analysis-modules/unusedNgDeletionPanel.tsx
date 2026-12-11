@@ -69,7 +69,7 @@ export function UnusedNgDeletionPanel({ results, device, onFilteredChange }: Res
 
       <div className="flex flex-wrap items-end gap-6">
         <div className="space-y-1.5">
-          <span className="text-10 font-bold uppercase tracking-widest text-ds-slate">생성일(경과일) 기준</span>
+          <span className="text-11 font-semibold text-ds-slate">생성일(경과일) 기준</span>
           <div className="flex gap-1.5">
             {ELAPSED_THRESHOLDS.map((t, i) => (
               <button
@@ -87,7 +87,7 @@ export function UnusedNgDeletionPanel({ results, device, onFilteredChange }: Res
           </div>
         </div>
         <div className="space-y-1.5">
-          <label htmlFor="ng-min-unused" className="text-10 font-bold uppercase tracking-widest text-ds-slate">
+          <label htmlFor="ng-min-unused" className="text-11 font-semibold text-ds-slate">
             미사용 기준 (Hit 0 또는 Unused Days 이상)
           </label>
           <input

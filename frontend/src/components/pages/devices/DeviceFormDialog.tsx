@@ -101,7 +101,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                   const err = key in errors ? errorFor(key as keyof typeof errors) : ''
                   return (
                     <div key={key} className="space-y-1">
-                      <Label htmlFor={`device-form-${key}`} className="text-10 font-bold uppercase tracking-widest text-ds-slate">{label}</Label>
+                      <Label htmlFor={`device-form-${key}`} className="text-11 font-semibold text-ds-slate">{label}</Label>
                       <Input
                         id={`device-form-${key}`}
                         value={form[key] as string}
@@ -118,7 +118,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                   )
                 })}
                 <div className="space-y-1">
-                  <Label htmlFor="device-form-vendor" className="text-10 font-bold uppercase tracking-widest text-ds-slate">벤더 *</Label>
+                  <Label htmlFor="device-form-vendor" className="text-11 font-semibold text-ds-slate">벤더 *</Label>
                   <ShadSelect value={form.vendor} onValueChange={(v) => set('vendor', v)}>
                     <SelectTrigger id="device-form-vendor" className="bg-white border-ds-outline-variant/30">
                       <SelectValue />
@@ -129,7 +129,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                   </ShadSelect>
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="device-form-password" className="text-10 font-bold uppercase tracking-widest text-ds-slate">
+                  <Label htmlFor="device-form-password" className="text-11 font-semibold text-ds-slate">
                     비밀번호 {isNew && '*'}
                   </Label>
                   <div className="relative">
@@ -162,7 +162,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                     : <p className="text-11 text-ds-on-surface-variant">비밀번호는 암호화되어 저장됩니다.</p>}
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="device-form-password_confirm" className="text-10 font-bold uppercase tracking-widest text-ds-slate">
+                  <Label htmlFor="device-form-password_confirm" className="text-11 font-semibold text-ds-slate">
                     비밀번호 확인 {isNew && '*'}
                   </Label>
                   <Input
@@ -182,7 +182,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                 </div>
               </div>
               <div className="space-y-1">
-                <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate">설명</Label>
+                <Label className="text-11 font-semibold text-ds-slate">설명</Label>
                 <Input value={form.description} onChange={(e) => set('description', e.target.value)} className="bg-white border-ds-outline-variant/30" />
               </div>
               {isNew && (
@@ -203,7 +203,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
               </div>
               {form.use_ssh_for_last_hit_date && (
                 <div className="space-y-1">
-                  <Label htmlFor="device-form-ssh-cmd" className="text-10 font-bold uppercase tracking-widest text-ds-slate">SSH 수집 명령 (동기화·분석)</Label>
+                  <Label htmlFor="device-form-ssh-cmd" className="text-11 font-semibold text-ds-slate">SSH 수집 명령 (동기화·분석)</Label>
                   <ShadSelect value={form.ssh_hit_command_mode} onValueChange={(v) => set('ssh_hit_command_mode', v as SshHitCommandChoice)}>
                     <SelectTrigger id="device-form-ssh-cmd" className="bg-white border-ds-outline-variant/30">
                       <SelectValue />
@@ -216,7 +216,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
               )}
               {form.use_ssh_for_last_hit_date && (
                 <div className="space-y-1">
-                  <Label htmlFor="device-form-ssh-timeout" className="text-10 font-bold uppercase tracking-widest text-ds-slate">SSH 수집 대기 시간 (초, 동기화)</Label>
+                  <Label htmlFor="device-form-ssh-timeout" className="text-11 font-semibold text-ds-slate">SSH 수집 대기 시간 (초, 동기화)</Label>
                   <Input
                     id="device-form-ssh-timeout"
                     type="number" min={30} max={21600}
@@ -244,7 +244,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                 ].map(({ label, key, manualKey }) => (
                   <div key={key} className="space-y-1">
                     <div className="flex items-center justify-between">
-                      <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate">{label}</Label>
+                      <Label className="text-11 font-semibold text-ds-slate">{label}</Label>
                       <label className="flex items-center gap-1.5 text-11 cursor-pointer text-ds-on-surface-variant">
                         <Checkbox checked={form[manualKey]} onCheckedChange={(v) => set(manualKey, !!v)} />
                         수동등록
@@ -259,15 +259,15 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                   </div>
                 ))}
                 <div className="space-y-1">
-                  <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate">Uptime</Label>
+                  <Label className="text-11 font-semibold text-ds-slate">Uptime</Label>
                   <Input value={form.uptime} disabled className="bg-white border-ds-outline-variant/30 disabled:bg-ds-surface-container disabled:text-ds-on-surface-variant" />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate">OS명</Label>
+                  <Label className="text-11 font-semibold text-ds-slate">OS명</Label>
                   <Input value={form.os_name} onChange={(e) => set('os_name', e.target.value)} className="bg-white border-ds-outline-variant/30" />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate">도입일</Label>
+                  <Label className="text-11 font-semibold text-ds-slate">도입일</Label>
                   <Input type="date" value={form.install_date} onChange={(e) => set('install_date', e.target.value)} className="bg-white border-ds-outline-variant/30" />
                 </div>
               </div>
@@ -282,7 +282,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                   { label: 'Room', key: 'location_room' as const },
                 ].map(({ label, key }) => (
                   <div key={key} className="space-y-1">
-                    <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate">{label}</Label>
+                    <Label className="text-11 font-semibold text-ds-slate">{label}</Label>
                     <Input value={form[key] as string} onChange={(e) => set(key, e.target.value)} className="bg-white border-ds-outline-variant/30" />
                   </div>
                 ))}
@@ -294,7 +294,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                   { label: '좌표 Z', key: 'location_z' as const },
                 ].map(({ label, key }) => (
                   <div key={key} className="space-y-1">
-                    <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate">{label}</Label>
+                    <Label className="text-11 font-semibold text-ds-slate">{label}</Label>
                     <Input value={form[key] as string} onChange={(e) => set(key, e.target.value)} className="bg-white border-ds-outline-variant/30" />
                   </div>
                 ))}
@@ -315,7 +315,7 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                 ].map(({ label, key, manualKey }) => (
                   <div key={key} className="space-y-1">
                     <div className="flex items-center justify-between">
-                      <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate">{label}</Label>
+                      <Label className="text-11 font-semibold text-ds-slate">{label}</Label>
                       <label className="flex items-center gap-1.5 text-11 cursor-pointer text-ds-on-surface-variant">
                         <Checkbox checked={form[manualKey]} onCheckedChange={(v) => set(manualKey, !!v)} />
                         수동등록

@@ -58,7 +58,13 @@ interface AgGridWrapperProps<T> {
   onCellValueChanged?: (event: CellValueChangedEvent<T>) => void
   /** true면 rowData 참조가 바뀌어도 autoSizeAllColumns를 재실행하지 않음 — 대량 데이터를 자주(예: 셀 편집마다) 갱신하는 화면에서 전체 컬럼 재계산 비용을 피하기 위함 */
   skipAutoSizeOnDataChange?: boolean
+  /** true면 행이 적을 때 표 높이를 행 수에 맞게 줄인다(height가 최대치) — 몇 줄짜리 표 아래로 빈 칸이 길게 남지 않도록 */
+  shrinkToRows?: boolean
 }
+
+const HEADER_HEIGHT = 32
+/** 행이 없을 때 빈 상태 안내가 들어갈 최소 높이 */
+const EMPTY_MIN_HEIGHT = 220
 
 function AgGridWrapperInner<T>(
   {
@@ -87,6 +93,7 @@ function AgGridWrapperInner<T>(
     doesExternalFilterPass,
     onCellValueChanged,
     skipAutoSizeOnDataChange = false,
+    shrinkToRows = false,
   }: AgGridWrapperProps<T>,
   ref: React.ForwardedRef<AgGridWrapperHandle>
 ) {
@@ -157,11 +164,15 @@ function AgGridWrapperInner<T>(
   const containerClass = `ag-theme-quartz w-full relative${onRowClicked ? ' ag-clickable-rows' : ''}`
   const isFill = height === '100%'
   const isAutoHeight = domLayout === 'autoHeight'
+  const maxHeight = typeof height === 'number' ? `${height}px` : height
+  // 가로 스크롤바가 생겨도 마지막 행이 가리지 않도록 약간 여유를 둔다
+  const fitted = rowData.length === 0 ? EMPTY_MIN_HEIGHT : HEADER_HEIGHT + rowData.length * (rowHeight ?? 28) + 14
+  const boxHeight = shrinkToRows && !isFill ? `min(${maxHeight}, ${fitted}px)` : height
 
   return (
     <div
       className={isFill ? `${containerClass} flex-1 min-h-0` : containerClass}
-      style={isFill || isAutoHeight ? undefined : { height }}
+      style={isFill || isAutoHeight ? undefined : { height: boxHeight }}
     >
       <AgGridReact<T>
         domLayout={domLayout}
@@ -169,7 +180,7 @@ function AgGridWrapperInner<T>(
         rowData={rowData}
         getRowId={getRowId}
         rowHeight={rowHeight ?? 28}
-        headerHeight={32}
+        headerHeight={HEADER_HEIGHT}
         onGridReady={handleGridReady}
         onFirstDataRendered={handleFirstDataRendered}
         onGridSizeChanged={handleGridSizeChanged}

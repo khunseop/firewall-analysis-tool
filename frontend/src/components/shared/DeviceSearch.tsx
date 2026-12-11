@@ -335,7 +335,7 @@ export function DeviceSearch() {
           ) : (
             <>
               {!query.trim() && recentIds.length > 0 && (
-                <div className="px-3 pt-1 pb-1 text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted">
+                <div className="px-3 pt-1 pb-1 text-11 font-semibold text-ds-on-surface-muted">
                   최근 · 전체
                 </div>
               )}

@@ -7,7 +7,7 @@ import { capacityLevel, CAPACITY_LEVEL_BAR_COLOR, CAPACITY_LEVEL_TEXT_COLOR } fr
 function Field({ label, value }: { label: string; value: string | null | undefined }) {
   return (
     <div className="space-y-0.5">
-      <div className="text-10 font-bold uppercase tracking-widest text-ds-slate/70">{label}</div>
+      <div className="text-11 font-semibold text-ds-slate/70">{label}</div>
       <div className="text-13 text-ds-on-surface">{value || '—'}</div>
     </div>
   )

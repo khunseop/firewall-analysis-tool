@@ -25,7 +25,7 @@ export const unusedNgPolicyModule: QuickAnalysisModule = {
   paramsToValues: (p) => (p.reference_date ? { referenceDate: String(p.reference_date) } : {}),
   renderParams: (ctx: QuickModuleParamsContext) => (
     <div className="space-y-1.5">
-      <label className="text-10 font-bold uppercase tracking-widest text-ds-slate">기준일 (경과일 계산 기준)</label>
+      <label className="text-11 font-semibold text-ds-slate">기준일 (경과일 계산 기준)</label>
       <input
         type="date"
         value={String(ctx.values.referenceDate ?? todayIso())}

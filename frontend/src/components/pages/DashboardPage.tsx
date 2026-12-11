@@ -31,7 +31,7 @@ const CATEGORY_OPTIONS: { value: ChangeStatCategory; label: string }[] = [
 ]
 
 const VENDOR_LABELS: Record<string, string> = {
-  paloalto: 'PaloAlto', ngf: 'NGF', mf2: 'MF2', mock: 'Mock',
+  paloalto: 'Palo Alto', ngf: 'SECUI NGF', mf2: 'SECUI MF2', mock: 'Mock',
 }
 
 
@@ -137,7 +137,7 @@ const COLUMN_DEFS: ColDef<DeviceRow>[] = [
     cellRenderer: (p: { value: string }) => {
       const cls = VENDOR_BADGE[p.value?.toLowerCase()] ?? 'bg-gray-50 text-gray-600 border border-gray-200'
       return (
-        <span className={`inline-flex px-2 py-0.5 rounded text-11 font-bold uppercase tracking-wide ${cls}`}>
+        <span className={`inline-flex px-2 py-0.5 rounded text-11 font-semibold ${cls}`}>
           {VENDOR_LABELS[p.value?.toLowerCase()] ?? p.value}
         </span>
       )
@@ -458,7 +458,7 @@ export function DashboardPage() {
                   {vendorCounts.map(([vendor, count]) => (
                     <span
                       key={vendor}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-11 font-bold uppercase tracking-wide ${VENDOR_BADGE[vendor] ?? 'bg-gray-50 text-gray-600 border border-gray-200'}`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-11 font-semibold ${VENDOR_BADGE[vendor] ?? 'bg-gray-50 text-gray-600 border border-gray-200'}`}
                     >
                       {VENDOR_LABELS[vendor] ?? vendor}
                       <span className="tabular-nums">{count}</span>

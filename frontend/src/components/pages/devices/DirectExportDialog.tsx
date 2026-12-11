@@ -134,7 +134,7 @@ export function DirectExportDialog({ open, onClose, devices, onTasksStarted }: {
         </div>
 
         <div className="flex items-center gap-2 px-1">
-          <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate shrink-0">추출 방식</Label>
+          <Label className="text-11 font-semibold text-ds-slate shrink-0">추출 방식</Label>
           <div className="flex gap-1.5">
             <button
               type="button" onClick={() => setSource('live')}
@@ -175,7 +175,7 @@ export function DirectExportDialog({ open, onClose, devices, onTasksStarted }: {
 
         {exportType === 'hit_dates' && useSsh && (
           <div className="flex items-center gap-2 px-1">
-            <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate shrink-0">SSH 명령</Label>
+            <Label className="text-11 font-semibold text-ds-slate shrink-0">SSH 명령</Label>
             <div className="flex gap-1.5">
               {([
                 { mode: 'vsys_all', label: 'vsys all' },
@@ -195,7 +195,7 @@ export function DirectExportDialog({ open, onClose, devices, onTasksStarted }: {
 
         {needsTimeout && (
           <div className="flex items-center gap-2 px-1">
-            <Label className="text-10 font-bold uppercase tracking-widest text-ds-slate shrink-0">타임아웃</Label>
+            <Label className="text-11 font-semibold text-ds-slate shrink-0">타임아웃</Label>
             <Input
               type="number"
               min={30}

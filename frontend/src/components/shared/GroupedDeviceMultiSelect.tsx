@@ -92,7 +92,7 @@ export function GroupedDeviceMultiSelect({ devices, value, onChange }: GroupedDe
             return (
               <div key={groupName} className="mb-1.5 last:mb-0">
                 <div className="flex items-center justify-between px-1 py-0.5">
-                  <span className="text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted">{groupName}</span>
+                  <span className="text-11 font-semibold text-ds-on-surface-muted">{groupName}</span>
                   <button
                     type="button"
                     onClick={() => toggleGroup(groupIds)}

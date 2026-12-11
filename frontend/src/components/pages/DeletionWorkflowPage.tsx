@@ -103,7 +103,7 @@ function ExtractionPanel({ devices, onExtracted }: ExtractionPanelProps) {
 
       {/* 장비 선택 */}
       <div className="space-y-1 max-w-sm">
-        <p className="text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted">장비</p>
+        <p className="text-11 font-semibold text-ds-on-surface-muted">장비</p>
         <select
           value={deviceId}
           onChange={(e) => setDeviceId(e.target.value ? Number(e.target.value) : '')}
@@ -217,7 +217,7 @@ function FileDropzone({ label, file, onFile, onClear, accept = '.xlsx,.xls,.csv'
 
   return (
     <div className="flex-1 min-w-0">
-      {label && <p className="text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted mb-1.5">{label}</p>}
+      {label && <p className="text-11 font-semibold text-ds-on-surface-muted mb-1.5">{label}</p>}
       {file ? (
         <div className="flex items-center gap-2 px-3 py-2 bg-ds-tertiary/5 border border-ds-tertiary/20 rounded-lg">
           <FileText className="w-3.5 h-3.5 text-ds-tertiary shrink-0" />
@@ -354,7 +354,7 @@ function TaskCard({ meta, state, prevResult, onFilesChange, onRun, onDownload }:
         {/* Vendor selector */}
         {needsVendor && (
           <div className="flex items-center gap-2">
-            <span className="text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted">벤더</span>
+            <span className="text-11 font-semibold text-ds-on-surface-muted">벤더</span>
             <select
               value={vendor}
               onChange={(e) => setVendor(e.target.value)}

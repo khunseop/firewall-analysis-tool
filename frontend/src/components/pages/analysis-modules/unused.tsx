@@ -14,7 +14,7 @@ export const unusedModule: QuickAnalysisModule = {
   paramsToValues: (p) => ({ days: String(p.days ?? '90') }),
   renderParams: (ctx: QuickModuleParamsContext) => (
     <div className="space-y-1.5">
-      <label className="text-10 font-bold uppercase tracking-widest text-ds-slate">미사용 기준 (일)</label>
+      <label className="text-11 font-semibold text-ds-slate">미사용 기준 (일)</label>
       <input
         type="number" min="1"
         value={String(ctx.values.days ?? '90')}

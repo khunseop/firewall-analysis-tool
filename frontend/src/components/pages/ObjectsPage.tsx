@@ -434,6 +434,7 @@ export function ObjectsPage() {
               getRowId={objectRowId}
               quickFilterText={quickFilter}
               height="calc(100vh - 300px)"
+              shrinkToRows
               loading={objects.isFetching}
               loadingLabel={searchExpr != null ? '객체 검색 중…' : '객체 불러오는 중…'}
               noRowsText={noRowsText}
