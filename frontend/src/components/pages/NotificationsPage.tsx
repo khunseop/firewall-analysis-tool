@@ -27,11 +27,13 @@ const CATEGORY_LABEL: Record<string, string> = {
   user:              '계정',
   auth:              '로그인',
   system:            '시스템',
+  change:            '정책 변경',
 }
 
 /** 알림을 눌렀을 때 갈 화면 — 그 일을 다시 보거나 이어서 할 수 있는 곳 */
 const CATEGORY_TARGET: Record<string, { to: string; label: string }> = {
   sync:              { to: '/devices', label: '장비 화면' },
+  change:            { to: '/policy-diff', label: '정책 비교 화면' },
   device:            { to: '/devices', label: '장비 화면' },
   schedule:          { to: '/schedules', label: '스케줄 화면' },
   analysis:          { to: '/analysis', label: '분석 화면' },
@@ -46,7 +48,7 @@ type TabKey = 'work' | 'sync' | 'analysis' | 'error' | 'account'
 const ACCOUNT_CATEGORIES = 'auth,user'
 const TABS: { key: TabKey; label: string; filter: { category?: string; exclude_category?: string; type?: NotificationType } }[] = [
   { key: 'work',     label: '작업 알림',   filter: { exclude_category: ACCOUNT_CATEGORIES } },
-  { key: 'sync',     label: '동기화',      filter: { category: 'sync,schedule' } },
+  { key: 'sync',     label: '동기화',      filter: { category: 'sync,schedule,change' } },
   { key: 'analysis', label: '분석',        filter: { category: 'analysis,deletion_workflow' } },
   { key: 'error',    label: '오류',        filter: { type: 'error' } },
   { key: 'account',  label: '로그인·계정', filter: { category: ACCOUNT_CATEGORIES } },
@@ -98,7 +100,15 @@ function NotificationRow({ n, isNew, deviceNames }: { n: NotificationLog; isNew:
           <span className={cn('text-13 text-ds-on-surface truncate', isNew ? 'font-semibold' : 'font-medium')}>{n.title}</span>
           {isNew && <span className="shrink-0 text-10 font-semibold text-ds-tertiary bg-ds-tertiary/8 rounded px-1.5 py-px">새 알림</span>}
         </span>
-        {showMessage && <span className="block text-xs text-ds-on-surface-variant truncate mt-0.5" title={message}>{message}</span>}
+        {showMessage && (
+          // 여러 줄 메시지(정책 변경 요약 — 장비별 한 줄)는 줄을 살려 보여 준다
+          <span
+            className={cn('block text-xs text-ds-on-surface-variant mt-0.5', message.includes('\n') ? 'whitespace-pre-line line-clamp-8' : 'truncate')}
+            title={message}
+          >
+            {message}
+          </span>
+        )}
       </span>
       <span className="hidden md:flex items-center gap-3 shrink-0 text-xs pt-px">
         {deviceName && <span className="font-mono text-ds-on-surface-variant max-w-[180px] truncate">{deviceName}</span>}

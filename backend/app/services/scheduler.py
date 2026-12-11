@@ -10,6 +10,7 @@ from app.db.session import SessionLocal
 from app import crud
 from app.services.sync.tasks import run_sync_all_orchestrator
 from app.services.audit_log import log_activity
+from app.services.change_summary import run_daily_change_summary
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,14 @@ class SyncScheduler:
                 replace_existing=True,
             )
             logger.info("Notification log cleanup job scheduled (daily at midnight)")
+            # 매일 아침 지난 24시간 정책 변경 요약 알림
+            self.scheduler.add_job(
+                run_daily_change_summary,
+                CronTrigger(hour=8, minute=50, timezone=ZoneInfo("Asia/Seoul")),
+                id="daily_change_summary",
+                name="정책 변경 요약 알림",
+                replace_existing=True,
+            )
     
     def stop(self):
         """스케줄러 중지"""
