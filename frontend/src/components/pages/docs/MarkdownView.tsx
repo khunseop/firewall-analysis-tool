@@ -25,7 +25,7 @@ function buildComponents(doc: DocEntry): Components {
     ul: ({ children }) => <ul className="list-disc pl-5 my-2.5 space-y-1 text-sm leading-relaxed">{children}</ul>,
     ol: ({ children }) => <ol className="list-decimal pl-5 my-2.5 space-y-1 text-sm leading-relaxed">{children}</ol>,
     blockquote: ({ children }) => (
-      <blockquote className="my-3 border-l-4 border-ds-tertiary/50 bg-ds-tertiary/5 rounded-r px-4 py-1 text-ds-on-surface">{children}</blockquote>
+      <blockquote className="my-3 rounded-md border border-ds-tertiary/15 bg-ds-tertiary/5 px-4 py-1 text-ds-on-surface">{children}</blockquote>
     ),
     code: ({ className, children }) =>
       className ? (
