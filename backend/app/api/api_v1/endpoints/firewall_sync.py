@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import crud, schemas
 from app.core.auth import get_current_user
+from app.core.executors import IO_EXECUTOR
 from app.db.session import get_db
 from app.models.user import User
 from app.services.sync.transform import dataframe_to_pydantic
@@ -66,7 +67,7 @@ async def sync_device_data(
             raise HTTPException(status_code=500, detail=f"Collector initialization failed: {e}")
 
         try:
-            connected = await loop.run_in_executor(None, collector.connect)
+            connected = await loop.run_in_executor(IO_EXECUTOR, collector.connect)
         except NotImplementedError:
             connected = False
         except Exception as e:
@@ -88,7 +89,7 @@ async def sync_device_data(
             raise HTTPException(status_code=400, detail="Invalid data type for synchronization")
 
         try:
-            df = await loop.run_in_executor(None, export_func)
+            df = await loop.run_in_executor(IO_EXECUTOR, export_func)
         except NotImplementedError:
             await crud.device.update_sync_status(db=db, device=device, status="failure")
             await db.commit()
@@ -109,7 +110,7 @@ async def sync_device_data(
     finally:
         if connected:
             try:
-                await loop.run_in_executor(None, collector.disconnect)
+                await loop.run_in_executor(IO_EXECUTOR, collector.disconnect)
             except Exception:
                 pass
 

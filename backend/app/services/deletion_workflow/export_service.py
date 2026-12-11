@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import crud
 from app.core.excel_safe import excel_safe_df
+from app.core.executors import CPU_EXECUTOR
 from app.models.policy import Policy
 from app.models.network_object import NetworkObject
 from app.models.network_group import NetworkGroup
@@ -126,7 +127,7 @@ async def build_device_export(
     if sg_rows:
         sheets["service_group"] = pd.DataFrame(sg_rows)
 
-    content = await asyncio.get_running_loop().run_in_executor(None, lambda: df_to_xlsx_bytes(sheets))
+    content = await asyncio.get_running_loop().run_in_executor(CPU_EXECUTOR, lambda: df_to_xlsx_bytes(sheets))
     filename = f"{today.strftime('%Y-%m-%d')}_{device.ip_address}_policy.xlsx"
     return content, filename
 

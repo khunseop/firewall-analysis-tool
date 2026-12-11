@@ -1,7 +1,18 @@
 from app.models.device import Device
+from app.core.executors import IO_EXECUTOR
 from app.core.security import decrypt
+from app.services.firewall.exceptions import FirewallAuthenticationError, FirewallTimeoutError
 from app.services.firewall.factory import FirewallCollectorFactory
 import asyncio
+
+
+def _failure_message(error: Exception) -> str:
+    if isinstance(error, FirewallAuthenticationError):
+        return f"인증 실패: {error}"
+    if isinstance(error, FirewallTimeoutError):
+        return f"응답 시간 초과: {error}"
+    return f"연결 오류: {error}"
+
 
 async def test_device_connection(device: Device) -> dict:
     """
@@ -14,7 +25,7 @@ async def test_device_connection(device: Device) -> dict:
         if (device.vendor or "").lower() == "mock":
             decrypted_password = device.password
         else:
-            return {"status": "failure", "message": "Password decryption failed."}
+            return {"status": "failure", "message": "저장된 비밀번호를 복호화하지 못했습니다. 장비 정보에서 비밀번호를 다시 입력하세요."}
 
     try:
         collector = FirewallCollectorFactory.get_collector(
@@ -25,10 +36,10 @@ async def test_device_connection(device: Device) -> dict:
         )
 
         loop = asyncio.get_running_loop()
-        if await loop.run_in_executor(None, collector.connect):
-            await loop.run_in_executor(None, collector.disconnect)
-            return {"status": "success", "message": "Connection successful."}
+        if await loop.run_in_executor(IO_EXECUTOR, collector.connect):
+            await loop.run_in_executor(IO_EXECUTOR, collector.disconnect)
+            return {"status": "success", "message": "연결에 성공했습니다."}
         else:
-            return {"status": "failure", "message": "Failed to connect to the device."}
+            return {"status": "failure", "message": "장비에 연결하지 못했습니다."}
     except Exception as e:
-        return {"status": "failure", "message": f"An error occurred: {str(e)}"}
+        return {"status": "failure", "message": _failure_message(e)}
