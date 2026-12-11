@@ -22,9 +22,23 @@ apiClient.interceptors.response.use(
       window.location.href = '/login'
     }
     const detail = err.response?.data?.detail ?? err.response?.data?.msg ?? err.message ?? 'Request failed'
-    return Promise.reject(new Error(detail))
+    return Promise.reject(new ApiError(detail, err.response?.status))
   }
 )
+
+/** 서버 오류. detail이 문자열이 아니면(예: 설정 검증 422 `{message, errors}`) 원본을 `detail`에 그대로 둔다. */
+export class ApiError extends Error {
+  readonly detail: unknown
+  readonly status?: number
+  constructor(detail: unknown, status?: number) {
+    const message = typeof detail === 'string'
+      ? detail
+      : (detail as { message?: unknown } | null)?.message
+    super(typeof message === 'string' ? message : 'Request failed')
+    this.detail = detail
+    this.status = status
+  }
+}
 
 /** Content-Disposition에서 서버가 정한 파일명을 꺼낸다. 한글 파일명은 filename*(UTF-8)에만 온전히
  *  들어 있으므로(filename="..."은 ASCII로 깎인 값일 수 있음) filename*를 먼저 본다. 없으면 fallback. */

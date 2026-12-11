@@ -52,6 +52,9 @@ export const queryKeys = {
   // 삭제 워크플로우
   deletionWorkflowTasks: ['deletion-workflow-tasks'] as const,
   deletionWorkflowConfig: ['deletion-workflow-config'] as const,
+  // deletionWorkflowConfig 접두어 아래에 둬서 설정을 무효화하면 이력도 함께 다시 읽는다
+  deletionWorkflowConfigHistory: ['deletion-workflow-config', 'history'] as const,
+  deletionWorkflowConfigVersion: (version: number) => ['deletion-workflow-config', 'history', version] as const,
 
   // 기타
   schedules: ['schedules'] as const,

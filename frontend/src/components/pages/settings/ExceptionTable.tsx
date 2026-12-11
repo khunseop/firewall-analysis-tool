@@ -8,7 +8,7 @@ export interface ExceptionItem { id?: string; name?: string; pattern?: string; r
 export const EX_PAGE_SIZE = 20
 
 export function ExceptionTable({
-  title, items, keyField, keyPlaceholder, category, onAdd, onRemove, onUpdate, onBulkAdd
+  title, items, keyField, keyPlaceholder, category, onAdd, onRemove, onUpdate, onBulkAdd, fieldError, description
 }: {
   title: string
   items: ExceptionItem[]
@@ -19,6 +19,9 @@ export function ExceptionTable({
   onRemove: (idx: number) => void
   onUpdate: (idx: number, patch: Partial<ExceptionItem>) => void
   onBulkAdd?: (items: ExceptionItem[]) => void
+  /** 서버 검증 오류 — (행 번호, 필드) → 문구 */
+  fieldError?: (idx: number, field: keyof ExceptionItem) => string | undefined
+  description?: string
 }) {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
@@ -64,7 +67,10 @@ export function ExceptionTable({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold text-ds-on-surface shrink-0">{title}</p>
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-ds-on-surface">{title}</p>
+          {description && <p className="mt-0.5 text-11 text-ds-on-surface-variant">{description}</p>}
+        </div>
         <div className="flex items-center gap-2">
           <div className="relative">
             <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 text-ds-on-surface-variant pointer-events-none" />
@@ -123,18 +129,23 @@ export function ExceptionTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-ds-outline-variant/8">
-            {paged.map(({ item, i }) => (
-              <tr key={i} className="hover:bg-ds-surface-container-low/20">
-                <td className="px-3 py-1.5">
+            {paged.map(({ item, i }) => {
+              const keyError = fieldError?.(i, keyField)
+              const dateError = fieldError?.(i, 'start') ?? fieldError?.(i, 'until')
+              return (
+              <tr key={i} className={keyError || dateError ? 'bg-status-danger-bg/60' : 'hover:bg-ds-surface-container-low/20'}>
+                <td className="px-3 py-1.5 align-top">
                   <input
                     value={(item[keyField] as string) ?? ''}
                     onChange={(e) => onUpdate(i, { [keyField]: e.target.value })}
                     placeholder={keyPlaceholder}
                     aria-label={`${keyPlaceholder} ${i + 1}행`}
-                    className="w-full h-7 px-2 text-xs font-mono bg-white border border-ds-outline-variant/20 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 focus:border-ds-tertiary"
+                    aria-invalid={!!keyError}
+                    className="w-full h-7 px-2 text-xs font-mono bg-white border border-ds-outline-variant/20 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 focus:border-ds-tertiary aria-[invalid=true]:border-ds-error"
                   />
+                  {(keyError || dateError) && <p className="mt-1 text-11 text-ds-error">{keyError ?? dateError}</p>}
                 </td>
-                <td className="px-3 py-1.5">
+                <td className="px-3 py-1.5 align-top">
                   <input
                     value={item.reason ?? ''}
                     onChange={(e) => onUpdate(i, { reason: e.target.value })}
@@ -143,7 +154,7 @@ export function ExceptionTable({
                     className="w-full h-7 px-2 text-xs bg-white border border-ds-outline-variant/20 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 focus:border-ds-tertiary"
                   />
                 </td>
-                <td className="px-3 py-1.5">
+                <td className="px-3 py-1.5 align-top">
                   <input
                     type="date"
                     aria-label={`시작일 ${i + 1}행`}
@@ -152,7 +163,7 @@ export function ExceptionTable({
                     className="w-full h-7 px-2 text-11 bg-white border border-ds-outline-variant/20 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 focus:border-ds-tertiary"
                   />
                 </td>
-                <td className="px-3 py-1.5">
+                <td className="px-3 py-1.5 align-top">
                   <input
                     type="date"
                     aria-label={`만료일 ${i + 1}행`}
@@ -161,13 +172,14 @@ export function ExceptionTable({
                     className="w-full h-7 px-2 text-11 bg-white border border-ds-outline-variant/20 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 focus:border-ds-tertiary"
                   />
                 </td>
-                <td className="px-3 py-1.5 text-right">
+                <td className="px-3 py-1.5 text-right align-top">
                   <button onClick={() => onRemove(i)} aria-label={`${i + 1}행 삭제`} title="삭제" className="p-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 hover:bg-ds-error/10 text-ds-error transition-colors">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </td>
               </tr>
-            ))}
+              )
+            })}
             {paged.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-4 py-6 text-center text-xs text-ds-on-surface-variant italic">
