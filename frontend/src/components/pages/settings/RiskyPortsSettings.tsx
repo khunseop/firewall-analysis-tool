@@ -52,7 +52,7 @@ export function RiskyPortsSettings() {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-ds-on-surface-variant">
+      <p className="text-13 text-ds-on-surface-variant">
         정책 분석에서 이 포트를 허용하는 정책이 위험으로 분류됩니다. 저장한 뒤 새로 실행하는 위험 포트 분석부터 적용되고, 이미 끝난 분석 결과는 바뀌지 않습니다.
       </p>
 

@@ -7,10 +7,23 @@ import { errorMessage } from '@/lib/errorMessage'
 import { SettingsSaveBar } from './SettingsSaveBar'
 import { useReportDirty } from './dirtyContext'
 
-/** 설정 키별 화면 이름·검증. 목록에 없는 키는 키 이름을 그대로 보여준다. */
-const SETTING_META: Record<string, { label: string; integerMin?: number }> = {
-  sync_parallel_limit: { label: '동기화 병렬 처리 개수', integerMin: 1 },
-  notification_log_retention_days: { label: '활동 로그 보존 일수', integerMin: 1 },
+/**
+ * 설정 키별 화면 이름·설명·단위·검증. 서버의 설명은 이름을 되풀이하는 경우가 많아 여기 설명을 우선한다.
+ * 목록에 없는 키는 키 이름과 서버 설명을 그대로 보여준다.
+ */
+const SETTING_META: Record<string, { label: string; help?: string; unit?: string; integerMin?: number }> = {
+  sync_parallel_limit: {
+    label: '동시에 동기화할 장비 수',
+    help: '전체 동기화·스케줄 실행 때 한 번에 몇 대까지 함께 동기화할지 정합니다. 너무 크면 장비와 서버에 부하가 몰립니다.',
+    unit: '대',
+    integerMin: 1,
+  },
+  notification_log_retention_days: {
+    label: '활동 로그 보관 기간',
+    help: '이보다 오래된 활동 로그(알림)는 매일 자정에 자동으로 지워집니다. 정책 변경 이력은 영향을 받지 않습니다.',
+    unit: '일',
+    integerMin: 1,
+  },
 }
 
 function fieldError(key: string, value: string): string | null {
@@ -59,24 +72,34 @@ export function GeneralSettings() {
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (dirty && !invalid) saveMutation.mutate() }}>
-      <div className="divide-y divide-ds-outline-variant/25">
+      <div className="max-w-3xl divide-y divide-ds-outline-variant/25">
         {generalSettings.map((s) => {
           const value = edits[s.key] ?? s.value
           const err = changedKeys.includes(s.key) ? fieldError(s.key, value) : null
           const meta = SETTING_META[s.key]
+          const help = meta?.help ?? s.description
+          const changed = changedKeys.includes(s.key)
           return (
-            <div key={s.key} className="py-4 first:pt-0">
-              <label htmlFor={`${uid}-${s.key}`} className="text-13 font-semibold text-ds-on-surface">{meta?.label ?? s.key}</label>
-              {s.description && <p id={`${uid}-${s.key}-desc`} className="text-xs text-ds-on-surface-variant mt-0.5">{s.description}</p>}
-              <input
-                id={`${uid}-${s.key}`}
-                value={value}
-                onChange={(e) => setEdits((prev) => ({ ...prev, [s.key]: e.target.value }))}
-                aria-invalid={!!err}
-                aria-describedby={s.description ? `${uid}-${s.key}-desc` : undefined}
-                className="mt-2.5 w-full max-w-sm h-8 px-3 text-xs bg-white border border-ds-outline-variant/30 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 focus:border-ds-tertiary aria-[invalid=true]:border-ds-error"
-              />
-              {err && <p className="mt-1 text-xs text-ds-error">{err}</p>}
+            <div key={s.key} className="grid gap-x-8 gap-y-2 py-4 first:pt-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+              <div>
+                <label htmlFor={`${uid}-${s.key}`} className="text-13 font-semibold text-ds-on-surface">{meta?.label ?? s.key}</label>
+                {help && <p id={`${uid}-${s.key}-desc`} className="text-xs leading-relaxed text-ds-on-surface-variant mt-0.5">{help}</p>}
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <input
+                    id={`${uid}-${s.key}`}
+                    value={value}
+                    inputMode={meta?.integerMin !== undefined ? 'numeric' : undefined}
+                    onChange={(e) => setEdits((prev) => ({ ...prev, [s.key]: e.target.value }))}
+                    aria-invalid={!!err}
+                    aria-describedby={help ? `${uid}-${s.key}-desc` : undefined}
+                    className={`h-8 px-2.5 text-13 tabular-nums bg-white border rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 focus:border-ds-tertiary aria-[invalid=true]:border-ds-error ${meta?.unit ? 'w-24 text-right' : 'w-64'} ${changed ? 'border-status-warn-line' : 'border-ds-outline-variant/30'}`}
+                  />
+                  {meta?.unit && <span className="text-13 text-ds-on-surface-variant">{meta.unit}</span>}
+                </div>
+                {err && <p className="mt-1 text-xs text-ds-error">{err}</p>}
+              </div>
             </div>
           )
         })}

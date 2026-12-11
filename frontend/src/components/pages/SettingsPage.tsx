@@ -66,8 +66,6 @@ export function SettingsPage() {
     tabRefs.current[TABS[next].key]?.focus()
   }
 
-  const active = TABS.find((t) => t.key === activeTab)!
-
   return (
     <div className="flex flex-col gap-6">
       {ConfirmDialogElement}
@@ -102,7 +100,6 @@ export function SettingsPage() {
 
         <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${activeTab}`} className="p-6">
           <SettingsDirtyContext.Provider value={reportDirty}>
-            <h2 className="mb-4 text-base font-headline font-semibold text-ds-on-surface">{active.label}</h2>
             {activeTab === 'general'           && <GeneralSettings />}
             {activeTab === 'risky_ports'       && <RiskyPortsSettings />}
             {activeTab === 'policy_defaults'   && <PolicyDefaultsSettings />}

@@ -83,7 +83,7 @@ export function AccountSettings() {
     <div className="space-y-4">
       {ConfirmDialogElement}
       <div className="flex justify-between items-center">
-        <p className="text-sm text-ds-on-surface-variant">FAT에 로그인하는 계정을 관리합니다.</p>
+        <p className="text-13 text-ds-on-surface-variant">FAT에 로그인하는 계정을 관리합니다.</p>
         <Button
           variant="gradient"
           onClick={() => setCreateOpen(true)}

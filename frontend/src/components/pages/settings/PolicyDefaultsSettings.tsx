@@ -78,7 +78,7 @@ export function PolicyDefaultsSettings() {
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (dirty && emptyKeys.length === 0) saveMutation.mutate() }} className="space-y-4">
-      <p className="text-sm text-ds-on-surface-variant max-w-3xl">
+      <p className="text-13 text-ds-on-surface-variant max-w-3xl">
         Policies 편집모드에서 신규 정책을 만들 때, 붙여넣은 데이터에 컬럼이 없거나 값이 비어 있는 필드에
         자동으로 채워지는 기본값입니다. PAN-OS는 값이 아예 없는 필드를 허용하지 않으므로 비워두면 안 됩니다
         (단, log-setting은 로그 포워딩 프로파일을 지정하지 않는 것도 유효한 상태라 비워둘 수 있습니다).
