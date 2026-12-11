@@ -82,6 +82,11 @@ def applications_overlap(app1: str, app2: str) -> bool:
     return len(apps1 & apps2) > 0
 
 
+def _has_any_token(tokens: Set[str]) -> bool:
+    """주소 any는 인덱서가 범위가 아닌 'any' 토큰(MF2는 'Any')으로 남긴다 — 전체 범위로 본다."""
+    return any(t.lower() == 'any' for t in tokens)
+
+
 def _addr_dimension_overlap(
     ranges1: Set[Tuple[int, int]], tokens1: Set[str],
     ranges2: Set[Tuple[int, int]], tokens2: Set[str],
@@ -95,6 +100,8 @@ def _addr_dimension_overlap(
         return True  # policy1이 해당 방향에 대해 'any'
     if not ranges2 and not tokens2:
         return True  # policy2가 해당 방향에 대해 'any'
+    if _has_any_token(tokens1) or _has_any_token(tokens2):
+        return True
 
     if ranges1 and ranges2 and any(ranges_overlap(r1, r2) for r1 in ranges1 for r2 in ranges2):
         return True
