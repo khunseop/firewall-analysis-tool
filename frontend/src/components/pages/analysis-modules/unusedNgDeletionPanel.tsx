@@ -96,7 +96,7 @@ export function UnusedNgDeletionPanel({ results, device, onFilteredChange }: Res
             min={0}
             value={minUnusedDays}
             onChange={(e) => setMinUnusedDays(Math.max(0, Number(e.target.value) || 0))}
-            className="w-28 h-9 px-3 text-sm bg-ds-surface-container-low border border-ds-outline-variant/30 rounded-md focus:outline-none focus:border-ds-tertiary tabular-nums"
+            className="w-28 h-8 px-2.5 text-13 bg-ds-surface-container-low border border-ds-outline-variant/30 rounded-lg focus:outline-none focus:border-ds-tertiary tabular-nums"
           />
         </div>
       </div>

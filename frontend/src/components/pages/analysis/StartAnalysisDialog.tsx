@@ -14,6 +14,7 @@ import { startAnalysis } from '@/api/analysis'
 import { queryKeys } from '@/api/queryKeys'
 import { QUICK_MODULES } from '../analysis-modules'
 import type { QuickAnalysisModule } from '../analysis-modules/types'
+import { initialFocusDevice, useDeviceStore } from '@/store/deviceStore'
 
 export interface StartAnalysisInitial { type?: string; deviceId?: number | null; values?: Record<string, unknown> }
 
@@ -55,6 +56,7 @@ export function StartAnalysisDialog({
 
   const [type, setType] = useState(QUICK_MODULES[0].type)
   const [deviceIds, setDeviceIds] = useState<number[]>([])
+  const focusDevice = useDeviceStore((s) => s.focusDevice)
   const [values, setValues] = useState<Record<string, unknown>>({})
   const [liveAck, setLiveAck] = useState(false)
   const setValue = (key: string, value: unknown) => setValues((prev) => ({ ...prev, [key]: value }))
@@ -65,7 +67,8 @@ export function StartAnalysisDialog({
     setPrevOpen(open)
     if (open) {
       setType(initial?.type && QUICK_MODULES.some((m) => m.type === initial.type) ? initial.type : QUICK_MODULES[0].type)
-      setDeviceIds(initial?.deviceId ? [initial.deviceId] : [])
+      const startId = initial?.deviceId ?? initialFocusDevice()
+      setDeviceIds(startId != null ? [startId] : [])
       setValues(initial?.values ?? {})
       setLiveAck(false)
     }
@@ -159,7 +162,7 @@ export function StartAnalysisDialog({
                 <GroupedDeviceMultiSelect devices={selectableDevices} value={deviceIds} onChange={setDeviceIds} />
               ) : (
                 <div aria-labelledby="analysis-device-label">
-                  <DeviceSelectorSingle value={deviceIds[0] ?? null} onChange={(id) => setDeviceIds(id ? [id] : [])} />
+                  <DeviceSelectorSingle value={deviceIds[0] ?? null} onChange={(id) => { setDeviceIds(id ? [id] : []); focusDevice(id) }} />
                 </div>
               )}
               {!multi && <p className="text-11 text-ds-on-surface-variant">이 분석은 정책 등 장비별 입력이 필요해 장비를 한 대씩 실행합니다.</p>}

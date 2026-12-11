@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { Device } from '@/api/devices'
 import { cn } from '@/lib/utils'
 import { Search, X } from 'lucide-react'
+import { summarizeSelection } from '@/lib/deviceSelection'
 
 const VENDOR_DOT: Record<string, string> = {
   paloalto: 'bg-orange-400',
@@ -42,8 +43,13 @@ export function GroupedDeviceMultiSelect({ devices, value, onChange }: GroupedDe
     onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id])
   }
 
-  const toggleGroup = (groupDevices: Device[]) => {
-    const groupIds = groupDevices.map((d) => d.id)
+  // 그룹 이름이 검색어와 맞거나 검색어가 없으면 그룹 전체를, 장비 이름만 맞으면 검색된 장비만 대상으로 한다
+  const groupTargets = (groupName: string, shown: Device[]): { ids: number[]; whole: boolean } => {
+    const whole = !q || groupName.toLowerCase().includes(q)
+    return { ids: (whole ? devices.filter((d) => (d.group ?? '기타') === groupName) : shown).map((d) => d.id), whole }
+  }
+
+  const toggleGroup = (groupIds: number[]) => {
     const allSelected = groupIds.every((id) => value.includes(id))
     onChange(
       allSelected
@@ -53,6 +59,7 @@ export function GroupedDeviceMultiSelect({ devices, value, onChange }: GroupedDe
   }
 
   const allIds = devices.map((d) => d.id)
+  const summary = summarizeSelection(devices, value)
   const isAllSelected = allIds.length > 0 && allIds.every((id) => value.includes(id))
 
   return (
@@ -62,7 +69,7 @@ export function GroupedDeviceMultiSelect({ devices, value, onChange }: GroupedDe
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="장비 검색…"
+          placeholder="장비·그룹 이름, IP 검색…"
           aria-label="장비 검색"
           className="flex-1 text-xs bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-variant min-w-0"
         />
@@ -80,7 +87,7 @@ export function GroupedDeviceMultiSelect({ devices, value, onChange }: GroupedDe
           </p>
         ) : (
           Array.from(grouped.entries()).map(([groupName, groupDevices]) => {
-            const groupIds = groupDevices.map((d) => d.id)
+            const { ids: groupIds, whole } = groupTargets(groupName, groupDevices)
             const groupAllSelected = groupIds.every((id) => value.includes(id))
             return (
               <div key={groupName} className="mb-1.5 last:mb-0">
@@ -88,10 +95,12 @@ export function GroupedDeviceMultiSelect({ devices, value, onChange }: GroupedDe
                   <span className="text-10 font-bold uppercase tracking-widest text-ds-on-surface-muted">{groupName}</span>
                   <button
                     type="button"
-                    onClick={() => toggleGroup(groupDevices)}
+                    onClick={() => toggleGroup(groupIds)}
                     className="text-10 font-semibold text-ds-tertiary hover:underline"
                   >
-                    {groupAllSelected ? '그룹 해제' : '그룹 선택'}
+                    {whole
+                      ? (groupAllSelected ? '그룹 해제' : `그룹 선택 (${groupIds.length}대)`)
+                      : (groupAllSelected ? '검색된 장비 해제' : `검색된 ${groupIds.length}대 선택`)}
                   </button>
                 </div>
                 {groupDevices.map((d) => {
@@ -126,8 +135,8 @@ export function GroupedDeviceMultiSelect({ devices, value, onChange }: GroupedDe
       </div>
 
       <div className="flex items-center gap-1 px-2 pb-2 pt-1 border-t border-ds-outline-variant/10">
-        <span className="flex-1 text-10 text-ds-on-surface-variant px-1">
-          {value.length > 0 ? `${value.length}개 선택됨` : '선택된 장비 없음'}
+        <span className="flex-1 min-w-0 truncate text-11 text-ds-on-surface-variant px-1" title={summary.detail}>
+          {value.length > 0 ? <><span className="font-semibold text-ds-on-surface">{summary.label}</span> 선택됨</> : '선택된 장비 없음'}
         </span>
         <button
           type="button"

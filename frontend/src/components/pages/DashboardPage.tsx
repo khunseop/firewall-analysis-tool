@@ -22,6 +22,7 @@ import { STATUS_CONFIG, STATUS_ORDER, VENDOR_BADGE } from '@/components/pages/de
 import { AttentionPanel } from './dashboard/AttentionPanel'
 import { TodoPanel } from './dashboard/TodoPanel'
 import { computeAttention, problemRank, transformDeviceStats, type DeviceRow } from './dashboard/dashboardModel'
+import { useFocusedDevice } from '@/store/deviceStore'
 
 const CATEGORY_OPTIONS: { value: ChangeStatCategory; label: string }[] = [
   { value: 'policies', label: '정책' },
@@ -257,7 +258,7 @@ export function DashboardPage() {
     })
   }
 
-  const [trendDeviceId, setTrendDeviceId] = useState<number | null>(null)
+  const [trendDeviceId, setTrendDeviceId] = useFocusedDevice()
   const [trendCategory, setTrendCategory] = useState<ChangeStatCategory>('policies')
 
   const { data: trendCountHistory = [] } = useQuery({

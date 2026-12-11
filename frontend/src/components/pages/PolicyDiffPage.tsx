@@ -18,6 +18,7 @@ import { SyncPointSelector } from './policy-diff/SyncPointSelector'
 import { buildDiffWorkbook } from './policy-diff/excel'
 import { useExportAction } from '@/hooks/useExportAction'
 import { LIVE_RUNNING_ID, LIVE_CANDIDATE_ID, fmt, type DiffResponse, type SyncPoint } from './policy-diff/types'
+import { useFocusedDevice } from '@/store/deviceStore'
 
 // ─── API ─────────────────────────────────────────────────────────────────────
 
@@ -46,7 +47,7 @@ interface DiffRequest { deviceId: number; fromId: number; toId: number }
 const PRESET_CHIP = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border border-ds-outline-variant/40 bg-white text-ds-on-surface-variant hover:bg-ds-surface-container-low hover:text-ds-on-surface transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40'
 
 export function PolicyDiffPage() {
-  const [selectedDeviceId, setSelectedDeviceId] = useState<number | null>(null)
+  const [selectedDeviceId, setSelectedDeviceId] = useFocusedDevice()
   const [fromSyncId, setFromSyncId] = useState<number | null>(null)
   const [toSyncId, setToSyncId] = useState<number | null>(null)
   // 실제로 "비교하기"를 누른 요청 — 결과는 이 요청에 묶이고, 이후 선택이 바뀌면 낡은 결과로 표시한다.

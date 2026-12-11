@@ -20,6 +20,7 @@ import {
 } from '@/api/analysisProjects'
 import { queryKeys } from '@/api/queryKeys'
 import { PROJECT_MODULES } from './analysis-modules'
+import { useFocusedDevice } from '@/store/deviceStore'
 
 const STATUS_CONFIG: Record<string, { label: string; cls: string }> = {
   draft:     { label: '초안',   cls: 'bg-gray-100 text-gray-600' },
@@ -38,7 +39,7 @@ function CreateProjectDialog({ moduleType, moduleLabel, open, onClose }: {
   moduleType: string; moduleLabel: string; open: boolean; onClose: () => void
 }) {
   const qc = useQueryClient()
-  const [deviceId, setDeviceId] = useState<number | null>(null)
+  const [deviceId, setDeviceId] = useFocusedDevice()
   const [name, setName] = useState('')
   const [memo, setMemo] = useState('')
   const [referenceDate, setReferenceDate] = useState('')
@@ -48,7 +49,7 @@ function CreateProjectDialog({ moduleType, moduleLabel, open, onClose }: {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.analysisProjects(moduleType) })
       toast.success('프로젝트가 생성되었습니다.')
-      setDeviceId(null); setName(''); setMemo(''); setReferenceDate('')
+      setName(''); setMemo(''); setReferenceDate('')
       onClose()
     },
     onError: (e: Error) => toast.error(e.message),

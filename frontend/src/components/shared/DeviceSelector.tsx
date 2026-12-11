@@ -3,8 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useDeviceStore } from '@/store/deviceStore'
 import { listDevices, type Device } from '@/api/devices'
 import { cn } from '@/lib/utils'
-import { ChevronDown, Search, X, Monitor } from 'lucide-react'
+import { ChevronDown, Search, X, Monitor, Layers } from 'lucide-react'
 import { queryKeys } from '@/api/queryKeys'
+import { summarizeSelection, NO_SELECTION_LABEL } from '@/lib/deviceSelection'
 
 const VENDOR_DOT: Record<string, string> = {
   paloalto: 'bg-orange-400',
@@ -49,8 +50,10 @@ function DeviceItem({ d, selected, single, onSelect }: {
 }
 
 /** 그룹 머리글 — 누르면 그룹 장비를 모두 선택(일부만 선택된 상태 포함), 모두 선택돼 있으면 모두 해제 */
-function GroupHeader({ name, ids, selectedIds, onSetIds }: {
+function GroupHeader({ name, ids, selectedIds, onSetIds, asRow }: {
   name: string; ids: number[]; selectedIds: number[]; onSetIds: (ids: number[]) => void
+  /** 검색 결과의 '그룹' 항목으로 쓸 때 — 머리글보다 한 줄 항목처럼 보이게 */
+  asRow?: boolean
 }) {
   const count = ids.filter((id) => selectedIds.includes(id)).length
   const all = count === ids.length
@@ -64,7 +67,12 @@ function GroupHeader({ name, ids, selectedIds, onSetIds }: {
       onClick={toggle}
       aria-pressed={all ? true : count > 0 ? 'mixed' : false}
       title={all ? `${name} 그룹 선택 해제` : `${name} 그룹 장비 ${ids.length}대 모두 선택`}
-      className="w-full flex items-center gap-2 px-2 pt-2 pb-0.5 text-left text-11 font-semibold text-ds-on-surface-variant hover:text-ds-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 rounded"
+      className={cn(
+        'w-full flex items-center gap-2 px-2 text-left text-11 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 rounded-lg',
+        asRow
+          ? cn('py-1.5', count > 0 ? 'bg-ds-tertiary/8 text-ds-tertiary' : 'text-ds-on-surface hover:bg-ds-surface-container-low')
+          : 'pt-2 pb-0.5 text-ds-on-surface-variant hover:text-ds-tertiary'
+      )}
     >
       <span className={cn(
         'w-3.5 h-3.5 border rounded shrink-0 flex items-center justify-center',
@@ -73,7 +81,8 @@ function GroupHeader({ name, ids, selectedIds, onSetIds }: {
         {all && <span className="w-1.5 h-1.5 bg-white rounded-sm" />}
         {!all && count > 0 && <span className="w-2 h-0.5 bg-white rounded-sm" />}
       </span>
-      <span className="truncate">{name}</span>
+      {asRow && <Layers className="w-3 h-3 shrink-0" aria-hidden="true" />}
+      <span className="truncate">{name}{asRow && ' 그룹'}</span>
       <span className="ml-auto tabular-nums font-normal">{count}/{ids.length}</span>
     </button>
   )
@@ -88,6 +97,8 @@ interface BaseProps {
   /** multi 모드: 그룹 머리글 체크로 그룹 단위 선택/해제 — 선택 목록 전체를 이 값으로 바꾼다 */
   onSetIds?: (ids: number[]) => void
   triggerLabel: string
+  /** 버튼에 마우스를 올렸을 때 보여줄 선택 전체 내용 */
+  triggerDetail?: string
   showClearInTrigger?: boolean
   /** multi 모드에서 그룹 내 선택 장비를 앞으로 정렬 */
   sortSelectedFirst?: boolean
@@ -96,7 +107,7 @@ interface BaseProps {
 }
 
 function DeviceDropdownBase({
-  mode, selectedIds, onSelect, onClear, onSelectAll, onSetIds, triggerLabel, showClearInTrigger, sortSelectedFirst, disabled,
+  mode, selectedIds, onSelect, onClear, onSelectAll, onSetIds, triggerLabel, triggerDetail, showClearInTrigger, sortSelectedFirst, disabled,
 }: BaseProps) {
   const single = mode === 'single'
   const [open, setOpen] = useState(false)
@@ -129,6 +140,17 @@ function DeviceDropdownBase({
       (d) => d.name.toLowerCase().includes(q) || d.ip_address.toLowerCase().includes(q) || (d.group ?? '').toLowerCase().includes(q) || (d.description ?? '').toLowerCase().includes(q)
     )
   }, [devices, q])
+
+  // 검색어가 그룹 이름과 맞으면 그 그룹을 통째로 고를 수 있는 항목으로 따로 보여준다(여러 대 선택에서만)
+  const matchedGroups = useMemo(() => {
+    if (!q || single || !onSetIds) return []
+    const map = new Map<string, number[]>()
+    for (const d of devices) {
+      if (!d.group || !d.group.toLowerCase().includes(q)) continue
+      map.set(d.group, [...(map.get(d.group) ?? []), d.id])
+    }
+    return Array.from(map.entries())
+  }, [devices, q, single, onSetIds])
 
   const grouped = useMemo(() => {
     if (q) return null
@@ -182,7 +204,7 @@ function DeviceDropdownBase({
         aria-haspopup="true"
         onClick={() => !disabled && setOpen((v) => !v)}
         disabled={disabled}
-        title={disabled ? '편집모드 중에는 장비 선택을 변경할 수 없습니다 — 먼저 편집모드를 종료하세요.' : undefined}
+        title={disabled ? '편집모드 중에는 장비 선택을 변경할 수 없습니다 — 먼저 편집모드를 종료하세요.' : triggerDetail}
         className={cn(
           'flex items-center gap-2 text-13 font-semibold rounded-lg h-8 px-3 transition-all border',
           disabled
@@ -194,10 +216,12 @@ function DeviceDropdownBase({
                 : 'text-ds-tertiary border-ds-tertiary/40 border-dashed bg-ds-tertiary/5 hover:bg-ds-tertiary/10 hover:border-ds-tertiary/60'
         )}
       >
-        <Monitor className="w-3.5 h-3.5 shrink-0" />
-        <span className={single ? 'max-w-[160px] truncate' : undefined}>{triggerLabel}</span>
-        {!single && selectedIds.length > 0 && (
-          <span className="text-11 font-bold bg-ds-tertiary text-white rounded-full px-1.5 py-0.5 leading-none">
+        {single
+          ? <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          : <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+        <span className={cn('max-w-[220px] truncate', single && 'font-mono')}>{triggerLabel}</span>
+        {!single && selectedIds.length > 1 && (
+          <span className="text-11 font-bold bg-ds-tertiary text-white rounded-full px-1.5 py-0.5 leading-none tabular-nums" aria-label={`${selectedIds.length}대`}>
             {selectedIds.length}
           </span>
         )}
@@ -217,17 +241,17 @@ function DeviceDropdownBase({
       </button>
 
       {open && !disabled && (
-        <div role="group" aria-label="장비 선택" className="absolute right-0 top-full mt-2 w-72 bg-white rounded-xl border border-ds-outline-variant/30 shadow-ambient-md z-50">
+        <div role="group" aria-label={single ? '장비 1대 선택' : '장비 여러 대 선택'} className="absolute right-0 top-full mt-2 w-72 bg-white rounded-xl border border-ds-outline-variant/30 shadow-ambient-md z-50">
           <div className="px-3 pt-3 pb-1.5">
             <p className="text-11 font-semibold text-ds-on-surface-variant mb-2">
-              장비 선택
+              {single ? '장비 1대 선택' : '장비 여러 대 선택 · 그룹째 선택 가능'}
             </p>
             <div className="flex items-center gap-1.5 bg-ds-surface-container-low rounded-lg px-2 py-1.5">
               <Search className="w-3 h-3 text-ds-on-surface-variant shrink-0" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="장비 검색…"
+                placeholder={single ? '장비 이름·IP 검색…' : '장비·그룹 이름, IP 검색…'}
                 aria-label="장비 검색"
                 className="flex-1 text-11 bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-variant min-w-0"
               />
@@ -240,6 +264,15 @@ function DeviceDropdownBase({
           </div>
 
           <div className={cn('max-h-[240px] overflow-y-auto px-2', single ? 'pb-2' : 'pb-1')}>
+            {matchedGroups.length > 0 && onSetIds && (
+              <div className="pt-1.5 pb-1 mb-1 border-b border-ds-outline-variant/15">
+                <p className="text-10 font-semibold text-ds-on-surface-muted px-2 pb-0.5">그룹</p>
+                {matchedGroups.map(([name, ids]) => (
+                  <GroupHeader key={name} name={name} ids={ids} selectedIds={selectedIds} onSetIds={onSetIds} asRow />
+                ))}
+                <p className="text-10 font-semibold text-ds-on-surface-muted px-2 pt-1.5 pb-0.5">장비</p>
+              </div>
+            )}
             {filtered.length === 0 && devices.length === 0 ? (
               <p className="text-xs text-ds-on-surface-variant text-center py-3 italic">장비가 없습니다</p>
             ) : filtered.length === 0 && q ? (
@@ -292,6 +325,8 @@ function DeviceDropdownBase({
 /** 멀티 선택 — 전역 deviceStore와 연동 */
 export function DeviceSelector({ disabled }: { disabled?: boolean } = {}) {
   const { selectedIds, toggleId, clearSelection, selectAll, setSelectedIds } = useDeviceStore()
+  const { data: devices = [] } = useQuery({ queryKey: queryKeys.devices, queryFn: listDevices, staleTime: 5 * 60_000 })
+  const summary = summarizeSelection(devices, selectedIds)
   return (
     <DeviceDropdownBase
       mode="multi"
@@ -300,7 +335,8 @@ export function DeviceSelector({ disabled }: { disabled?: boolean } = {}) {
       onClear={clearSelection}
       onSelectAll={selectAll}
       onSetIds={setSelectedIds}
-      triggerLabel={selectedIds.length > 0 ? `장비 ${selectedIds.length}개 선택됨` : '장비 선택'}
+      triggerLabel={summary.label}
+      triggerDetail={summary.detail}
       sortSelectedFirst
       disabled={disabled}
     />
@@ -318,13 +354,18 @@ export function DeviceSelectorSingle({ value, onChange }: {
     staleTime: 5 * 60_000,
   })
   const selectedDevice = devices.find((d) => d.id === value)
+  // 기억해 둔 장비가 그 사이 삭제됐으면 선택을 비운다(없는 장비로 조회하지 않도록)
+  useEffect(() => {
+    if (value != null && devices.length > 0 && !selectedDevice) onChange(null)
+  }, [value, devices.length, selectedDevice, onChange])
   return (
     <DeviceDropdownBase
       mode="single"
       selectedIds={value != null ? [value] : []}
       onSelect={(id) => onChange(value === id ? null : id)}
       onClear={() => onChange(null)}
-      triggerLabel={selectedDevice ? selectedDevice.name : '장비 선택'}
+      triggerLabel={selectedDevice ? selectedDevice.name : NO_SELECTION_LABEL}
+      triggerDetail={selectedDevice ? `${selectedDevice.name} (${selectedDevice.ip_address})` : undefined}
       showClearInTrigger
     />
   )

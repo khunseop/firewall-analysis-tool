@@ -19,7 +19,7 @@ export const unusedModule: QuickAnalysisModule = {
         type="number" min="1"
         value={String(ctx.values.days ?? '90')}
         onChange={(e) => ctx.setValue('days', e.target.value)}
-        className="w-32 h-9 px-3 text-sm bg-ds-surface-container-low border border-ds-outline-variant/30 rounded-md focus:outline-none focus:border-ds-tertiary"
+        className="w-32 h-8 px-2.5 text-13 bg-ds-surface-container-low border border-ds-outline-variant/30 rounded-lg focus:outline-none focus:border-ds-tertiary"
       />
     </div>
   ),

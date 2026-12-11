@@ -9,7 +9,7 @@ import { SettingsSaveBar } from './SettingsSaveBar'
 import { useReportDirty } from './dirtyContext'
 import { parseRiskyPorts, sameRiskyRows, serializeRiskyPorts, validatePorts, type RiskyPortRow } from './settingsModel'
 
-const INPUT = 'w-full h-8 px-2 text-sm bg-ds-surface-container-lowest border border-ds-outline-variant/20 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 focus:border-ds-tertiary aria-[invalid=true]:border-ds-error'
+const INPUT = 'w-full h-8 px-2 text-13 bg-ds-surface-container-lowest border border-ds-outline-variant/20 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 focus:border-ds-tertiary aria-[invalid=true]:border-ds-error'
 const TH = 'px-4 py-2.5 text-11 font-semibold text-ds-on-surface-variant'
 
 export function RiskyPortsSettings() {

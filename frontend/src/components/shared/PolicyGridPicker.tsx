@@ -106,7 +106,7 @@ export function PolicyGridPicker(props: PolicyGridPickerProps) {
         type="button"
         onClick={() => setOpen(true)}
         disabled={!deviceId}
-        className="w-full h-9 px-3 text-sm text-left bg-ds-surface-container-low border border-ds-outline-variant/30 rounded-md hover:border-ds-tertiary/40 disabled:opacity-50 truncate"
+        className="w-full h-8 px-2.5 text-13 text-left bg-ds-surface-container-low border border-ds-outline-variant/30 rounded-lg hover:border-ds-tertiary/40 disabled:opacity-50 truncate"
       >
         {selectedLabel}
       </button>

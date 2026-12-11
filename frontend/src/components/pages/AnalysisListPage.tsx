@@ -168,7 +168,7 @@ export function AnalysisListPage() {
 
       {/* 필터 */}
       <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex items-center gap-1.5 h-9 bg-white border border-ds-outline-variant/30 rounded-md px-3 flex-1 min-w-48 max-w-xs focus-within:ring-2 focus-within:ring-ds-tertiary/40">
+        <div className="flex items-center gap-1.5 h-8 bg-white border border-ds-outline-variant/30 rounded-md px-3 flex-1 min-w-48 max-w-xs focus-within:ring-2 focus-within:ring-ds-tertiary/40">
           <Search className="w-3.5 h-3.5 text-ds-on-surface-variant shrink-0" aria-hidden="true" />
           <input
             value={searchInput} onChange={(e) => setSearchInput(e.target.value)}

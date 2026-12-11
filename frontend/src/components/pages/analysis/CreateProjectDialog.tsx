@@ -10,13 +10,14 @@ import { DeviceSelectorSingle } from '@/components/shared/DeviceSelector'
 import { createAnalysisProject, type AnalysisProject } from '@/api/analysisProjects'
 import { queryKeys } from '@/api/queryKeys'
 import { PROJECT_MODULES } from '../analysis-modules'
+import { useFocusedDevice } from '@/store/deviceStore'
 
 /** 프로젝트형 모듈(삭제 워크플로우 등) 시작 — 분석 실행과는 입력 항목이 완전히 달라 별도 다이얼로그로 분리했다. */
 export function CreateProjectDialog({ open, onClose, moduleType }: { open: boolean; onClose: () => void; moduleType: string }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const module = PROJECT_MODULES.find((m) => m.type === moduleType) ?? PROJECT_MODULES[0]
-  const [deviceId, setDeviceId] = useState<number | null>(null)
+  const [deviceId, setDeviceId] = useFocusedDevice()
   const [name, setName] = useState('')
   const [memo, setMemo] = useState('')
   const [referenceDate, setReferenceDate] = useState('')
@@ -24,7 +25,7 @@ export function CreateProjectDialog({ open, onClose, moduleType }: { open: boole
   const [prevOpen, setPrevOpen] = useState(open)
   if (open !== prevOpen) {
     setPrevOpen(open)
-    if (open) { setDeviceId(null); setName(''); setMemo(''); setReferenceDate('') }
+    if (open) { setName(''); setMemo(''); setReferenceDate('') }
   }
 
   const mutation = useMutation({

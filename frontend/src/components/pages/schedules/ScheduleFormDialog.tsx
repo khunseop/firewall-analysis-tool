@@ -18,7 +18,7 @@ const DEFAULT_FORM: ScheduleFormData = {
   name: '', enabled: true, days_of_week: [], time: '02:00', device_ids: [], description: '',
 }
 
-const INPUT = 'w-full h-9 px-3 text-sm bg-ds-surface-container-low border border-ds-outline-variant/30 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 focus:border-ds-tertiary aria-[invalid=true]:border-ds-error'
+const INPUT = 'w-full h-8 px-2.5 text-13 bg-ds-surface-container-low border border-ds-outline-variant/30 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 focus:border-ds-tertiary aria-[invalid=true]:border-ds-error'
 const LABEL = 'text-xs font-semibold text-ds-slate'
 
 type Errors = Partial<Record<'name' | 'days' | 'time' | 'devices', string>>

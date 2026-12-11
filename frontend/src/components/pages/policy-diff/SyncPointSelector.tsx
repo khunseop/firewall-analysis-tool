@@ -81,7 +81,7 @@ export function SyncPointSelector({
           aria-labelledby={labelId}
           onClick={() => setOpen((v) => !v)}
           className={cn(
-            'w-full h-9 flex items-center gap-2 px-3 text-sm bg-ds-surface-container-low border rounded-md transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40',
+            'w-full h-8 flex items-center gap-2 px-2.5 text-13 bg-ds-surface-container-low border rounded-lg transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40',
             open ? 'border-ds-tertiary' : 'border-ds-outline-variant/30 hover:border-ds-outline-variant/50'
           )}
         >

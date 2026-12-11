@@ -30,7 +30,7 @@ export const unusedNgPolicyModule: QuickAnalysisModule = {
         type="date"
         value={String(ctx.values.referenceDate ?? todayIso())}
         onChange={(e) => ctx.setValue('referenceDate', e.target.value)}
-        className="w-40 h-9 px-3 text-sm bg-ds-surface-container-low border border-ds-outline-variant/30 rounded-md focus:outline-none focus:border-ds-tertiary"
+        className="w-40 h-8 px-2.5 text-13 bg-ds-surface-container-low border border-ds-outline-variant/30 rounded-lg focus:outline-none focus:border-ds-tertiary"
       />
     </div>
   ),
