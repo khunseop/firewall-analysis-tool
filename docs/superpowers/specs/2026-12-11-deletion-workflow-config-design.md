@@ -34,7 +34,7 @@
 | 실행용 로드 | `load_config_dict(db)`(기존 이름 유지)는 `corrupt`면 `DeletionWorkflowConfigError`를 던진다. 파이프라인·미사용 NG 분석은 이 오류를 태스크 실패 사유로 남긴다 |
 | 저장 | `save_config(db, config, user)` — 검증 → 실패 시 `ConfigValidationError(errors)` → 성공 시 현재값을 이력에 넣고 새 값 저장. `summary`는 바뀐 섹션 이름 목록 |
 | 되돌리기 | `restore_version(db, version, user)` — 그 버전의 config로 `save_config` (되돌리기도 새 버전이 됨) |
-| fpat.yaml | 앱 시작 시 DB에 값이 없고 `fpat/fpat.yaml`이 있으면 한 번 가져와 저장(`saved_by="fpat.yaml 가져오기"`). 이후 읽기·쓰기 없음. `_write_fpat_yaml`, YAML 엔드포인트 3개(`GET/PUT config/yaml`, `POST parse-yaml`) 삭제 |
+| fpat.yaml | 앱 시작 시 DB에 값이 없고 `fpat/fpat.yaml`이 있으면 한 번 가져와 저장(`saved_by="fpat.yaml 가져오기"`). 이후 읽기·쓰기 없음. `_write_fpat_yaml`, 설정 YAML 엔드포인트(`GET/PUT config/yaml`) 삭제. `POST parse-yaml`은 중복정책 예외 표의 Task 15 YAML 붙여넣기용이라 유지 |
 
 ## 검증 (저장 시, 차단)
 
@@ -72,7 +72,7 @@
 | POST | `/settings/deletion-workflow/config/history/{version}/restore` | 신규 |
 | POST | `/settings/deletion-workflow/test-parsing` | 신규 |
 | GET/POST | `config/export`, `config/import` | 유지. import도 검증·이력 경유 |
-| GET/PUT, POST | `config/yaml`, `parse-yaml` | **삭제** |
+| GET/PUT | `config/yaml` | **삭제** (`parse-yaml`은 중복정책 YAML 붙여넣기용으로 유지) |
 
 ## 화면 (설정 → 삭제 워크플로우)
 

@@ -6,10 +6,11 @@ from typing import Any, Dict, List
 from urllib.parse import quote
 
 import openpyxl
+import yaml
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
@@ -150,6 +151,17 @@ async def test_deletion_workflow_parsing(req: ParsingTestRequest):
         return {"result": None, "errors": errors}
     result = RequestParser(ConfigManager(config_dict=cfg)).parse_request_info(req.rule_name, req.description)
     return {"result": jsonable_encoder(result), "errors": []}
+
+
+@router.post("/deletion-workflow/parse-yaml")
+async def parse_yaml_to_json(request: Request):
+    """YAML 텍스트를 JSON으로 파싱하여 반환합니다 (중복정책 예외 표에 Task 15 산출 YAML을 붙여 넣을 때 사용)."""
+    raw = await request.body()
+    try:
+        result = yaml.safe_load(raw.decode("utf-8"))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"YAML 파싱 오류: {e}")
+    return {"data": result}
 
 
 @router.get("/deletion-workflow/config/export")

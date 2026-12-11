@@ -115,7 +115,7 @@ def test_import_goes_through_validation():
     assert status == 422 and history == []
 
 
-def test_yaml_endpoints_are_removed():
+def test_config_yaml_endpoints_are_removed_but_duplicate_yaml_parser_stays():
     paths = {r.path for r in ep.router.routes}
     assert "/deletion-workflow/config/yaml" not in paths
-    assert "/deletion-workflow/parse-yaml" not in paths
+    assert "/deletion-workflow/parse-yaml" in paths  # 중복정책 예외 표의 Task 15 YAML 붙여넣기
