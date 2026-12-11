@@ -72,23 +72,39 @@ async def search_policies(req: schemas.PolicySearchRequest, db: AsyncSession = D
         return schemas.PolicySearchResponse(policies=[], valid_object_names=[])
 
     policies = await crud.policy.search_policies(db=db, req=req)
+    names = await referenced_object_names(db, req.device_ids, policies)
+    return schemas.PolicySearchResponse(policies=policies, valid_object_names=sorted(names))
 
-    # Fetch all valid object names for the given devices
-    valid_object_names = set()
-    for device_id in req.device_ids:
-        net_objs = await crud.network_object.get_network_objects_by_device(db=db, device_id=device_id)
-        valid_object_names.update(obj.name for obj in net_objs)
 
-        net_groups = await crud.network_group.get_network_groups_by_device(db=db, device_id=device_id)
-        valid_object_names.update(group.name for group in net_groups)
+_OBJECT_MODELS = (models.NetworkObject, models.NetworkGroup, models.Service, models.ServiceGroup)
+_NAME_CHUNK = 800  # SQLite IN 바인딩 묶음
 
-        services = await crud.service.get_services_by_device(db=db, device_id=device_id)
-        valid_object_names.update(svc.name for svc in services)
 
-        service_groups = await crud.service_group.get_service_groups_by_device(db=db, device_id=device_id)
-        valid_object_names.update(group.name for group in service_groups)
+async def referenced_object_names(db: AsyncSession, device_ids: List[int], policies) -> set:
+    """결과 정책의 출발지·목적지·서비스에 쓰인 이름 중 실제 객체(활성)인 것.
 
-    return schemas.PolicySearchResponse(policies=policies, valid_object_names=list(valid_object_names))
+    상세 창에서 눌러 내용을 볼 수 있는 이름을 가리는 데 쓴다. 장비의 객체를 전부 읽으면
+    장비가 많을 때 검색 시간 대부분을 여기서 쓰고 응답도 커져서, 쓰인 이름만 조회한다."""
+    used = {
+        name.strip()
+        for p in policies
+        for field in (p.source, p.destination, p.service)
+        for name in (field or '').split(',')
+        if name.strip()
+    }
+    if not used:
+        return set()
+    used_list = sorted(used)
+    found: set = set()
+    for model in _OBJECT_MODELS:
+        for i in range(0, len(used_list), _NAME_CHUNK):
+            q = select(model.name).where(
+                model.device_id.in_(device_ids),
+                model.is_active == True,  # noqa: E712
+                model.name.in_(used_list[i:i + _NAME_CHUNK]),
+            ).distinct()
+            found.update((await db.execute(q)).scalars().all())
+    return found
 
 
 @router.post("/policies/export")
