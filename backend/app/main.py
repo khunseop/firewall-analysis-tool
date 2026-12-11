@@ -106,8 +106,10 @@ async def lifespan(app: FastAPI):
     from app.db.session import SessionLocal
     from app.services.startup_recovery import recover_interrupted_work
     from app.services.export.tasks import purge_expired_export_results
+    from app.services.deletion_workflow.config_store import LEGACY_YAML_PATH, import_legacy_yaml
     async with SessionLocal() as db:
         recovered = await recover_interrupted_work(db)
+        await import_legacy_yaml(db, LEGACY_YAML_PATH)
         await purge_expired_export_results(db, datetime.now(ZoneInfo("Asia/Seoul")).replace(tzinfo=None))
     if any(recovered.values()):
         logger.info(f"재시작으로 중단된 작업 정리: 장비 동기화 {recovered['devices']}건, 분석 {recovered['analysis_tasks']}건")

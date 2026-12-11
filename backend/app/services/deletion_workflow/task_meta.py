@@ -1,12 +1,4 @@
 """삭제 워크플로우 태스크 메타데이터."""
-import os
-
-# fpat.yaml 경로 (프로젝트 루트 기준)
-_FPAT_YAML = os.path.abspath(os.path.join(
-    os.path.dirname(__file__),    # services/deletion_workflow/
-    '..', '..', '..', '..',       # → 프로젝트 루트
-    'fpat', 'fpat.yaml'
-))
 
 # 태스크별 메타데이터 (태스크 ID = 위저드 실행 순번)
 TASK_META = {
@@ -34,7 +26,3 @@ TASK_META = {
     19: {"name": "자동연장예외파일생성",  "input_count": 4, "description": "장기미사용/중복삭제/중복공지 결과 + GSAMS Conv → 자동연장예외 신청번호 추출"},
 }
 
-
-def fpat_yaml_path() -> str:
-    """fpat.yaml 경로를 반환합니다. 없으면 빈 문자열 반환."""
-    return _FPAT_YAML if os.path.exists(_FPAT_YAML) else ""

@@ -569,11 +569,6 @@ export function DeletionWorkflowPage() {
       {/* 페이지 헤더 */}
       <div className="flex items-center justify-between shrink-0">
         <h1 className="text-xl font-semibold tracking-tight text-ds-on-surface font-headline">정책 삭제 워크플로우</h1>
-        {data?.fpat_yaml && !data.fpat_yaml.includes('없음') && (
-          <span className="text-10 font-bold uppercase tracking-widest text-status-ok bg-status-ok-bg border border-status-ok-line px-2 py-1 rounded-full">
-            fpat.yaml 로드됨
-          </span>
-        )}
       </div>
 
       {/* 데이터 추출 */}

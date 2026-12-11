@@ -1,149 +1,28 @@
 import datetime
 import json
 import logging
-import os
 from io import BytesIO
 from typing import Any, Dict, List
 from urllib.parse import quote
 
 import openpyxl
-import yaml
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
-from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import crud, schemas
+from app.core.auth import get_current_user
 from app.db.session import get_db
+from app.models.user import User
+from app.services.deletion_workflow import config_store
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-
-# fpat.yaml 경로
-_FPAT_YAML = os.path.abspath(os.path.join(
-    os.path.dirname(__file__),
-    '..', '..', '..', '..', '..',
-    'fpat', 'fpat.yaml',
-))
-
-_SETTINGS_KEY = 'deletion_workflow_config'
-
-
-# ──────────────────────────────────────────────
-# 헬퍼 함수
-# ──────────────────────────────────────────────
-
-def _default_config() -> dict:
-    """UI 렌더링용 기본 설정 (fpat.yaml 구조와 동일)"""
-    return {
-        # ── 파일 관리 ───────────────────────────────────────────────
-        "file_management": {
-            "policy_version_format": "_v{version}",
-            "final_version_suffix": "_vf",
-            "default_extension": ".xlsx",
-        },
-        # request_extractor.py: config.get('file_naming.request_id_prefix')
-        "file_naming": {
-            "request_id_prefix": "GSAMS신청번호_",
-        },
-        # mis_id_adder.py: config.get('file_extensions.csv')
-        "file_extensions": {
-            "csv": ".csv",
-        },
-        # ── 분석 기준 ───────────────────────────────────────────────
-        "analysis_criteria": {
-            "unused_threshold_days": 90,
-        },
-        # exception_handler.py: config.get('timeframes.recent_policy_days')
-        "timeframes": {
-            "recent_policy_days": 90,
-        },
-        # ── 예외 ────────────────────────────────────────────────────
-        "exceptions": {
-            "request_ids": [],
-            "policy_rules": [],
-            "static_list": [],
-            "duplicate_policies": [],
-        },
-        # ── 정책 처리 ───────────────────────────────────────────────
-        "policy_processing": {
-            "request_parsing": {
-                "gsams_3_pattern": "",
-                "gsams_1_rulename_pattern": "",
-                "gsams_1_user_pattern": "",
-                "gsams_1_desc_pattern": "",
-                "gsams_1_date_pattern": "",
-            },
-            "analysis_markers": {
-                "paloalto": {
-                    "deny_standard_rule_name": "",
-                    "infrastructure_prefixes": [],
-                    "infrastructure_exception_label": "인프라정책",
-                    "special_policy_label": "라인그룹정책",
-                },
-                "secui": {
-                    "deny_standard_description_keyword": "",
-                    "infrastructure_exception_label": "인프라정책",
-                },
-            },
-            "aggregation": {
-                "column_mapping": {},
-                "final_columns": [],
-                "email_domain_map": {},
-                "title_bracket_pattern": "",
-            },
-        },
-        # ── 엑셀 스타일 ─────────────────────────────────────────────
-        "excel_styles": {
-            "header_fill_color": "E0E0E0",
-            "history_fill_color": "CCFFFF",
-        },
-    }
-
-
-def _deep_merge(base: dict, override: dict) -> dict:
-    """base에 override를 재귀적으로 병합합니다. override 값이 우선합니다."""
-    result = dict(base)
-    for k, v in override.items():
-        if k in result and isinstance(result[k], dict) and isinstance(v, dict):
-            result[k] = _deep_merge(result[k], v)
-        else:
-            result[k] = v
-    return result
-
-
-def _load_fpat_yaml() -> dict:
-    """fpat.yaml 파일에서 설정을 로드합니다. 없으면 기본값 반환."""
-    if not os.path.exists(_FPAT_YAML):
-        return _default_config()
-    try:
-        with open(_FPAT_YAML, 'r', encoding='utf-8') as f:
-            data = yaml.safe_load(f) or {}
-        return _deep_merge(_default_config(), data)
-    except Exception as e:
-        logger.warning(f"fpat.yaml 로드 실패: {e}")
-        return _default_config()
-
-
-def _write_fpat_yaml(config: dict) -> None:
-    """설정을 fpat.yaml 파일에 동기화합니다."""
-    if not os.path.exists(os.path.dirname(_FPAT_YAML)):
-        return
-    try:
-        with open(_FPAT_YAML, 'w', encoding='utf-8') as f:
-            yaml.dump(
-                config, f,
-                allow_unicode=True,
-                default_flow_style=False,
-                sort_keys=False,
-            )
-        logger.info(f"fpat.yaml 업데이트: {_FPAT_YAML}")
-    except Exception as e:
-        logger.warning(f"fpat.yaml 쓰기 실패 (DB는 저장됨): {e}")
-
 
 # ──────────────────────────────────────────────
 # 일반 설정 엔드포인트
@@ -201,72 +80,88 @@ class DeletionWorkflowConfigPayload(BaseModel):
     config: Dict[str, Any]
 
 
+class ParsingTestRequest(BaseModel):
+    request_parsing: Dict[str, Any]
+    rule_name: str = ""
+    description: str = ""
+
+
+def _validation_error(errors: List[Dict[str, str]]) -> HTTPException:
+    return HTTPException(status_code=422, detail={"message": f"고쳐야 할 설정 {len(errors)}건", "errors": errors})
+
+
 @router.get("/deletion-workflow/config")
 async def get_deletion_workflow_config(db: AsyncSession = Depends(get_db)):
-    """
-    정책 삭제 워크플로우 설정 조회 (fpat.yaml 구조).
-
-    우선순위: DB → fpat.yaml 파일 → 기본값
-    """
-    setting = await crud.settings.get_setting(db, key=_SETTINGS_KEY)
-    if setting:
-        try:
-            stored = json.loads(setting.value)
-            return _deep_merge(_default_config(), stored)
-        except Exception:
-            logger.exception(
-                "삭제 워크플로우 설정 파싱 실패 (key=%s) — fpat.yaml 기본값으로 폴백", _SETTINGS_KEY
-            )
-    return _load_fpat_yaml()
+    """삭제 워크플로우 설정 조회. status: ok / missing(기본값) / corrupt(저장값 손상 — 실행이 멈춤)."""
+    result = await config_store.load_config(db)
+    return {**result, "warnings": config_store.config_warnings(result["config"])}
 
 
 @router.put("/deletion-workflow/config")
 async def update_deletion_workflow_config(
     payload: DeletionWorkflowConfigPayload,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    """
-    정책 삭제 워크플로우 설정 저장 (fpat.yaml 구조).
+    """검증 후 저장하고 변경 이력에 남긴다. 오류가 있으면 422 {errors:[{path, message}]}."""
+    try:
+        return await config_store.save_config(db, payload.config, current_user.username)
+    except config_store.ConfigValidationError as e:
+        raise _validation_error(e.errors)
 
-    DB에 저장하고 fpat.yaml 파일에도 동기화합니다.
-    """
-    value = json.dumps(payload.config, ensure_ascii=False)
-    setting = await crud.settings.get_setting(db, key=_SETTINGS_KEY)
-    if setting is None:
-        await crud.settings.create_setting(
-            db,
-            schemas.SettingsCreate(
-                key=_SETTINGS_KEY,
-                value=value,
-                description='정책 삭제 워크플로우 설정 (fpat.yaml 형식)',
-            ),
-        )
-    else:
-        await crud.settings.update_setting(
-            db=db,
-            db_obj=setting,
-            obj_in=schemas.SettingsUpdate(value=value),
-        )
 
-    _write_fpat_yaml(payload.config)
-    return payload.config
+@router.get("/deletion-workflow/config/history")
+async def list_deletion_workflow_config_history(db: AsyncSession = Depends(get_db)):
+    return await config_store.list_history(db)
+
+
+@router.get("/deletion-workflow/config/history/{version}")
+async def get_deletion_workflow_config_version(version: int, db: AsyncSession = Depends(get_db)):
+    try:
+        return await config_store.get_version(db, version)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"설정 버전 {version}을(를) 찾을 수 없습니다.")
+
+
+@router.post("/deletion-workflow/config/history/{version}/restore")
+async def restore_deletion_workflow_config_version(
+    version: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        return await config_store.restore_version(db, version, current_user.username)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"설정 버전 {version}을(를) 찾을 수 없습니다.")
+    except config_store.ConfigValidationError as e:
+        raise _validation_error(e.errors)
+
+
+@router.post("/deletion-workflow/test-parsing")
+async def test_deletion_workflow_parsing(req: ParsingTestRequest):
+    """저장하지 않은 신청 정보 인식 정규식으로 샘플 정책을 실제 파서에 돌려 본다."""
+    from app.services.deletion_workflow.core.config_manager import ConfigManager
+    from app.services.deletion_workflow.processors.request_parser import RequestParser
+
+    cfg = config_store.default_config()
+    cfg["policy_processing"]["request_parsing"].update(req.request_parsing)
+    errors = [e for e in config_store.validate_config(cfg) if e["path"].startswith("policy_processing.request_parsing.")]
+    if errors:
+        return {"result": None, "errors": errors}
+    result = RequestParser(ConfigManager(config_dict=cfg)).parse_request_info(req.rule_name, req.description)
+    return {"result": jsonable_encoder(result), "errors": []}
 
 
 @router.get("/deletion-workflow/config/export")
 async def export_deletion_workflow_config(db: AsyncSession = Depends(get_db)):
-    """현재 삭제 워크플로우 설정을 JSON 파일로 다운로드합니다."""
-    setting = await crud.settings.get_setting(db, key=_SETTINGS_KEY)
-    if setting:
-        try:
-            config = _deep_merge(_default_config(), json.loads(setting.value))
-        except Exception:
-            config = _load_fpat_yaml()
-    else:
-        config = _load_fpat_yaml()
+    """현재 삭제 워크플로우 설정을 JSON 파일로 다운로드합니다. 손상된 설정은 내보낼 수 없습니다."""
+    result = await config_store.load_config(db)
+    if result["status"] == "corrupt":
+        raise HTTPException(status_code=409, detail="저장된 설정이 손상되어 내보낼 수 없습니다. 먼저 변경 이력에서 되돌리세요.")
 
     today = datetime.date.today().strftime("%Y%m%d")
     filename = f"deletion_workflow_config_{today}.json"
-    content = json.dumps({"version": 1, "exported_at": today, "config": config},
+    content = json.dumps({"version": 1, "exported_at": today, "config": result["config"]},
                          ensure_ascii=False, indent=2).encode("utf-8")
     return Response(
         content=content,
@@ -279,8 +174,9 @@ async def export_deletion_workflow_config(db: AsyncSession = Depends(get_db)):
 async def import_deletion_workflow_config(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    """JSON 백업 파일에서 삭제 워크플로우 설정을 복구합니다."""
+    """JSON 백업 파일에서 삭제 워크플로우 설정을 복구합니다(검증·변경 이력 경유)."""
     raw = await file.read()
     try:
         data = json.loads(raw)
@@ -292,91 +188,11 @@ async def import_deletion_workflow_config(
     if not isinstance(config, dict):
         raise HTTPException(status_code=400, detail="설정 형식이 올바르지 않습니다.")
 
-    value = json.dumps(config, ensure_ascii=False)
-    setting = await crud.settings.get_setting(db, key=_SETTINGS_KEY)
-    if setting is None:
-        await crud.settings.create_setting(
-            db,
-            schemas.SettingsCreate(
-                key=_SETTINGS_KEY,
-                value=value,
-                description='정책 삭제 워크플로우 설정 (fpat.yaml 형식)',
-            ),
-        )
-    else:
-        await crud.settings.update_setting(
-            db=db,
-            db_obj=setting,
-            obj_in=schemas.SettingsUpdate(value=value),
-        )
-
-    _write_fpat_yaml(config)
-    return {"ok": True, "message": "설정이 복구되었습니다."}
-
-
-@router.post("/deletion-workflow/parse-yaml")
-async def parse_yaml_to_json(request: Request):
-    """YAML 텍스트를 JSON으로 파싱하여 반환합니다."""
-    raw = await request.body()
     try:
-        result = yaml.safe_load(raw.decode("utf-8"))
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"YAML 파싱 오류: {e}")
-    return {"data": result}
-
-
-@router.get("/deletion-workflow/config/yaml")
-async def get_deletion_workflow_config_yaml(db: AsyncSession = Depends(get_db)):
-    """현재 삭제 워크플로우 설정을 YAML 텍스트로 반환합니다."""
-    setting = await crud.settings.get_setting(db, key=_SETTINGS_KEY)
-    if setting:
-        try:
-            config = _deep_merge(_default_config(), json.loads(setting.value))
-        except Exception:
-            config = _load_fpat_yaml()
-    else:
-        config = _load_fpat_yaml()
-
-    yaml_text = yaml.dump(config, allow_unicode=True, default_flow_style=False, sort_keys=False)
-    return Response(content=yaml_text, media_type="text/plain; charset=utf-8")
-
-
-@router.put("/deletion-workflow/config/yaml")
-async def update_deletion_workflow_config_yaml(
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-):
-    """raw YAML 텍스트로 삭제 워크플로우 설정을 저장합니다."""
-    raw = await request.body()
-    try:
-        yaml_text = raw.decode("utf-8")
-        config = yaml.safe_load(yaml_text)
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"YAML 파싱 오류: {e}")
-
-    if not isinstance(config, dict):
-        raise HTTPException(status_code=400, detail="YAML은 매핑(dict) 형식이어야 합니다.")
-
-    value = json.dumps(config, ensure_ascii=False)
-    setting = await crud.settings.get_setting(db, key=_SETTINGS_KEY)
-    if setting is None:
-        await crud.settings.create_setting(
-            db,
-            schemas.SettingsCreate(
-                key=_SETTINGS_KEY,
-                value=value,
-                description='정책 삭제 워크플로우 설정 (fpat.yaml 형식)',
-            ),
-        )
-    else:
-        await crud.settings.update_setting(
-            db=db,
-            db_obj=setting,
-            obj_in=schemas.SettingsUpdate(value=value),
-        )
-
-    _write_fpat_yaml(config)
-    return {"ok": True}
+        saved = await config_store.save_config(db, config, f"{current_user.username} (백업 복구)")
+    except config_store.ConfigValidationError as e:
+        raise _validation_error(e.errors)
+    return {"ok": True, "message": "설정이 복구되었습니다.", "version": saved["version"]}
 
 
 # ──────────────────────────────────────────────

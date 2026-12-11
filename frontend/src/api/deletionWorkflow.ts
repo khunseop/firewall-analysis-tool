@@ -27,7 +27,6 @@ export interface DeletionTaskMeta {
 
 export interface DeletionTaskListResponse {
   tasks: DeletionTaskMeta[]
-  fpat_yaml: string
 }
 
 export const fetchDeletionTasks = async (): Promise<DeletionTaskListResponse> => {

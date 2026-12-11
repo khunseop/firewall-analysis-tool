@@ -29,14 +29,15 @@ from app.models.user import User
 from app import crud
 from app.schemas.analysis import AnalysisTaskCreate
 from app.services.deletion_workflow.core.workspace_runner import WorkspaceRunner
-from app.services.deletion_workflow.task_meta import TASK_META, fpat_yaml_path
+from app.services.deletion_workflow.task_meta import TASK_META
 from app.services.deletion_workflow.tasks import run_pipeline_task
 from app.services.deletion_workflow.export_service import (
     ExportDataError,
     build_device_export,
     build_redundancy_export,
 )
-from app.services.deletion_workflow.config_bridge import load_config_dict
+from app.core.executors import IO_EXECUTOR
+from app.services.deletion_workflow.config_bridge import DeletionWorkflowConfigError, load_config_dict
 
 
 def _kst_now() -> datetime.datetime:
@@ -116,7 +117,6 @@ async def list_tasks():
             {"id": tid, **meta}
             for tid, meta in TASK_META.items()
         ],
-        "fpat_yaml": fpat_yaml_path() or "설정 파일 없음 — fpat/fpat.yaml 확인 필요",
     }
 
 
@@ -162,11 +162,14 @@ async def execute_task(
 
     # 동기 프로세서를 스레드에서 실행
     loop = asyncio.get_event_loop()
-    config_dict = await load_config_dict(db)
+    try:
+        config_dict = await load_config_dict(db)
+    except DeletionWorkflowConfigError as e:
+        raise HTTPException(status_code=409, detail=str(e))
     runner = WorkspaceRunner(config_dict=config_dict)
     try:
         output_files = await loop.run_in_executor(
-            None,
+            IO_EXECUTOR,
             lambda: runner.run_task(task_id, contents, filenames, **extra_kwargs)
         )
     except ValueError as e:

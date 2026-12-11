@@ -1,35 +1,21 @@
-"""삭제 워크플로우 설정(Settings) 연동 로직.
-
-config 로드, Task 15 예외 누적 저장을 담당합니다.
-"""
+"""삭제 워크플로우 설정(Settings) 연동 로직 — Task 15 예외 누적 저장."""
 import datetime
 import io
-import json
 import logging
 from typing import List, Optional, Tuple
 
 import pandas as pd
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import crud, schemas
+# 설정 입출력은 config_store가 전담한다 — 기존 import 경로(load_config_dict 등)를 유지하기 위해 다시 내보낸다.
+from app.services.deletion_workflow.config_store import (  # noqa: F401
+    SETTINGS_KEY,
+    DeletionWorkflowConfigError,
+    load_config_dict,
+    update_section,
+)
 
 logger = logging.getLogger(__name__)
-
-SETTINGS_KEY = "deletion_workflow_config"
-
-
-async def load_config_dict(db: AsyncSession) -> dict:
-    """DB에서 삭제 워크플로우 config를 로드합니다. 없으면 fpat.yaml → 기본값 순으로 폴백."""
-    from app.api.api_v1.endpoints.settings import _default_config, _deep_merge, _load_fpat_yaml
-    setting = await crud.settings.get_setting(db, key=SETTINGS_KEY)
-    if setting:
-        try:
-            stored = json.loads(setting.value)
-            return _deep_merge(_default_config(), stored)
-        except Exception:
-            pass
-    return _load_fpat_yaml()
-
 
 async def save_task15_exceptions_to_settings(
     db: AsyncSession,
@@ -84,15 +70,7 @@ async def save_task15_exceptions_to_settings(
     if not new_entries:
         return
 
-    setting = await crud.settings.get_setting(db, key=SETTINGS_KEY)
-    if setting:
-        try:
-            cfg = json.loads(setting.value)
-        except Exception:
-            cfg = {}
-    else:
-        cfg = {}
-
+    cfg = await load_config_dict(db)  # 손상된 설정이면 덮어쓰지 않고 예외로 멈춘다
     existing: List[dict] = cfg.get("exceptions", {}).get("duplicate_policies", [])
 
     # (device_id, name) 키로 인덱싱, expires_at이 더 긴 것으로 교체
@@ -110,25 +88,6 @@ async def save_task15_exceptions_to_settings(
         else:
             merged[key] = entry
 
-    updated_list = list(merged.values())
-    if "exceptions" not in cfg:
-        cfg["exceptions"] = {}
-    cfg["exceptions"]["duplicate_policies"] = updated_list
-
-    value = json.dumps(cfg, ensure_ascii=False)
-    if setting:
-        await crud.settings.update_setting(
-            db=db, db_obj=setting,
-            obj_in=schemas.SettingsUpdate(value=value),
-        )
-    else:
-        await crud.settings.create_setting(
-            db,
-            schemas.SettingsCreate(
-                key=SETTINGS_KEY,
-                value=value,
-                description='정책 삭제 워크플로우 설정 (fpat.yaml 형식)',
-            ),
-        )
+    await update_section(db, ["exceptions", "duplicate_policies"], list(merged.values()), "Task 15 자동 반영")
 
     logger.info(f"Task 15 예외 {len(new_entries)}건 → Settings duplicate_policies 저장 완료")
