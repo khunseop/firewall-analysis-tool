@@ -2,12 +2,7 @@
 import datetime
 from typing import Any, List, Optional
 
-from urllib.parse import quote
-
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
-from fastapi.responses import Response
-from pydantic import BaseModel
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import crud, schemas
@@ -27,29 +22,6 @@ from app.services.analysis.tasks import (
 )
 
 router = APIRouter()
-
-
-class CheckReportRequest(BaseModel):
-    """비우면 전체 장비."""
-    device_ids: List[int] = []
-
-
-@router.post("/report")
-async def download_check_report(req: CheckReportRequest, db: AsyncSession = Depends(get_db)):
-    """정기 점검 보고서(엑셀): 장비마다 분석별 마지막 성공 결과를 모은다 — 분석을 다시 돌리지 않는다."""
-    from app.models.device import Device
-    from app.services.check_report import build_check_report
-
-    ids = req.device_ids or list((await db.execute(select(Device.id))).scalars().all())
-    if not ids:
-        raise HTTPException(status_code=400, detail="등록된 장비가 없습니다.")
-    content = await build_check_report(db, ids)
-    name = quote(f"방화벽_점검보고서_{datetime.datetime.now():%Y%m%d}.xlsx", safe="")
-    return Response(
-        content,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"},
-    )
 
 
 _TASK_TYPE_LABELS = {

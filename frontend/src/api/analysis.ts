@@ -1,4 +1,4 @@
-import { apiClient, downloadBlobPost } from './client'
+import { apiClient } from './client'
 
 export interface AnalysisTask {
   id: number
@@ -175,9 +175,4 @@ export const getAnalysisTaskResultOrNull = async (taskId: number): Promise<Analy
 export const deleteAnalysisTask = async (taskId: number): Promise<{ msg: string }> => {
   const res = await apiClient.delete<{ msg: string }>(`/analysis/tasks/${taskId}`)
   return res.data
-}
-
-/** 정기 점검 보고서(엑셀) — 장비마다 분석별 마지막 성공 결과를 모은다. 장비를 비우면 전체. */
-export const downloadCheckReport = async (deviceIds: number[] = []): Promise<void> => {
-  await downloadBlobPost('/api/v1/analysis/report', { device_ids: deviceIds }, '방화벽_점검보고서.xlsx')
 }
