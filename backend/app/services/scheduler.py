@@ -1,6 +1,6 @@
 import logging
 import asyncio
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional, Set, Tuple
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -10,9 +10,30 @@ from app.db.session import SessionLocal
 from app import crud
 from app.services.sync.tasks import run_sync_all_orchestrator
 from app.services.audit_log import log_activity
-from app.services.change_summary import run_daily_change_summary
+from app.services.change_summary import load_change_summary_schedule, run_daily_change_summary
 
 logger = logging.getLogger(__name__)
+
+CHANGE_SUMMARY_JOB_ID = "daily_change_summary"
+
+
+def apply_change_summary_job(scheduler: AsyncIOScheduler, when: Optional[Tuple[int, int]]) -> None:
+    """when=(시, 분)이면 매일 그 시각에 변경 요약 알림을 등록(기존 작업 교체), None이면 작업을 뺀다."""
+    if when is None:
+        if scheduler.get_job(CHANGE_SUMMARY_JOB_ID):
+            scheduler.remove_job(CHANGE_SUMMARY_JOB_ID)
+        logger.info("Daily change summary disabled")
+        return
+    hour, minute = when
+    scheduler.add_job(
+        run_daily_change_summary,
+        CronTrigger(hour=hour, minute=minute, timezone=ZoneInfo("Asia/Seoul")),
+        id=CHANGE_SUMMARY_JOB_ID,
+        name="정책 변경 요약 알림",
+        replace_existing=True,
+    )
+    logger.info(f"Daily change summary scheduled at {hour:02d}:{minute:02d}")
+
 
 class SyncScheduler:
     """동기화 스케줄러 관리 클래스"""
@@ -37,14 +58,6 @@ class SyncScheduler:
                 replace_existing=True,
             )
             logger.info("Notification log cleanup job scheduled (daily at midnight)")
-            # 매일 아침 지난 24시간 정책 변경 요약 알림
-            self.scheduler.add_job(
-                run_daily_change_summary,
-                CronTrigger(hour=8, minute=50, timezone=ZoneInfo("Asia/Seoul")),
-                id="daily_change_summary",
-                name="정책 변경 요약 알림",
-                replace_existing=True,
-            )
     
     def stop(self):
         """스케줄러 중지"""
@@ -54,8 +67,17 @@ class SyncScheduler:
             self.job_ids.clear()
             logger.info("Sync scheduler stopped")
     
+    async def apply_change_summary(self):
+        """설정(change_summary_enabled/time)에 맞춰 정책 변경 요약 알림 작업을 등록하거나 뺀다."""
+        if self.scheduler is None:
+            return
+        async with SessionLocal() as db:
+            when = await load_change_summary_schedule(db)
+        apply_change_summary_job(self.scheduler, when)
+
     async def load_schedules(self):
         """DB에서 활성화된 스케줄을 로드하여 스케줄러에 등록"""
+        await self.apply_change_summary()
         async with SessionLocal() as db:
             schedules = await crud.sync_schedule.get_enabled_sync_schedules(db)
             for schedule in schedules:

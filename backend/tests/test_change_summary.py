@@ -67,3 +67,43 @@ def test_title_mixes_changed_and_first_sync():
 
 def test_no_changes_no_summary():
     assert _run([C(1, "policies", "hit_date_updated", 1), C(1, "policies", "created", 30)]) is None
+
+
+def test_change_summary_schedule_parsing():
+    from app.services.change_summary import parse_change_summary_schedule
+
+    assert parse_change_summary_schedule(None, None) == (8, 50)  # 설정이 없으면 기본 켜짐 08:50
+    assert parse_change_summary_schedule("true", "07:05") == (7, 5)
+    assert parse_change_summary_schedule("false", "07:05") is None
+    assert parse_change_summary_schedule("true", "잘못된값") == (8, 50)  # 깨진 값이면 기본 시각
+
+
+def test_change_summary_setting_validation():
+    from app.services.change_summary import validate_change_summary_setting
+
+    assert validate_change_summary_setting("change_summary_time", "23:59") is None
+    assert validate_change_summary_setting("change_summary_time", "24:00")
+    assert validate_change_summary_setting("change_summary_time", "8:50")
+    assert validate_change_summary_setting("change_summary_enabled", "true") is None
+    assert validate_change_summary_setting("change_summary_enabled", "yes")
+    assert validate_change_summary_setting("sync_parallel_limit", "anything") is None
+
+
+def test_apply_change_summary_schedule_adds_and_removes_job():
+    from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
+    from app.services.scheduler import apply_change_summary_job
+
+    async def main():
+        sched = AsyncIOScheduler()
+        sched.start(paused=True)
+        apply_change_summary_job(sched, (7, 5))
+        job = sched.get_job("daily_change_summary")
+        assert job is not None
+        assert str(job.trigger.fields[5]) == "7" and str(job.trigger.fields[6]) == "5"
+        apply_change_summary_job(sched, None)
+        assert sched.get_job("daily_change_summary") is None
+        apply_change_summary_job(sched, None)  # 없는 상태에서 꺼도 오류 없음
+        sched.shutdown(wait=False)
+
+    asyncio.run(main())

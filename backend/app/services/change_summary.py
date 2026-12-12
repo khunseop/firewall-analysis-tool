@@ -5,9 +5,10 @@
 첫 동기화로 보고, 수집한 건수만 따로 적는다(전부 '추가'로 세면 요약이 의미 없어진다).
 """
 import logging
+import re
 from collections import defaultdict
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import Optional, Tuple
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +21,37 @@ logger = logging.getLogger(__name__)
 
 _ACTIONS = ("created", "updated", "deleted")
 _ACTION_LABEL = {"created": "추가", "updated": "수정", "deleted": "삭제"}
+
+
+ENABLED_KEY = "change_summary_enabled"
+TIME_KEY = "change_summary_time"
+DEFAULT_TIME = (8, 50)
+_TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+
+
+def parse_change_summary_schedule(enabled: Optional[str], time_value: Optional[str]) -> Optional[Tuple[int, int]]:
+    """설정값 → 보낼 시각 (시, 분). 꺼져 있으면 None. 설정이 없거나 시각이 깨졌으면 기본 08:50."""
+    if (enabled or "true").strip().lower() == "false":
+        return None
+    m = _TIME_RE.match((time_value or "").strip())
+    return (int(m.group(1)), int(m.group(2))) if m else DEFAULT_TIME
+
+
+def validate_change_summary_setting(key: str, value: str) -> Optional[str]:
+    """변경 요약 설정값이 잘못됐으면 오류 문구, 괜찮거나 다른 설정이면 None."""
+    if key == TIME_KEY and not _TIME_RE.match(value.strip()):
+        return "시각은 00:00~23:59 사이의 HH:MM 형식으로 입력하세요."
+    if key == ENABLED_KEY and value.strip().lower() not in ("true", "false"):
+        return "true 또는 false만 쓸 수 있습니다."
+    return None
+
+
+async def load_change_summary_schedule(db: AsyncSession) -> Optional[Tuple[int, int]]:
+    from app import crud
+
+    enabled = await crud.settings.get_setting(db, ENABLED_KEY)
+    time_value = await crud.settings.get_setting(db, TIME_KEY)
+    return parse_change_summary_schedule(enabled.value if enabled else None, time_value.value if time_value else None)
 
 
 async def build_change_summary(db: AsyncSession, since: datetime, until: datetime) -> Optional[dict]:

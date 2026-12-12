@@ -51,6 +51,11 @@ async def update_setting(
     db: AsyncSession = Depends(get_db),
 ):
     """설정 업데이트 (없으면 생성)"""
+    from app.services.change_summary import ENABLED_KEY, TIME_KEY, validate_change_summary_setting
+
+    error = validate_change_summary_setting(key, setting_in.value or "")
+    if error:
+        raise HTTPException(status_code=422, detail=error)
     setting = await crud.settings.get_setting(db, key=key)
     if setting is None:
         setting_create = schemas.SettingsCreate(
@@ -62,6 +67,8 @@ async def update_setting(
         if key == "sync_parallel_limit":
             from app.services.sync.tasks import reset_sync_semaphore
             await reset_sync_semaphore()
+        if key in (ENABLED_KEY, TIME_KEY):
+            await _apply_change_summary()
         return created_setting
 
     updated_setting = await crud.settings.update_setting(
@@ -70,7 +77,15 @@ async def update_setting(
     if key == "sync_parallel_limit":
         from app.services.sync.tasks import reset_sync_semaphore
         await reset_sync_semaphore()
+    if key in (ENABLED_KEY, TIME_KEY):
+        await _apply_change_summary()
     return updated_setting
+
+
+async def _apply_change_summary():
+    """변경 요약 알림 설정을 저장하면 재시작 없이 바로 스케줄에 반영한다."""
+    from app.services.scheduler import sync_scheduler
+    await sync_scheduler.apply_change_summary()
 
 
 # ──────────────────────────────────────────────
