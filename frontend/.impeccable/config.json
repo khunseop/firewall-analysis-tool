@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "src/components/pages/SettingsPage.tsx"
+        ],
+        "createdAt": "2026-12-11T13:47:40.259Z",
+        "reason": "Claude triage: L91 is the selected-tab underline (border-b-2) of a tablist; rounded-t only shapes the focus ring, not a card accent stripe"
+      }
+    ]
+  }
+}
