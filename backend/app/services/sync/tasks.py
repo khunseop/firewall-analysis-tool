@@ -513,6 +513,13 @@ def describe_sync_failure(last_step: Optional[str], error: BaseException) -> str
     return f"{last_step} 실패: {reason}" if last_step else f"실패: {reason}"
 
 
+def should_collect_nat(device, collector) -> bool:
+    """장비 설정에서 NAT 수집을 켰고, 벤더 수집기가 NAT 수집을 지원할 때만 True."""
+    if not getattr(device, "collect_nat_rules", False):
+        return False
+    return type(collector).export_nat_rules is not FirewallInterface.export_nat_rules
+
+
 async def _update_status(device_id: int, step: str, status: str = "in_progress") -> models.Device | None:
     """장비 동기화 상태를 갱신하고 최신 device 객체를 반환합니다 (장비가 없으면 None)."""
     async with SessionLocal() as db:
@@ -784,9 +791,9 @@ async def run_sync_all_orchestrator(device_id: int) -> None:
                 # 상태 업데이트: 각 단계 완료
                 device = await _update_status(device_id, completed_msg_map.get(data_type, f"{data_type} 수집 완료"))
 
-            # 4-1. NAT 정책 수집 (지원 벤더만). 실패해도 동기화는 계속하고 기존 NAT 목록을 유지한다.
+            # 4-1. NAT 정책 수집 (장비 설정에서 켠 장비 + 지원 벤더만). 실패해도 동기화는 계속하고 기존 NAT 목록을 유지한다.
             nat_rules = None
-            if type(collector).export_nat_rules is not FirewallInterface.export_nat_rules:
+            if should_collect_nat(device, collector):
                 device = await _update_status(device_id, "NAT 정책 수집 중")
                 try:
                     nat_rules = await loop.run_in_executor(IO_EXECUTOR, collector.export_nat_rules)

@@ -111,7 +111,8 @@ export function buildColumnDefs(onShowDetail: (device: Device) => void, hidden: 
       <div className="flex gap-1 flex-wrap items-center">
         {p.data?.collect_last_hit_date && <span className="inline-flex px-1.5 py-0.5 rounded text-10 font-bold bg-status-ok-bg text-status-ok border border-status-ok-line">히트수집</span>}
         {p.data?.use_ssh_for_last_hit_date && <span className="inline-flex px-1.5 py-0.5 rounded text-10 font-bold bg-blue-50 text-blue-700 border border-blue-100">SSH</span>}
-        {!p.data?.collect_last_hit_date && !p.data?.use_ssh_for_last_hit_date && <span className="text-xs text-ds-on-surface-muted">—</span>}
+        {p.data?.collect_nat_rules && <span className="inline-flex px-1.5 py-0.5 rounded text-10 font-bold bg-blue-50 text-blue-700 border border-blue-100">NAT</span>}
+        {!p.data?.collect_last_hit_date && !p.data?.use_ssh_for_last_hit_date && !p.data?.collect_nat_rules && <span className="text-xs text-ds-on-surface-muted">—</span>}
       </div>
     ),
   },

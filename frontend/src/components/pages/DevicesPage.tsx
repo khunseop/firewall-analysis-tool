@@ -636,6 +636,7 @@ export function DevicesPage() {
           model_manual: editTarget.model_manual,
           group: editTarget.group ?? '', description: editTarget.description ?? '',
           collect_last_hit_date: editTarget.collect_last_hit_date,
+          collect_nat_rules: editTarget.collect_nat_rules ?? false,
           use_ssh_for_last_hit_date: editTarget.use_ssh_for_last_hit_date,
           ssh_hit_command_mode: toSshHitCommandChoice(editTarget.ssh_hit_command_mode),
           ssh_hit_timeout: editTarget.ssh_hit_timeout?.toString() ?? '',

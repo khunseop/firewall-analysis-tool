@@ -52,6 +52,7 @@ export interface DeviceFormData {
   name: string; ip_address: string; vendor: string; username: string
   password: string; password_confirm: string; ha_peer_ip: string
   model: string; model_manual: boolean; group: string; description: string; collect_last_hit_date: boolean
+  collect_nat_rules: boolean
   use_ssh_for_last_hit_date: boolean
   ssh_hit_command_mode: SshHitCommandChoice
   ssh_hit_timeout: string
@@ -70,7 +71,7 @@ export interface DeviceFormData {
 
 export const DEFAULT_FORM: DeviceFormData = {
   name: '', ip_address: '', vendor: 'paloalto', username: '', password: '', password_confirm: '',
-  ha_peer_ip: '', model: '', model_manual: false, group: '', description: '', collect_last_hit_date: true, use_ssh_for_last_hit_date: false, ssh_hit_command_mode: 'auto', ssh_hit_timeout: '',
+  ha_peer_ip: '', model: '', model_manual: false, group: '', description: '', collect_last_hit_date: true, collect_nat_rules: false, use_ssh_for_last_hit_date: false, ssh_hit_command_mode: 'auto', ssh_hit_timeout: '',
   hostname: '', hostname_manual: false, uptime: '',
   multi_vsys: '', multi_vsys_manual: false,
   serial_number: '', serial_number_manual: false,
@@ -83,3 +84,6 @@ export const DEFAULT_FORM: DeviceFormData = {
   service_threshold: '', service_threshold_manual: false,
   service_group_threshold: '', service_group_threshold_manual: false,
 }
+
+/** NAT 정책 수집을 지원하는 벤더 (백엔드 수집기가 export_nat_rules를 구현한 벤더) */
+export const NAT_VENDORS = new Set(['paloalto', 'mock'])

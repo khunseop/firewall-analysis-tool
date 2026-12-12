@@ -17,6 +17,7 @@ import { useExportAction } from '@/hooks/useExportAction'
 import { errorMessage } from '@/lib/errorMessage'
 import { rowIdFromId } from '@/lib/utils'
 import { useDeviceStore } from '@/store/deviceStore'
+import { NAT_VENDORS } from './devices/constants'
 
 interface NatRule {
   id: number
@@ -106,9 +107,13 @@ export function NatPage() {
     }))
   }, [query.data, devices])
 
-  const noNatVendors = useMemo(() => {
+  const { noNatVendors, natOff } = useMemo(() => {
     const picked = devices.filter((d) => deviceIds.includes(d.id))
-    return picked.filter((d) => d.vendor !== 'paloalto' && d.vendor !== 'mock').length
+    const supported = picked.filter((d) => NAT_VENDORS.has(d.vendor))
+    return {
+      noNatVendors: picked.length - supported.length,
+      natOff: supported.filter((d) => !d.collect_nat_rules).length,
+    }
   }, [devices, deviceIds])
 
   const handleExport = () => exporter.run(async () => {
@@ -161,6 +166,11 @@ export function NatPage() {
               {noNatVendors > 0 && (
                 <span className="text-11 text-ds-on-surface-muted">
                   고른 장비 중 {noNatVendors}대는 NAT 수집을 지원하지 않는 벤더라 비어 있습니다.
+                </span>
+              )}
+              {natOff > 0 && (
+                <span className="text-11 text-ds-on-surface-muted">
+                  {natOff}대는 장비 설정에서 'NAT 정책 수집'이 꺼져 있어 동기화 때 NAT를 수집하지 않습니다.
                 </span>
               )}
             </div>

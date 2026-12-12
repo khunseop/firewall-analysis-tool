@@ -23,6 +23,7 @@
 | `ssh_hit_command_mode` | `VARCHAR` | `NULLABLE` | SSH 히트 수집 명령 버전 (`vsys_all`, `vsys_name`). NULL이면 OS 버전으로 자동 판단 (동기화·미사용 NG 분석에 적용) |
 | `ssh_hit_timeout` | `INTEGER` | `NULLABLE` | SSH 히트 수집 명령 응답 대기 시간(초, 30~21600). NULL이면 기본 3600초 (동기화에만 적용) |
 | `collect_last_hit_date` | `BOOLEAN` | `DEFAULT False` | Last Hit Date 수집 활성화 여부 |
+| `collect_nat_rules` | `BOOLEAN` | `DEFAULT False` | NAT 정책 수집 여부 (켠 장비만 동기화 때 `nat_rules` 갱신) |
 | `group` | `VARCHAR` | `NULLABLE` | 장비 그룹 (예: 서울DC, 부산DR) |
 | `model` | `VARCHAR` | `NULLABLE` | 장비 모델명 |
 | `last_sync_at` | `DATETIME` | `NULLABLE` | 마지막 동기화 완료 시간 |

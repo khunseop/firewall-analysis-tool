@@ -14,6 +14,7 @@ class DeviceBase(BaseModel):
     ssh_hit_command_mode: Optional[Literal["vsys_all", "vsys_name"]] = None
     ssh_hit_timeout: Optional[int] = Field(default=None, ge=30, le=21600)
     collect_last_hit_date: Optional[bool] = True
+    collect_nat_rules: Optional[bool] = False
     model: Optional[str] = None
     model_manual: Optional[bool] = False
     group: Optional[str] = None
@@ -69,6 +70,7 @@ class DeviceUpdate(BaseModel):
     ssh_hit_command_mode: Optional[Literal["vsys_all", "vsys_name"]] = None
     ssh_hit_timeout: Optional[int] = Field(default=None, ge=30, le=21600)
     collect_last_hit_date: Optional[bool] = None
+    collect_nat_rules: Optional[bool] = None
     model: Optional[str] = None
     model_manual: Optional[bool] = None
     group: Optional[str] = None

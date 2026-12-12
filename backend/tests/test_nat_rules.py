@@ -96,3 +96,26 @@ def test_replace_nat_rules_swaps_whole_device_list():
         finally:
             await engine.dispose()
     assert asyncio.run(main()) == [(2, "outbound-snat"), (1, "web-dnat")]
+
+
+def test_should_collect_nat_requires_device_setting_and_vendor_support():
+    from types import SimpleNamespace
+
+    from app.services.firewall.interface import FirewallInterface
+    from app.services.sync.tasks import should_collect_nat
+
+    class Supported:
+        def export_nat_rules(self):
+            return []
+
+    class Unsupported:
+        export_nat_rules = FirewallInterface.export_nat_rules
+
+    on = SimpleNamespace(collect_nat_rules=True)
+    off = SimpleNamespace(collect_nat_rules=False)
+    unset = SimpleNamespace(collect_nat_rules=None)
+
+    assert should_collect_nat(on, Supported()) is True
+    assert should_collect_nat(off, Supported()) is False
+    assert should_collect_nat(unset, Supported()) is False
+    assert should_collect_nat(on, Unsupported()) is False

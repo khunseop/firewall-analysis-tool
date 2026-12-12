@@ -10,6 +10,7 @@ export interface Device {
   ssh_hit_command_mode: 'vsys_all' | 'vsys_name' | null
   ssh_hit_timeout: number | null
   collect_last_hit_date: boolean
+  collect_nat_rules: boolean
   model: string | null
   model_manual: boolean
   group: string | null
@@ -66,6 +67,7 @@ export interface DeviceCreate {
   ssh_hit_command_mode?: 'vsys_all' | 'vsys_name' | null
   ssh_hit_timeout?: number | null
   collect_last_hit_date?: boolean
+  collect_nat_rules?: boolean
   model?: string
   model_manual?: boolean
   group?: string
@@ -112,6 +114,7 @@ export interface DeviceUpdate {
   ssh_hit_command_mode?: 'vsys_all' | 'vsys_name' | null
   ssh_hit_timeout?: number | null
   collect_last_hit_date?: boolean
+  collect_nat_rules?: boolean
   model?: string
   model_manual?: boolean
   group?: string

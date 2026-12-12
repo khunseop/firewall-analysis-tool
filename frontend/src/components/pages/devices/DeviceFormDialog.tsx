@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
-import { VENDOR_OPTIONS, DEFAULT_FORM, SSH_HIT_COMMAND_OPTIONS, type DeviceFormData, type SshHitCommandChoice } from './constants'
+import { VENDOR_OPTIONS, DEFAULT_FORM, SSH_HIT_COMMAND_OPTIONS, NAT_VENDORS, type DeviceFormData, type SshHitCommandChoice } from './constants'
 
 /** IPv4(옥텟 0~255), IPv6, 호스트명을 허용한다 — 공백·특수문자가 섞인 값은 저장 전에 걸러낸다. */
 function isValidHost(value: string): boolean {
@@ -200,6 +200,12 @@ export function DeviceFormDialog({ open, onClose, initial, onSubmit, isPending }
                   <Checkbox checked={form.use_ssh_for_last_hit_date} onCheckedChange={(v) => set('use_ssh_for_last_hit_date', !!v)} />
                   SSH로 최근 사용일 수집
                 </label>
+                {NAT_VENDORS.has(form.vendor) && (
+                  <label className="flex items-center gap-2 text-sm cursor-pointer text-ds-on-surface-variant">
+                    <Checkbox checked={form.collect_nat_rules} onCheckedChange={(v) => set('collect_nat_rules', !!v)} />
+                    NAT 정책 수집
+                  </label>
+                )}
               </div>
               {form.use_ssh_for_last_hit_date && (
                 <div className="space-y-1">
