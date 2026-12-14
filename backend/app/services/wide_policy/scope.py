@@ -93,6 +93,6 @@ def out_of_scope_reason(flow: Flow, scope: PolicyScope) -> Optional[str]:
         return "존 범위 밖"
     if scope.to_zones is not None and flow.dst_zone and flow.dst_zone not in scope.to_zones:
         return "존 범위 밖"
-    if scope.applications is not None and flow.application and flow.application.lower() not in scope.applications:
+    if scope.applications is not None and flow.application.lower() not in scope.applications:
         return "애플리케이션 범위 밖(그룹·필터 소속인지 확인 필요)"
     return None

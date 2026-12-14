@@ -88,7 +88,7 @@ def test_application_not_in_list_is_out_of_scope():
     s = _scope(application="ssl,web-browsing")
     assert out_of_scope_reason(_flow(app="ssh"), s).startswith("애플리케이션 범위 밖")
     assert out_of_scope_reason(_flow(app="ssl"), s) is None
-    assert out_of_scope_reason(_flow(app=""), s) is None
+    assert out_of_scope_reason(_flow(app=""), s) == "애플리케이션 범위 밖(그룹·필터 소속인지 확인 필요)"
 
 
 def test_application_any_is_none():
