@@ -53,6 +53,11 @@ async def update_setting(
     """설정 업데이트 (없으면 생성)"""
     from app.services.change_summary import ENABLED_KEY, TIME_KEY, validate_change_summary_setting
 
+    from app.services.ip_access import ENABLED_KEY as IP_ACL_KEY
+
+    if key == IP_ACL_KEY:
+        # 접속 IP 제한은 잠김 방지 검사와 관리자 확인이 있는 /access-control에서만 바꾼다
+        raise HTTPException(status_code=403, detail="접속 IP 제한은 설정 > 접속 제한 탭(관리자)에서만 바꿀 수 있습니다.")
     error = validate_change_summary_setting(key, setting_in.value or "")
     if error:
         raise HTTPException(status_code=422, detail=error)

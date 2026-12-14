@@ -314,8 +314,21 @@
 ### `settings` Table (애플리케이션 설정)
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `key` | `VARCHAR` | `PRIMARY KEY` | 설정 키 (예: sync_parallel_limit, notification_log_retention_days, risky_ports, policy_builder_defaults) |
+| `key` | `VARCHAR` | `PRIMARY KEY` | 설정 키 (예: sync_parallel_limit, notification_log_retention_days, risky_ports, policy_builder_defaults, change_summary_enabled/time, ip_acl_enabled) |
 | `value` | `VARCHAR` | `NOT NULL` | 설정 값 |
+
+`ip_acl_enabled`는 일반 설정 API(`PUT /settings/{key}`)로 바꿀 수 없고, 잠김 방지 검사가 있는 `PUT /access-control`(관리자)로만 바꾼다.
+
+### `ip_access_rules` Table (접속 IP 허용 목록)
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | `INTEGER` | `PRIMARY KEY` | 식별자 |
+| `cidr` | `VARCHAR` | `NOT NULL, UNIQUE` | 정규화된 대역 (예: `10.1.2.3/32`, `10.1.0.0/16`, `2001:db8::/32`) |
+| `description` | `VARCHAR` | | 설명 |
+| `created_by` | `VARCHAR` | | 처음 등록한 계정 |
+| `created_at` | `DATETIME` | `NOT NULL` | 처음 등록한 시각 (KST) |
+
+`settings.ip_acl_enabled`가 `true`일 때만 적용. 저장할 때 목록 전체를 바꾸며, 그대로 남는 줄은 `created_by`/`created_at`을 유지한다.
 
 ### `sync_schedules` Table (동기화 스케줄)
 | Column | Type | Constraints | Description |

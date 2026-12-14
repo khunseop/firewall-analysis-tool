@@ -77,6 +77,7 @@ ORM Models     (backend/app/models/)  ──►  SQLite fat.db (via Alembic)
 | 공용 CRUD | `app/crud/base.py` | 장비 스코프 객체(NetworkObject/Group, Service/Group) 4종의 공통 CRUD 제네릭. 각 `crud_*` 모듈은 얇은 래퍼 |
 | 전용 스레드 풀 | `app/core/executors.py` | `IO_EXECUTOR`(수집 SSH/API, 8) / `CPU_EXECUTOR`(분석 연산, 2) — 기본 풀 공유로 인한 상호 굶김 방지 |
 | 스케줄러 | `app/services/scheduler.py` | APScheduler. 스케줄은 `sync_schedules` 테이블에 영속 저장 |
+| 접속 IP 제한 | `app/services/ip_access.py` | 가장 바깥 ASGI 미들웨어 `IpAccessMiddleware`가 http·websocket을 인증보다 먼저 검사. 허용 목록은 `ip_access_rules`, 켜짐은 settings `ip_acl_enabled`(기본 꺼짐), 판정은 메모리 `state`(저장 API가 즉시 갱신). `scope["client"]` IP만 보고 X-Forwarded-For는 무시 — Vite·리버스 프록시를 거치면 모두 127.0.0.1로 보여 무력함. 127.0.0.1/::1은 항상 허용. 설정은 관리자 전용 `/access-control`만(잠김 방지 422) |
 | WebSocket 매니저 | `app/services/websocket_manager.py` | 동기화·분석 진행 상태를 모든 클라이언트에 브로드캐스트. 인증은 `access_token` 쿠키 (쿼리 토큰은 폴백) |
 
 ### 프론트엔드 구조

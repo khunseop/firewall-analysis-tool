@@ -1,31 +1,41 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { GeneralSettings } from './settings/GeneralSettings'
 import { RiskyPortsSettings } from './settings/RiskyPortsSettings'
 import { AccountSettings } from './settings/AccountSettings'
 import { LogSettings } from './settings/LogSettings'
 import { DeletionWorkflowSettings } from './settings/DeletionWorkflowSettings'
 import { PolicyDefaultsSettings } from './settings/PolicyDefaultsSettings'
+import { AccessControlSettings } from './settings/AccessControlSettings'
+import { getMe } from '@/api/users'
+import { queryKeys } from '@/api/queryKeys'
 import { SettingsDirtyContext } from './settings/dirtyContext'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
 
-type Tab = 'general' | 'risky_ports' | 'policy_defaults' | 'accounts' | 'log' | 'deletion_workflow'
+type Tab = 'general' | 'risky_ports' | 'policy_defaults' | 'accounts' | 'access_control' | 'log' | 'deletion_workflow'
 
-const TABS: { key: Tab; label: string }[] = [
+const ALL_TABS: { key: Tab; label: string; adminOnly?: boolean }[] = [
   { key: 'general',            label: '일반 설정' },
   { key: 'risky_ports',        label: '위험 포트' },
   { key: 'policy_defaults',    label: '정책 생성 기본값' },
   { key: 'accounts',           label: '계정 관리' },
+  { key: 'access_control',     label: '접속 제한', adminOnly: true },
   { key: 'log',                label: '데이터 관리' },
   { key: 'deletion_workflow',  label: '삭제 워크플로우' },
 ]
 
 export function SettingsPage() {
+  // 관리자 전용 탭(접속 제한)은 관리자에게만 보인다 — 서버도 관리자만 허용한다
+  const { data: me } = useQuery({ queryKey: queryKeys.me, queryFn: getMe, staleTime: 5 * 60_000 })
+  const TABS = useMemo(() => ALL_TABS.filter((t) => !t.adminOnly || me?.is_admin), [me?.is_admin])
   // ?tab=deletion_workflow처럼 다른 화면(대시보드 할 일)에서 탭을 지정해 들어올 수 있다
-  const [activeTab, setActiveTab] = useState<Tab>(() => {
+  const [requestedTab, setActiveTab] = useState<Tab>(() => {
     const requested = new URLSearchParams(window.location.search).get('tab')
-    return TABS.some((t) => t.key === requested) ? (requested as Tab) : 'general'
+    return ALL_TABS.some((t) => t.key === requested) ? (requested as Tab) : 'general'
   })
+  // 볼 수 없는 탭(관리자 전용)을 요청했으면 일반 설정을 보여준다
+  const activeTab: Tab = TABS.some((t) => t.key === requestedTab) ? requestedTab : 'general'
   const { confirm, ConfirmDialogElement } = useConfirm()
   const dirtyRef = useRef(false)
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({})
@@ -104,6 +114,7 @@ export function SettingsPage() {
             {activeTab === 'risky_ports'       && <RiskyPortsSettings />}
             {activeTab === 'policy_defaults'   && <PolicyDefaultsSettings />}
             {activeTab === 'accounts'          && <AccountSettings />}
+            {activeTab === 'access_control'    && me?.is_admin && <AccessControlSettings />}
             {activeTab === 'log'               && <LogSettings />}
             {activeTab === 'deletion_workflow' && <DeletionWorkflowSettings />}
           </SettingsDirtyContext.Provider>

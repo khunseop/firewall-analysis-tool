@@ -228,3 +228,7 @@ fat.bundle
 dist.zip
 fat.zip
 scp_config.bat
+
+# 로컬 전용 파일, 날짜 붙인 DB 백업
+*_local.py
+backend/fat.db.*.bak*

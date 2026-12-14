@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 480  # 8 hours
     ENVIRONMENT: str = "development"  # "production"일 때 /docs, /redoc, OpenAPI 스키마 비활성화
+    IP_ACL_DISABLED: bool = False
 
     model_config = SettingsConfigDict(env_file=str(ENV_PATH))
 

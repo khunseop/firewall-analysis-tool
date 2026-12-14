@@ -20,6 +20,7 @@ from app.core.auth import decode_token
 from app.core.config import settings
 from app.core.logging_config import setup_logging
 from app.services.scheduler import sync_scheduler
+from app.services.ip_access import IpAccessMiddleware, load_state_on_startup
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -102,6 +103,7 @@ async def _recover_orphaned_export_tasks() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    await load_state_on_startup()
     await _recover_orphaned_export_tasks()
     from app.db.session import SessionLocal
     from app.services.startup_recovery import recover_interrupted_work
@@ -131,6 +133,8 @@ app = FastAPI(
 )
 
 app.add_middleware(AuthMiddleware)
+# 나중에 등록한 미들웨어가 바깥 — 접속 IP 제한은 인증보다 먼저 검사한다
+app.add_middleware(IpAccessMiddleware)
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 

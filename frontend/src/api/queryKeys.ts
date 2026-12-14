@@ -64,6 +64,8 @@ export const queryKeys = {
   settings: ['settings'] as const,
   systemDashboardUrl: ['settings', 'system-dashboard-url'] as const,
   users: ['users'] as const,
+  me: ['auth', 'me'] as const,
+  accessControl: ['access-control'] as const,
   notifications: (tab: string, search: string, dateFrom: string, dateTo: string) =>
     ['notifications', tab, search, dateFrom, dateTo] as const,
   /** 상단 메뉴의 새 알림 표시용 — 가장 최근 작업 알림 1건 */

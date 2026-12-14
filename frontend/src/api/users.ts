@@ -14,6 +14,12 @@ export interface UserCreate {
   is_admin?: boolean
 }
 
+/** 지금 로그인한 계정 (관리자 여부 확인용) */
+export const getMe = async (): Promise<User> => {
+  const res = await apiClient.get<User>('/auth/me')
+  return res.data
+}
+
 export const getUsers = async (): Promise<User[]> => {
   const res = await apiClient.get<User[]>('/users/')
   return res.data

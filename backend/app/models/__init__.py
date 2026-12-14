@@ -16,3 +16,4 @@ from .analysis_project import AnalysisProject, AnalysisProjectFile
 from .pending_policy_change import PendingPolicyChange
 from .export_task import ExportTask
 from .nat_rule import NatRule
+from .ip_access_rule import IpAccessRule
