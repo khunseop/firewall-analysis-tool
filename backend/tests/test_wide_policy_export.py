@@ -136,3 +136,13 @@ def test_excel_truncates_over_cap(monkeypatch):
 def test_excel_illegal_chars_sanitized():
     c = replace(C1, name="a\x01b")
     excel(rows=paste_rows([c], SCOPE, ""), candidates=[c])
+
+
+def test_excel_text_cells_are_never_formulas():
+    f = F1._replace(application="=1+1")
+    scope = PolicyScope(rule_name="Wide_Rule_A", user="@SUM(A1)", log_setting="default")
+    wb = excel(rows=paste_rows([C1], scope, ""), flows=[f])
+    user = wb["분석정책"].cell(row=2, column=6)
+    app = wb["통신-정책 대응"].cell(row=2, column=5)
+    assert (user.value, user.data_type) == ("@SUM(A1)", "s")
+    assert (app.value, app.data_type) == ("=1+1", "s")

@@ -2,6 +2,7 @@
 import io
 
 from openpyxl import Workbook
+from openpyxl.cell import WriteOnlyCell
 
 from app.core.excel_safe import excel_safe
 from app.services.wide_policy.ipnum import int_to_ip
@@ -44,13 +45,23 @@ def paste_text(rows: list[list[str]]) -> str:
     return "\n".join("\t".join(r) for r in [PASTE_HEADER, *rows])
 
 
+def _cell(ws, v):
+    v = excel_safe(v)
+    if isinstance(v, str):
+        # 수식으로 해석되지 않도록 항상 문자열 셀로 쓴다(값은 그대로).
+        cell = WriteOnlyCell(ws, value=v)
+        cell.data_type = "s"
+        return cell
+    return v
+
+
 def _write_sheet(wb: Workbook, title: str, header: list[str], data: list[list]) -> None:
     ws = wb.create_sheet(title)
-    ws.append([excel_safe(h) for h in header])
+    ws.append([_cell(ws, h) for h in header])
     for row in data[:MAX_SHEET_ROWS]:
-        ws.append([excel_safe(v) for v in row])
+        ws.append([_cell(ws, v) for v in row])
     if len(data) > MAX_SHEET_ROWS:
-        ws.append([f"이하 {len(data) - MAX_SHEET_ROWS}건 생략"])
+        ws.append([_cell(ws, f"이하 {len(data) - MAX_SHEET_ROWS}건 생략")])
 
 
 def _flow_cells(f: Flow) -> list:
