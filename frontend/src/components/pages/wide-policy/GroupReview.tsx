@@ -2,14 +2,17 @@ import { Info, Loader2, RefreshCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import type { GroupOption, WidePolicyResult } from '@/api/widePolicy'
+import type { WidePolicyCandidate, WidePolicyResult } from '@/api/widePolicy'
+
+/** 입력 중인 한도 값 — 숫자 칸은 문자열로 들고 있다가 부모가 범위를 확인한다 */
+export interface LimitsDraft { max_objects: string; max_split: string; auto_widen: boolean }
 
 interface Props {
   result: WidePolicyResult
   /** 기준정책의 rule 순번 — 모르면 null */
   baseSeq: number | null
-  options: Record<string, GroupOption>
-  onOptionChange: (key: string, option: GroupOption) => void
+  limits: LimitsDraft
+  onLimitsChange: (limits: LimitsDraft) => void
   dirty: boolean
   recalcBlockReason: string | null
   starting: boolean
@@ -33,7 +36,12 @@ function WidenSwitch({ checked, label, onChange }: { checked: boolean; label: st
   )
 }
 
-export function GroupReview({ result, baseSeq, options, onOptionChange, dirty, recalcBlockReason, starting, onRecalc }: Props) {
+const stageLabel = (c: WidePolicyCandidate) =>
+  c.prefix >= 32 ? '단일 IP' : c.prefix === 24 ? '/24' : `/${c.prefix} 넓힘`
+
+const rangeOk = (v: string, lo: number, hi: number) => /^\d+$/.test(v.trim()) && Number(v) >= lo && Number(v) <= hi
+
+export function GroupReview({ result, baseSeq, limits, onLimitsChange, dirty, recalcBlockReason, starting, onRecalc }: Props) {
   const s = result.summary
   const period = s.time_min ? `${s.time_min.slice(0, 10)}~${(s.time_max ?? s.time_min).slice(0, 10)}` : null
 
@@ -53,6 +61,38 @@ export function GroupReview({ result, baseSeq, options, onOptionChange, dirty, r
         </p>
       </div>
 
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
+        <label className="space-y-1">
+          <span className="block text-xs text-ds-on-surface-variant">정책당 객체 한도</span>
+          <Input
+            type="number" min={2} max={100000} step={1} inputMode="numeric" className="w-28"
+            value={limits.max_objects}
+            aria-invalid={!rangeOk(limits.max_objects, 2, 100000)}
+            onChange={(e) => onLimitsChange({ ...limits, max_objects: e.target.value })}
+          />
+          {!rangeOk(limits.max_objects, 2, 100000) && <span className="block text-xs text-status-warn">2~100000 사이 정수</span>}
+        </label>
+        <label className="space-y-1">
+          <span className="block text-xs text-ds-on-surface-variant">최대 분할</span>
+          <Input
+            type="number" min={1} max={20} step={1} inputMode="numeric" className="w-24"
+            value={limits.max_split}
+            aria-invalid={!rangeOk(limits.max_split, 1, 20)}
+            onChange={(e) => onLimitsChange({ ...limits, max_split: e.target.value })}
+          />
+          {!rangeOk(limits.max_split, 1, 20) && <span className="block text-xs text-status-warn">1~20 사이 정수</span>}
+        </label>
+        <div className="space-y-1">
+          <span className="block text-xs text-ds-on-surface-variant">필요하면 더 넓게</span>
+          <div className="flex h-8 items-center">
+            <WidenSwitch
+              checked={limits.auto_widen} label="필요하면 더 넓게"
+              onChange={(auto_widen) => onLimitsChange({ ...limits, auto_widen })}
+            />
+          </div>
+        </div>
+      </div>
+
       {result.candidates.length === 0 ? (
         <p className="text-13 text-ds-on-surface-variant">범위 안 통신이 없어 만들 정책이 없습니다.</p>
       ) : (
@@ -66,16 +106,15 @@ export function GroupReview({ result, baseSeq, options, onOptionChange, dirty, r
                 <th className="px-3 py-2 text-right font-semibold">통신 수</th>
                 <th className="px-3 py-2 text-right font-semibold">출발지 전→후</th>
                 <th className="px-3 py-2 text-right font-semibold">목적지 전→후</th>
-                <th className="px-3 py-2 text-center font-semibold" title="출발지·목적지를 더 넓은 대역으로 묶어 객체 수를 줄입니다">더 넓게(B)</th>
-                <th className="px-3 py-2 text-left font-semibold" title="더 넓게(B)를 켰을 때 출발지+목적지 객체 수가 이 값 이하가 되면 멈춥니다">목표 객체 수</th>
+                <th className="px-3 py-2 text-left font-semibold" title="주소를 어느 단계까지 묶었는지">축약</th>
+                <th className="px-3 py-2 text-left font-semibold" title="객체 한도에 맞춰 정책을 나눈 번호">분할</th>
               </tr>
             </thead>
             <tbody>
-              {result.candidates.map((c, i) => {
-                const opt = options[c.key] ?? { widen: false, target: null }
+              {result.candidates.map((c) => {
                 const zone = c.from_zone || c.to_zone ? `${c.from_zone || 'any'} → ${c.to_zone || 'any'}` : '-'
                 return (
-                  <tr key={`${c.key}-${i}`} className="border-t border-ds-outline-variant/20">
+                  <tr key={c.name} className="border-t border-ds-outline-variant/20">
                     <td className="px-3 py-1.5 break-all">{c.name}</td>
                     <td className="px-3 py-1.5">{c.group}</td>
                     <td className="px-3 py-1.5 text-xs">{zone}</td>
@@ -83,32 +122,10 @@ export function GroupReview({ result, baseSeq, options, onOptionChange, dirty, r
                     <td className="px-3 py-1.5 text-right tabular-nums">{n(c.src_before)} → {n(c.sources.length)}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums">{n(c.dst_before)} → {n(c.destinations.length)}</td>
                     <td className="px-3 py-1.5">
-                      <div className="flex justify-center">
-                        <WidenSwitch
-                          checked={opt.widen}
-                          label={`${c.name} 더 넓게`}
-                          onChange={(widen) => onOptionChange(c.key, { ...opt, widen })}
-                        />
-                      </div>
+                      {stageLabel(c)}
+                      {c.over_limit && <span className="ml-2 text-xs text-status-warn">객체 한도 초과</span>}
                     </td>
-                    <td className="px-3 py-1.5">
-                      <Input
-                        type="number"
-                        min={1}
-                        step={1}
-                        inputMode="numeric"
-                        value={opt.target ?? ''}
-                        disabled={!opt.widen}
-                        placeholder="없음"
-                        aria-label={`${c.name} 목표 객체 수`}
-                        className="w-24"
-                        onChange={(e) => {
-                          const v = e.target.value.trim()
-                          const num = Math.floor(Number(v))
-                          onOptionChange(c.key, { ...opt, target: v === '' || !Number.isFinite(num) || num < 1 ? null : num })
-                        }}
-                      />
-                    </td>
+                    <td className="px-3 py-1.5 tabular-nums">{c.parts > 1 ? `${c.part}/${c.parts}` : '-'}</td>
                   </tr>
                 )
               })}

@@ -12,16 +12,20 @@ export interface ColumnMapping {
   time: string | null
 }
 
-export interface GroupOption {
-  widen: boolean
-  target: number | null
+/** 정책당 객체 한도·최대 분할·자동 넓히기 (서버 범위: 2~100000 / 1~20) */
+export interface Limits {
+  max_objects: number
+  max_split: number
+  auto_widen: boolean
 }
+
+export const DEFAULT_LIMITS: Limits = { max_objects: 500, max_split: 5, auto_widen: true }
 
 export interface WidePolicyConfig {
   policy_id?: number
   mapping?: ColumnMapping
   log_period?: string
-  group_options?: Record<string, GroupOption>
+  limits?: Partial<Limits>
 }
 
 export interface WidePolicyProject {
@@ -79,6 +83,12 @@ export interface WidePolicyCandidate {
   src_before: number
   dst_before: number
   widened: boolean
+  /** 주소 축약 단계: 32 = 단일 IP, 24, 23..16 */
+  prefix: number
+  /** 분할 번호(1부터)와 전체 분할 수 */
+  part: number
+  parts: number
+  over_limit: boolean
   base_policy: string
 }
 
@@ -142,7 +152,7 @@ export const uploadWidePolicyCsv = async (id: number, file: File): Promise<CsvUp
 
 export const setWidePolicyOptions = async (
   id: number,
-  body: { mapping: ColumnMapping; log_period: string; group_options: Record<string, GroupOption> },
+  body: { mapping: ColumnMapping; log_period: string; limits: Limits },
 ): Promise<WidePolicyConfig> => (await apiClient.put<WidePolicyConfig>(`${base(id)}/options`, body)).data
 
 export const runWidePolicy = async (id: number): Promise<{ analysis_task_id: number }> =>

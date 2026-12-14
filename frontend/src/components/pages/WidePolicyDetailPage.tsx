@@ -11,12 +11,12 @@ import { getAnalysisProject } from '@/api/analysisProjects'
 import { getAnalysisTaskDetail } from '@/api/analysis'
 import {
   getWidePolicyProject, getWidePolicyResult, runWidePolicy, searchWidePolicyPolicies, setWidePolicyOptions,
-  setWidePolicyTarget, uploadWidePolicyCsv,
-  type ColumnMapping, type GroupOption, type WidePolicyPolicy, type WidePolicyProject,
+  setWidePolicyTarget, uploadWidePolicyCsv, DEFAULT_LIMITS,
+  type ColumnMapping, type Limits, type WidePolicyPolicy, type WidePolicyProject,
 } from '@/api/widePolicy'
 import { TargetStep } from './wide-policy/TargetStep'
 import { CsvStep } from './wide-policy/CsvStep'
-import { GroupReview } from './wide-policy/GroupReview'
+import { GroupReview, type LimitsDraft } from './wide-policy/GroupReview'
 import { ResultStep } from './wide-policy/ResultStep'
 import { ServiceGroupsDialog } from './wide-policy/ServiceGroupsDialog'
 
@@ -30,13 +30,18 @@ const EMPTY_MAPPING: ColumnMapping = {
 const MAPPING_KEYS = Object.keys(EMPTY_MAPPING) as (keyof ColumnMapping)[]
 const REQUIRED_KEYS: (keyof ColumnMapping)[] = ['src_ip', 'dst_ip', 'protocol', 'dst_port']
 
-/** 기본값(넓히지 않음·목표 없음)인 항목은 빼서, 저장본과 화면 값을 비교할 수 있게 한다 */
-const normalizeOptions = (o: Record<string, GroupOption> | undefined) =>
-  Object.fromEntries(
-    Object.entries(o ?? {})
-      .filter(([, v]) => v.widen || v.target != null)
-      .sort(([a], [b]) => a.localeCompare(b)),
-  )
+/** 한도 입력값은 문자열로 들고, 서버와 같은 범위를 클라이언트에서도 확인한다 */
+const toDraft = (l: Partial<Limits> | undefined): LimitsDraft => {
+  const v = { ...DEFAULT_LIMITS, ...l }
+  return { max_objects: String(v.max_objects), max_split: String(v.max_split), auto_widen: v.auto_widen }
+}
+
+const parseIntIn = (s: string, lo: number, hi: number): number | null => {
+  const t = s.trim()
+  if (!/^\d+$/.test(t)) return null
+  const n = Number(t)
+  return n >= lo && n <= hi ? n : null
+}
 
 const normalizeMapping = (m: ColumnMapping | undefined) =>
   Object.fromEntries(MAPPING_KEYS.map((k) => [k, m?.[k] || null]))
@@ -81,7 +86,7 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
     ...(config.mapping ?? (wp.guess && { ...wp.guess, ...(hideZones ? { src_zone: null, dst_zone: null } : {}) })),
   }))
   const [logPeriod, setLogPeriod] = useState(config.log_period ?? '')
-  const [groupOptions, setGroupOptions] = useState<Record<string, GroupOption>>(() => config.group_options ?? {})
+  const [limits, setLimits] = useState<LimitsDraft>(() => toDraft(config.limits))
   const [uploading, setUploading] = useState(false)
   const [starting, setStarting] = useState(false)
   // 열 때 실행 중이던 태스크도 붙잡아 둔다 — 프로젝트를 다시 읽어 running_task_id가 비어도 실패 사유가 남도록
@@ -136,7 +141,7 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
     try {
       const sc = await setWidePolicyTarget(projectId, p.id)
       if (p.id !== config.policy_id) {
-        setGroupOptions({})  // 서버가 정책이 바뀌면 묶음 옵션과 결과를 지운다
+        setLimits(toDraft(undefined))  // 서버가 정책이 바뀌면 한도 옵션과 결과를 지운다
         qc.removeQueries({ queryKey: queryKeys.widePolicyResult(projectId) })
       }
       setSelected(p)
@@ -170,17 +175,21 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
 
   const header = wp.header ?? []
   const sendMapping: ColumnMapping = hideZones ? { ...mapping, src_zone: null, dst_zone: null } : mapping
+  const maxObjects = parseIntIn(limits.max_objects, 2, 100000)
+  const maxSplit = parseIntIn(limits.max_split, 1, 20)
   const blockReason = (() => {
     if (REQUIRED_KEYS.some((k) => !sendMapping[k])) return '필수 열을 모두 지정해 주세요.'
     if (!!sendMapping.src_zone !== !!sendMapping.dst_zone) return '출발지존과 목적지존 열은 함께 지정해 주세요.'
     if (scope?.applications != null && !sendMapping.application) return '애플리케이션 열을 지정해 주세요.'
+    if (maxObjects === null) return '정책당 객체 한도는 2~100000 사이 정수여야 합니다.'
+    if (maxSplit === null) return '최대 분할은 1~20 사이 정수여야 합니다.'
     return null
   })()
 
   const dirty = wp.has_result && (
     JSON.stringify(normalizeMapping(sendMapping)) !== JSON.stringify(normalizeMapping(config.mapping))
     || logPeriod.trim() !== (config.log_period ?? '')
-    || JSON.stringify(normalizeOptions(groupOptions)) !== JSON.stringify(normalizeOptions(config.group_options))
+    || JSON.stringify(limits) !== JSON.stringify(toDraft(config.limits))
   )
 
   const run = async () => {
@@ -189,7 +198,7 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
       await setWidePolicyOptions(projectId, {
         mapping: sendMapping,
         log_period: logPeriod.trim(),
-        group_options: normalizeOptions(groupOptions),
+        limits: { max_objects: maxObjects ?? DEFAULT_LIMITS.max_objects, max_split: maxSplit ?? DEFAULT_LIMITS.max_split, auto_widen: limits.auto_widen },
       })
       const { analysis_task_id } = await runWidePolicy(projectId)
       setTaskId(analysis_task_id)
@@ -255,8 +264,8 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
               <GroupReview
                 result={result}
                 baseSeq={selectedPolicy && selectedPolicy.rule_name === result.scope.rule_name ? selectedPolicy.seq : null}
-                options={groupOptions}
-                onOptionChange={(key, opt) => setGroupOptions((o) => ({ ...o, [key]: opt }))}
+                limits={limits}
+                onLimitsChange={setLimits}
                 dirty={dirty}
                 recalcBlockReason={blockReason}
                 starting={starting}
