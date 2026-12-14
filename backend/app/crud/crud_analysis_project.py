@@ -1,7 +1,7 @@
 import datetime
 from typing import Dict, List, Optional, Tuple, Union
 
-from sqlalchemy import select, delete, and_
+from sqlalchemy import select, delete, and_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.analysis import AnalysisTask
@@ -150,6 +150,48 @@ async def get_file(
         )
     )
     return result.scalar_one_or_none()
+
+
+async def delete_file(
+    db: AsyncSession,
+    project_id: int,
+    task_id: int,
+    slot: str,
+) -> int:
+    """슬롯 파일 하나를 삭제한다. 없으면 0."""
+    result = await db.execute(
+        delete(AnalysisProjectFile).where(
+            AnalysisProjectFile.project_id == project_id,
+            AnalysisProjectFile.task_id == task_id,
+            AnalysisProjectFile.slot == slot,
+        )
+    )
+    return result.rowcount
+
+
+async def get_file_head(
+    db: AsyncSession,
+    project_id: int,
+    task_id: int,
+    slot: str,
+    head_bytes: int,
+) -> Optional[Tuple[str, int, bytes]]:
+    """(파일명, 전체 크기, 앞 head_bytes 바이트). 큰 파일 본문을 통째로 읽지 않는다."""
+    result = await db.execute(
+        select(
+            AnalysisProjectFile.filename,
+            func.length(AnalysisProjectFile.file_data),
+            func.substr(AnalysisProjectFile.file_data, 1, head_bytes),
+        ).where(
+            AnalysisProjectFile.project_id == project_id,
+            AnalysisProjectFile.task_id == task_id,
+            AnalysisProjectFile.slot == slot,
+        )
+    )
+    row = result.first()
+    if row is None:
+        return None
+    return row[0], int(row[1] or 0), bytes(row[2] or b"")
 
 
 async def get_project_files(

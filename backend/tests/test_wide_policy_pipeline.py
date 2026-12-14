@@ -222,3 +222,19 @@ def test_cache_helpers_round_trip_and_reject():
     assert wp_tasks._load_cache(blob, key) == DEDUP_FIXTURE
     assert wp_tasks._load_cache(blob, {**key, "csv_sha1": "other"}) is None
     assert wp_tasks._load_cache(b"not gzip", key) is None
+
+
+def test_task_failure_resets_project_status_to_draft(monkeypatch):
+    import sys
+    real_setup = _setup
+
+    async def running_setup(maker, csv=CSV, config=CONFIG):
+        await real_setup(maker, csv, config)
+        async with maker() as db:
+            await pcrud.update_project_status(db, await pcrud.get_project(db, 1), "running")
+            await db.commit()
+
+    monkeypatch.setattr(sys.modules[__name__], "_setup", running_setup)
+    task, project, _ = _run(monkeypatch, csv=None, inspect=_state)
+    assert task.task_status == AnalysisTaskStatus.FAILURE
+    assert project.status == "draft"

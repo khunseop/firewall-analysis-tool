@@ -1,0 +1,406 @@
+"""광대역 정책 대체(wide_policy_replacement) 프로젝트 API.
+
+프로젝트 CRUD는 공용 analysis_projects 엔드포인트를 쓰고, 여기서는 대상 정책·로그 CSV·옵션 저장,
+실행, 결과 조회와 서비스 묶음 설정을 다룬다. 파일 슬롯 규약은 services/wide_policy/tasks.py 참고.
+"""
+
+import json
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, UploadFile
+from fastapi.responses import Response
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import crud, schemas
+from app.api.api_v1.endpoints.deletion_workflow import _content_disposition
+from app.core.auth import get_current_user
+from app.core.time_utils import get_kst_now
+from app.crud import crud_analysis_project as pcrud
+from app.db.session import get_db
+from app.models.analysis import AnalysisTask, AnalysisTaskStatus, AnalysisTaskType
+from app.models.policy import Policy
+from app.models.user import User
+from app.schemas.analysis import AnalysisTaskCreate
+from app.services.audit_log import log_activity
+from app.services.wide_policy.csv_reader import guess_mapping, preview
+from app.services.wide_policy.grouping import DEFAULT_SERVICE_GROUPS, SETTING_KEY, load_groups, validate_groups
+from app.services.wide_policy.scope import load_policy_scope
+from app.services.wide_policy.tasks import MSG_NO_CSV, MSG_NO_POLICY, run_wide_policy_task
+from app.services.wide_policy.types import ColumnMapping
+
+router = APIRouter()
+
+MODULE_TYPE = "wide_policy_replacement"
+MAX_CSV_BYTES = 200 * 1024 * 1024
+_CHUNK = 1024 * 1024
+_HEAD_BYTES = 64 * 1024
+_POLICY_SEARCH_LIMIT = 50
+_REQUIRED_COLUMNS = ("src_ip", "dst_ip", "protocol", "dst_port")
+_MAPPING_KEYS = tuple(ColumnMapping.__dataclass_fields__)
+_RESULT_SLOTS = ((3, "result_json"), (3, "result_xlsx"))
+_RUNNING = (AnalysisTaskStatus.PENDING, AnalysisTaskStatus.IN_PROGRESS)
+
+
+class TargetIn(BaseModel):
+    policy_id: int
+
+
+class OptionsIn(BaseModel):
+    mapping: Dict[str, Any] = {}
+    log_period: Optional[str] = ""
+    group_options: Dict[str, Any] = {}
+
+
+# ── 공통 도우미 ─────────────────────────────
+
+async def _get_project(db: AsyncSession, project_id: int):
+    project = await pcrud.get_project(db, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="프로젝트를 찾을 수 없습니다.")
+    if project.module_type != MODULE_TYPE:
+        raise HTTPException(status_code=400, detail="광대역 정책 대체 프로젝트가 아닙니다.")
+    return project
+
+
+async def _load_config(db: AsyncSession, project_id: int) -> dict:
+    f = await pcrud.get_file(db, project_id, 0, "config")
+    return json.loads(f.file_data) if f is not None else {}
+
+
+async def _save_config(db: AsyncSession, project_id: int, config: dict) -> None:
+    await pcrud.upsert_file(db, project_id=project_id, task_id=0, slot="config", filename="config.json",
+                            data=json.dumps(config, ensure_ascii=False).encode())
+
+
+async def _clear_results(db: AsyncSession, project) -> None:
+    """결과를 지운다. 결과가 없어졌으니 완료 상태도 해제한다."""
+    for task_id, slot in _RESULT_SLOTS:
+        await pcrud.delete_file(db, project.id, task_id, slot)
+    if project.status == "completed":
+        await pcrud.update_project_status(db, project, "draft")
+
+
+async def _running_task(db: AsyncSession, project_id: int) -> Optional[AnalysisTask]:
+    result = await db.execute(
+        select(AnalysisTask).where(
+            AnalysisTask.analysis_project_id == project_id,
+            AnalysisTask.task_type == AnalysisTaskType.WIDE_POLICY_REPLACEMENT,
+            AnalysisTask.task_status.in_(_RUNNING),
+        ).order_by(AnalysisTask.id.desc())
+    )
+    return result.scalars().first()
+
+
+def _trim_partial_line(head: bytes) -> bytes:
+    """잘린 앞부분에서 마지막 줄바꿈 뒤(끊긴 줄·끊긴 멀티바이트 글자)를 버린다."""
+    if head.startswith(b"\xff\xfe"):
+        nl = b"\n\x00"
+    elif head.startswith(b"\xfe\xff"):
+        nl = b"\x00\n"
+    else:
+        nl = b"\n"
+    i = head.rfind(nl)
+    while i > 0 and len(nl) == 2 and i % 2:  # utf-16은 짝수 위치의 줄바꿈만 글자 경계
+        i = head.rfind(nl, 0, i + 1)
+    return head[:i + len(nl)] if i >= 0 else head
+
+
+def _preview_head(head: bytes, complete: bool) -> tuple[list[str], list[list[str]]]:
+    """파일 앞부분만으로 헤더·미리보기 행을 읽는다 (200MB 전체를 디코딩하지 않도록)."""
+    return preview(head if complete else _trim_partial_line(head))
+
+
+async def _csv_header(db: AsyncSession, project_id: int) -> Optional[list[str]]:
+    head = await pcrud.get_file_head(db, project_id, 1, "input_csv", _HEAD_BYTES)
+    if head is None:
+        return None
+    _, size, data = head
+    header, _ = _preview_head(data, size <= len(data))
+    return header
+
+
+def _groups_response(groups: list[dict], is_default: bool) -> dict:
+    return {"groups": groups, "is_default": is_default}
+
+
+# ── 프로젝트 ─────────────────────────────
+
+@router.get("/projects/{project_id}")
+async def get_project_detail(project_id: int, db: AsyncSession = Depends(get_db)):
+    """설정·CSV 정보·결과 유무·실행 중 태스크."""
+    project = await _get_project(db, project_id)
+    device = await crud.device.get_device(db=db, device_id=project.device_id)
+    head = await pcrud.get_file_head(db, project_id, 1, "input_csv", _HEAD_BYTES)
+    csv_info, header = None, None
+    if head is not None:
+        filename, size, data = head
+        csv_info = {"filename": filename, "size": size}
+        header, _ = _preview_head(data, size <= len(data))
+    has_result = await pcrud.get_file_head(db, project_id, 3, "result_json", 0) is not None
+    running = await _running_task(db, project_id)
+    return {
+        "config": await _load_config(db, project_id),
+        "csv": csv_info,
+        "header": header,
+        "has_result": has_result,
+        "running_task_id": running.id if running else None,
+        "vendor": device.vendor if device else None,
+        "device_name": device.name if device else None,
+    }
+
+
+@router.get("/projects/{project_id}/policies")
+async def search_policies(project_id: int, q: str = "", db: AsyncSession = Depends(get_db)):
+    """프로젝트 장비의 활성 정책을 이름 부분일치로 찾는다 (seq 순, 최대 50)."""
+    project = await _get_project(db, project_id)
+    stmt = select(Policy).where(Policy.device_id == project.device_id, Policy.is_active.is_(True))
+    if q.strip():
+        stmt = stmt.where(func.lower(Policy.rule_name).contains(q.strip().lower(), autoescape=True))
+    stmt = stmt.order_by(Policy.seq, Policy.id).limit(_POLICY_SEARCH_LIMIT)
+    rows = (await db.execute(stmt)).scalars().all()
+    return [
+        {"id": p.id, "rule_name": p.rule_name, "seq": p.seq, "source": p.source,
+         "destination": p.destination, "service": p.service, "application": p.application}
+        for p in rows
+    ]
+
+
+@router.put("/projects/{project_id}/target")
+async def set_target(project_id: int, body: TargetIn, db: AsyncSession = Depends(get_db)):
+    """대상 정책 저장. 정책이 바뀌면 묶음 옵션과 이전 결과를 지운다."""
+    project = await _get_project(db, project_id)
+    policy = await db.get(Policy, body.policy_id)
+    if policy is None or policy.device_id != project.device_id or not policy.is_active:
+        raise HTTPException(status_code=404, detail="이 장비의 정책이 아닙니다.")
+    device = await crud.device.get_device(db=db, device_id=project.device_id)
+    scope = await load_policy_scope(db, policy.id, (device.vendor if device else "") or "")
+
+    config = await _load_config(db, project_id)
+    if config.get("policy_id") != policy.id:
+        config["group_options"] = {}
+        await _clear_results(db, project)
+    config["policy_id"] = policy.id
+    config.setdefault("group_options", {})
+    await _save_config(db, project_id, config)
+    await db.commit()
+    return {
+        "rule_name": scope.rule_name,
+        "unknown_tokens": scope.unknown_tokens,
+        "app_default": scope.app_default,
+        "applications": sorted(scope.applications) if scope.applications is not None else None,
+        "zones_checked": scope.from_zones is not None or scope.to_zones is not None,
+    }
+
+
+@router.post("/projects/{project_id}/csv")
+async def upload_csv(project_id: int, file: UploadFile = File(...), db: AsyncSession = Depends(get_db)):
+    """로그 CSV 저장(200MB까지). 중복 제거 캐시와 이전 결과를 지운다."""
+    project = await _get_project(db, project_id)
+    buf = bytearray()
+    while True:
+        chunk = await file.read(_CHUNK)
+        if not chunk:
+            break
+        buf += chunk
+        if len(buf) > MAX_CSV_BYTES:
+            raise HTTPException(status_code=413, detail="200MB 이하 파일만 올릴 수 있습니다.")
+    if not buf:
+        raise HTTPException(status_code=422, detail="비어 있는 파일입니다.")
+    data = bytes(buf)
+    del buf
+    head = data[:_HEAD_BYTES]
+    header, rows = _preview_head(head, len(head) == len(data))
+    if not any(h.strip() for h in header):
+        raise HTTPException(status_code=422, detail="CSV 첫 줄에서 열 이름을 읽지 못했습니다.")
+
+    filename = file.filename or "log.csv"
+    # 이전 CSV를 메모리로 읽지 않도록 upsert 대신 지우고 새로 넣는다
+    await pcrud.delete_file(db, project_id, 1, "input_csv")
+    await pcrud.delete_file(db, project_id, 2, "dedup_cache")
+    await _clear_results(db, project)
+    await pcrud.upsert_file(db, project_id=project_id, task_id=1, slot="input_csv",
+                            filename=filename, data=data)
+    await db.commit()
+    return {"filename": filename, "size": len(data), "header": header, "rows": rows,
+            "guess": guess_mapping(header)}
+
+
+def _validate_mapping(raw: Dict[str, Any], header: list[str]) -> dict:
+    mapping: dict = {}
+    for key in _MAPPING_KEYS:
+        value = raw.get(key)
+        if value is not None and not isinstance(value, str):
+            raise HTTPException(status_code=422, detail=f"열 이름이 올바르지 않습니다: {key}")
+        mapping[key] = value.strip() if value and value.strip() else None
+    if any(not mapping[k] for k in _REQUIRED_COLUMNS):
+        raise HTTPException(status_code=422, detail="필수 열을 모두 지정해 주세요.")
+    for value in mapping.values():
+        if value and value not in header:
+            raise HTTPException(status_code=422, detail=f"CSV에 없는 열입니다: {value}")
+    if bool(mapping["src_zone"]) != bool(mapping["dst_zone"]):
+        raise HTTPException(status_code=422, detail="출발지존과 목적지존 열은 함께 지정해 주세요.")
+    return mapping
+
+
+def _validate_group_options(raw: Dict[str, Any]) -> dict:
+    result = {}
+    for key, value in raw.items():
+        error = HTTPException(
+            status_code=422,
+            detail=f"묶음 '{key}'의 옵션이 올바르지 않습니다. 넓히기는 예/아니오, 목표 개수는 비우거나 1 이상의 정수여야 합니다.",
+        )
+        if not isinstance(value, dict):
+            raise error
+        widen = value.get("widen", False)
+        target = value.get("target")
+        if not isinstance(widen, bool):
+            raise error
+        if isinstance(target, str):
+            target = target.strip()
+            if not target:
+                target = None
+            elif target.isdigit():
+                target = int(target)
+            else:
+                raise error
+        if target is not None and (isinstance(target, bool) or not isinstance(target, int) or target < 1):
+            raise error
+        result[key] = {"widen": widen, "target": target}
+    return result
+
+
+@router.put("/projects/{project_id}/options")
+async def set_options(project_id: int, body: OptionsIn, db: AsyncSession = Depends(get_db)):
+    """열 매핑·로그 기간·묶음 옵션 저장. 기존 config(policy_id)에 합친다."""
+    project = await _get_project(db, project_id)
+    header = await _csv_header(db, project_id)
+    if header is None:
+        raise HTTPException(status_code=409, detail=MSG_NO_CSV)
+    mapping = _validate_mapping(body.mapping, header)
+
+    config = await _load_config(db, project_id)
+    if not config.get("policy_id"):
+        raise HTTPException(status_code=409, detail=MSG_NO_POLICY)
+    device = await crud.device.get_device(db=db, device_id=project.device_id)
+    scope = await load_policy_scope(db, int(config["policy_id"]), (device.vendor if device else "") or "")
+    if scope.applications is not None and not mapping["application"]:
+        raise HTTPException(status_code=422, detail="원 정책에 애플리케이션이 지정돼 있어 애플리케이션 열이 필요합니다.")
+
+    config.update(
+        mapping=mapping,
+        log_period=(body.log_period or "").strip(),
+        group_options=_validate_group_options(body.group_options),
+    )
+    await _save_config(db, project_id, config)
+    await db.commit()
+    return config
+
+
+@router.post("/projects/{project_id}/run")
+async def run_analysis(
+    project_id: int,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """분석 실행. 진행 상태는 GET /analysis/tasks/{analysis_task_id}로 폴링한다."""
+    project = await _get_project(db, project_id)
+    if await _running_task(db, project_id):
+        raise HTTPException(status_code=409, detail="이미 분석이 실행 중입니다.")
+    await _clear_results(db, project)
+    await pcrud.update_project_status(db, project, "running")
+    task = await crud.analysis.create_analysis_task(  # 커밋까지 함께 한다
+        db,
+        obj_in=AnalysisTaskCreate(
+            device_id=project.device_id,
+            task_type=AnalysisTaskType.WIDE_POLICY_REPLACEMENT,
+            analysis_project_id=project_id,
+            created_at=get_kst_now(),
+            requested_by_user_id=current_user.id,
+            requested_by_username=current_user.username,
+        ),
+    )
+    background_tasks.add_task(run_wide_policy_task, task.id, project_id)
+    return {"analysis_task_id": task.id}
+
+
+@router.get("/projects/{project_id}/result")
+async def get_result(project_id: int, db: AsyncSession = Depends(get_db)):
+    await _get_project(db, project_id)
+    f = await pcrud.get_file(db, project_id, 3, "result_json")
+    if f is None:
+        raise HTTPException(status_code=404, detail="분석 결과가 없습니다.")
+    return Response(content=f.file_data, media_type="application/json")
+
+
+@router.get("/projects/{project_id}/download")
+async def download_result(project_id: int, db: AsyncSession = Depends(get_db)):
+    project = await _get_project(db, project_id)
+    f = await pcrud.get_file(db, project_id, 3, "result_xlsx")
+    if f is None:
+        raise HTTPException(status_code=404, detail="분석 결과가 없습니다.")
+    return Response(
+        content=f.file_data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": _content_disposition(f"{project.name}_분석정책.xlsx")},
+    )
+
+
+# ── 서비스 묶음 설정 ─────────────────────────────
+
+@router.get("/service-groups")
+async def get_service_groups(db: AsyncSession = Depends(get_db)):
+    groups = await load_groups(db)
+    return _groups_response(groups, groups is DEFAULT_SERVICE_GROUPS)
+
+
+@router.put("/service-groups")
+async def put_service_groups(
+    groups: List[Any] = Body(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        normalized = validate_groups(groups)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    value = json.dumps(normalized, ensure_ascii=False)
+    setting = await crud.settings.get_setting(db, key=SETTING_KEY)
+    if setting is None:
+        await crud.settings.create_setting(db, schemas.SettingsCreate(
+            key=SETTING_KEY, value=value, description="광대역 정책 대체 서비스 묶음"))
+    else:
+        await crud.settings.update_setting(db=db, db_obj=setting, obj_in=schemas.SettingsUpdate(value=value))
+    await log_activity(
+        db,
+        title="서비스 묶음 설정 변경",
+        message=f"광대역 정책 대체 서비스 묶음 {len(normalized)}개 저장 — 수행자: {current_user.username}",
+        type="info",
+        category="system",
+        user_id=current_user.id,
+        username=current_user.username,
+    )
+    return _groups_response(normalized, False)
+
+
+@router.delete("/service-groups")
+async def reset_service_groups(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """기본값으로 되돌린다 (저장된 설정 삭제)."""
+    setting = await crud.settings.get_setting(db, key=SETTING_KEY)
+    if setting is not None:
+        await db.delete(setting)
+        await log_activity(
+            db,
+            title="서비스 묶음 설정 초기화",
+            message=f"광대역 정책 대체 서비스 묶음을 기본값으로 되돌림 — 수행자: {current_user.username}",
+            type="info",
+            category="system",
+            user_id=current_user.id,
+            username=current_user.username,
+        )
+    return _groups_response(DEFAULT_SERVICE_GROUPS, True)

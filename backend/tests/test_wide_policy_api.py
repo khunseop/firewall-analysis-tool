@@ -1,0 +1,444 @@
+"""와이드 정책 분석 API: 대상 정책, CSV 업로드, 옵션 검증, 실행, 결과·다운로드, 서비스 묶음 설정."""
+import asyncio
+import io
+import json
+from types import SimpleNamespace
+from urllib.parse import quote
+
+import pytest
+from fastapi import BackgroundTasks, HTTPException, UploadFile
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+import app.models  # noqa: F401
+from app.api.api_v1.endpoints import wide_policy as ep
+from app.crud import crud_analysis_project as pcrud
+from app.db.session import Base
+from app.models.analysis import AnalysisTask, AnalysisTaskStatus, AnalysisTaskType
+from app.models.analysis_project import AnalysisProject
+from app.models.device import Device
+from app.models.notification_log import NotificationLog
+from app.models.policy import Policy
+from app.services.wide_policy.grouping import DEFAULT_SERVICE_GROUPS, SETTING_KEY
+
+USER = SimpleNamespace(id=1, username="kim")
+CSV = (
+    "src_ip,dest_ip,transport,dest_port,app,from_zone,to_zone,_time\n"
+    "10.1.1.1,20.1.1.1,tcp,443,ssl,trust,untrust,2026-12-01\n"
+).encode()
+MAPPING = {"src_ip": "src_ip", "dst_ip": "dest_ip", "protocol": "transport", "dst_port": "dest_port"}
+
+
+def _run(scenario, setup=True):
+    async def main():
+        engine = create_async_engine("sqlite+aiosqlite://")
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        maker = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with maker() as db:
+                if setup:
+                    await _setup(db)
+                return await scenario(db)
+        finally:
+            await engine.dispose()
+    return asyncio.run(main())
+
+
+async def _setup(db):
+    db.add(Device(id=1, name="FW1", ip_address="10.0.0.1", vendor="paloalto", username="u", password="p"))
+    db.add(Device(id=2, name="FW2", ip_address="10.0.0.2", vendor="paloalto", username="u", password="p"))
+    await db.flush()
+    db.add(Policy(id=1, device_id=1, seq=2, rule_name="Wide-Any", action="allow", source="any",
+                  destination="any", service="any", is_active=True))
+    db.add(Policy(id=2, device_id=1, seq=1, rule_name="wide-app", action="allow", source="any",
+                  destination="any", service="application-default", application="ssl,web-browsing",
+                  from_zone="trust", to_zone="untrust", is_active=True))
+    db.add(Policy(id=3, device_id=1, seq=3, rule_name="wide-old", action="allow", source="a",
+                  destination="b", service="c", is_active=False))
+    db.add(Policy(id=4, device_id=2, seq=1, rule_name="wide-other", action="allow", source="a",
+                  destination="b", service="c", is_active=True))
+    db.add(AnalysisProject(id=1, module_type="wide_policy_replacement", device_id=1, name="광대역", status="draft"))
+    db.add(AnalysisProject(id=2, module_type="deletion_workflow", device_id=1, name="dw", status="draft"))
+    await db.flush()
+    await db.commit()
+
+
+def _upload(data: bytes, name: str = "log.csv") -> UploadFile:
+    return UploadFile(file=io.BytesIO(data), filename=name)
+
+
+async def _config(db, project_id=1) -> dict:
+    f = await pcrud.get_file(db, project_id, 0, "config")
+    return json.loads(f.file_data) if f else {}
+
+
+async def _put_file(db, task_id, slot, data=b"x", project_id=1):
+    await pcrud.upsert_file(db, project_id=project_id, task_id=task_id, slot=slot, filename=slot, data=data)
+    await db.commit()
+
+
+async def _slots(db, project_id=1) -> set:
+    return set((await pcrud.get_project_files(db, project_id)).keys())
+
+
+def _http_error(coro_fn):
+    async def scenario(db):
+        with pytest.raises(HTTPException) as exc:
+            await coro_fn(db)
+        return exc.value
+    return scenario
+
+
+# ── 공통: 프로젝트 확인 ─────────────────────────────
+
+def test_missing_project_is_404():
+    exc = _run(_http_error(lambda db: ep.get_project_detail(99, db)))
+    assert exc.status_code == 404
+
+
+def test_other_module_project_is_400():
+    exc = _run(_http_error(lambda db: ep.get_project_detail(2, db)))
+    assert exc.status_code == 400 and exc.detail == "광대역 정책 대체 프로젝트가 아닙니다."
+
+
+# ── 대상 정책 ─────────────────────────────
+
+def test_target_from_other_device_is_404():
+    exc = _run(_http_error(lambda db: ep.set_target(1, ep.TargetIn(policy_id=4), db)))
+    assert exc.status_code == 404 and exc.detail == "이 장비의 정책이 아닙니다."
+
+
+def test_inactive_or_missing_target_is_404():
+    for pid in (3, 999):
+        exc = _run(_http_error(lambda db: ep.set_target(1, ep.TargetIn(policy_id=pid), db)))
+        assert exc.status_code == 404
+
+
+def test_target_saves_config_and_returns_scope_summary():
+    async def scenario(db):
+        body = await ep.set_target(1, ep.TargetIn(policy_id=2), db)
+        return body, await _config(db)
+
+    body, config = _run(scenario)
+    assert body == {"rule_name": "wide-app", "unknown_tokens": [], "app_default": True,
+                    "applications": ["ssl", "web-browsing"], "zones_checked": True}
+    assert config["policy_id"] == 2 and config["group_options"] == {}
+
+
+def test_new_target_resets_group_options_and_results_but_same_target_keeps_them():
+    async def scenario(db):
+        await ep.set_target(1, ep.TargetIn(policy_id=1), db)
+        cfg = await _config(db)
+        cfg.update(group_options={"웹": {"widen": True, "target": 3}}, log_period="1주")
+        await _put_file(db, 0, "config", json.dumps(cfg).encode())
+        await _put_file(db, 3, "result_json")
+        await _put_file(db, 3, "result_xlsx")
+        await ep.set_target(1, ep.TargetIn(policy_id=1), db)
+        same = await _config(db), await _slots(db)
+        await ep.set_target(1, ep.TargetIn(policy_id=2), db)
+        changed = await _config(db), await _slots(db)
+        return same, changed
+
+    (same_cfg, same_slots), (new_cfg, new_slots) = _run(scenario)
+    assert same_cfg["group_options"] == {"웹": {"widen": True, "target": 3}}
+    assert (3, "result_json") in same_slots
+    assert new_cfg["group_options"] == {} and new_cfg["log_period"] == "1주" and new_cfg["policy_id"] == 2
+    assert (3, "result_json") not in new_slots and (3, "result_xlsx") not in new_slots
+
+
+# ── 정책 검색 ─────────────────────────────
+
+def test_policy_search_is_case_insensitive_active_and_device_scoped():
+    async def scenario(db):
+        return await ep.search_policies(1, "WIDE", db), await ep.search_policies(1, "", db)
+
+    hits, all_ = _run(scenario)
+    assert [p["id"] for p in hits] == [2, 1]  # seq 순, 비활성·다른 장비 제외
+    assert set(hits[0]) == {"id", "rule_name", "seq", "source", "destination", "service", "application"}
+    assert [p["id"] for p in all_] == [2, 1]
+
+
+def test_policy_search_limits_to_50():
+    async def scenario(db):
+        for i in range(60):
+            db.add(Policy(device_id=1, seq=100 + i, rule_name=f"bulk{i}", action="allow", source="a",
+                          destination="b", service="c", is_active=True))
+        await db.commit()
+        return await ep.search_policies(1, "bulk", db)
+
+    assert len(_run(scenario)) == 50
+
+
+# ── CSV 업로드 ─────────────────────────────
+
+def test_csv_upload_returns_header_rows_guess_and_clears_cache_and_results():
+    async def scenario(db):
+        for task_id, slot in ((2, "dedup_cache"), (3, "result_json"), (3, "result_xlsx")):
+            await _put_file(db, task_id, slot)
+        body = await ep.upload_csv(1, _upload(CSV), db)
+        stored = await pcrud.get_file(db, 1, 1, "input_csv")
+        return body, stored.file_data, await _slots(db)
+
+    body, stored, slots = _run(scenario)
+    assert body["filename"] == "log.csv" and body["size"] == len(CSV)
+    assert body["header"][:4] == ["src_ip", "dest_ip", "transport", "dest_port"]
+    assert body["rows"] == [["10.1.1.1", "20.1.1.1", "tcp", "443", "ssl", "trust", "untrust", "2026-12-01"]]
+    assert body["guess"]["dst_ip"] == "dest_ip" and body["guess"]["application"] == "app"
+    assert stored == CSV
+    assert slots == {(1, "input_csv")}
+
+
+def test_csv_over_limit_is_413(monkeypatch):
+    monkeypatch.setattr(ep, "MAX_CSV_BYTES", 10)
+    monkeypatch.setattr(ep, "_CHUNK", 4)
+    exc = _run(_http_error(lambda db: ep.upload_csv(1, _upload(CSV), db)))
+    assert exc.status_code == 413 and exc.detail == "200MB 이하 파일만 올릴 수 있습니다."
+
+
+def test_empty_or_headerless_csv_is_422():
+    for data in (b"", b"\n\n", b" , \n1,2\n"):
+        exc = _run(_http_error(lambda db: ep.upload_csv(1, _upload(data), db)))
+        assert exc.status_code == 422
+
+
+# ── 옵션 ─────────────────────────────
+
+async def _ready(db, policy_id=1):
+    await ep.set_target(1, ep.TargetIn(policy_id=policy_id), db)
+    await ep.upload_csv(1, _upload(CSV), db)
+
+
+def _options(mapping=None, group_options=None, log_period="1개월"):
+    return ep.OptionsIn(mapping=MAPPING if mapping is None else mapping,
+                        log_period=log_period, group_options=group_options or {})
+
+
+def test_options_without_csv_is_409():
+    async def scenario(db):
+        await ep.set_target(1, ep.TargetIn(policy_id=1), db)
+        await ep.set_options(1, _options(), db)
+
+    exc = _run(_http_error(scenario))
+    assert exc.status_code == 409 and exc.detail == "로그 CSV를 먼저 올려 주세요."
+
+
+def test_options_save_merges_into_config_and_coerces_targets():
+    async def scenario(db):
+        await _ready(db)
+        body = await ep.set_options(1, _options(
+            mapping={**MAPPING, "time": "_time", "src_zone": "", "bogus": "x"},
+            group_options={"웹": {"widen": True, "target": "3"}, "DB": {"widen": False, "target": None}},
+        ), db)
+        return body, await _config(db)
+
+    body, config = _run(scenario)
+    assert config["policy_id"] == 1 and config["log_period"] == "1개월"
+    assert config["mapping"] == {**MAPPING, "src_zone": None, "dst_zone": None, "application": None, "time": "_time"}
+    assert config["group_options"] == {"웹": {"widen": True, "target": 3}, "DB": {"widen": False, "target": None}}
+    assert body == config
+
+
+@pytest.mark.parametrize("mapping, detail", [
+    ({**MAPPING, "dst_port": ""}, "필수 열을 모두 지정해 주세요."),
+    ({k: v for k, v in MAPPING.items() if k != "protocol"}, "필수 열을 모두 지정해 주세요."),
+    ({**MAPPING, "dst_port": "port"}, "CSV에 없는 열입니다: port"),
+    ({**MAPPING, "time": "when"}, "CSV에 없는 열입니다: when"),
+    ({**MAPPING, "src_zone": "from_zone"}, "출발지존과 목적지존 열은 함께 지정해 주세요."),
+])
+def test_options_mapping_errors_are_422(mapping, detail):
+    async def scenario(db):
+        await _ready(db)
+        await ep.set_options(1, _options(mapping=mapping), db)
+
+    exc = _run(_http_error(scenario))
+    assert exc.status_code == 422 and exc.detail == detail
+
+
+def test_options_require_application_column_when_policy_has_applications():
+    async def scenario(db):
+        await _ready(db, policy_id=2)
+        with pytest.raises(HTTPException) as exc:
+            await ep.set_options(1, _options(), db)
+        ok = await ep.set_options(1, _options(mapping={**MAPPING, "application": "app"}), db)
+        return exc.value, ok
+
+    exc, ok = _run(scenario)
+    assert exc.status_code == 422
+    assert exc.detail == "원 정책에 애플리케이션이 지정돼 있어 애플리케이션 열이 필요합니다."
+    assert ok["mapping"]["application"] == "app"
+
+
+@pytest.mark.parametrize("group_options", [
+    {"웹": {"widen": "yes", "target": None}},
+    {"웹": {"widen": True, "target": 0}},
+    {"웹": {"widen": True, "target": -2}},
+    {"웹": {"widen": True, "target": "abc"}},
+    {"웹": {"widen": True, "target": 1.5}},
+    {"웹": {"widen": True, "target": True}},
+    {"웹": True},
+])
+def test_options_invalid_group_options_are_422(group_options):
+    async def scenario(db):
+        await _ready(db)
+        await ep.set_options(1, _options(group_options=group_options), db)
+
+    exc = _run(_http_error(scenario))
+    assert exc.status_code == 422 and "묶음" in exc.detail
+
+
+# ── 실행 ─────────────────────────────
+
+def test_run_creates_pending_task_schedules_background_and_clears_results():
+    async def scenario(db):
+        await _ready(db)
+        await ep.set_options(1, _options(), db)
+        await _put_file(db, 3, "result_json")
+        await _put_file(db, 3, "result_xlsx")
+        bg = BackgroundTasks()
+        body = await ep.run_analysis(1, bg, db, USER)
+        task = (await db.execute(select(AnalysisTask))).scalar_one()
+        project = await pcrud.get_project(db, 1)
+        return body, bg, task, project, await _slots(db)
+
+    body, bg, task, project, slots = _run(scenario)
+    assert body == {"analysis_task_id": task.id}
+    assert task.task_status == AnalysisTaskStatus.PENDING
+    assert task.task_type == AnalysisTaskType.WIDE_POLICY_REPLACEMENT
+    assert task.analysis_project_id == 1 and task.device_id == 1 and task.requested_by_username == "kim"
+    assert project.status == "running"
+    assert [(t.func, t.args) for t in bg.tasks] == [(ep.run_wide_policy_task, (task.id, 1))]
+    assert (3, "result_json") not in slots and (3, "result_xlsx") not in slots
+
+
+@pytest.mark.parametrize("status", [AnalysisTaskStatus.PENDING, AnalysisTaskStatus.IN_PROGRESS])
+def test_run_while_running_is_409(status):
+    async def scenario(db):
+        db.add(AnalysisTask(device_id=1, task_type=AnalysisTaskType.WIDE_POLICY_REPLACEMENT,
+                            task_status=status, created_at=ep.get_kst_now(), analysis_project_id=1))
+        await db.commit()
+        await ep.run_analysis(1, BackgroundTasks(), db, USER)
+
+    exc = _run(_http_error(scenario))
+    assert exc.status_code == 409 and exc.detail == "이미 분석이 실행 중입니다."
+
+
+def test_finished_tasks_do_not_block_run():
+    async def scenario(db):
+        db.add(AnalysisTask(device_id=1, task_type=AnalysisTaskType.WIDE_POLICY_REPLACEMENT,
+                            task_status=AnalysisTaskStatus.FAILURE, created_at=ep.get_kst_now(),
+                            analysis_project_id=1))
+        await db.commit()
+        return await ep.run_analysis(1, BackgroundTasks(), db, USER)
+
+    assert "analysis_task_id" in _run(scenario)
+
+
+# ── 상세 ─────────────────────────────
+
+def test_detail_empty_project():
+    body = _run(lambda db: ep.get_project_detail(1, db))
+    assert body == {"config": {}, "csv": None, "header": None, "has_result": False,
+                    "running_task_id": None, "vendor": "paloalto", "device_name": "FW1"}
+
+
+def test_detail_with_csv_result_and_running_task():
+    async def scenario(db):
+        await _ready(db)
+        await _put_file(db, 3, "result_json", b"{}")
+        task = AnalysisTask(device_id=1, task_type=AnalysisTaskType.WIDE_POLICY_REPLACEMENT,
+                            task_status=AnalysisTaskStatus.IN_PROGRESS, created_at=ep.get_kst_now(),
+                            analysis_project_id=1)
+        db.add(task)
+        await db.commit()
+        return await ep.get_project_detail(1, db), task.id
+
+    body, task_id = _run(scenario)
+    assert body["config"]["policy_id"] == 1
+    assert body["csv"] == {"filename": "log.csv", "size": len(CSV)}
+    assert body["header"][0] == "src_ip"
+    assert body["has_result"] is True and body["running_task_id"] == task_id
+
+
+def test_header_reads_only_the_head_of_large_csv():
+    big_row = ("가" * 30 + ",") * 3 + "x\n"  # 멀티바이트 글자가 64KB 경계에 걸치게
+    data = ("열1,열2,열3,열4\n" + big_row * 5000).encode()
+    assert len(data) > 2 * ep._HEAD_BYTES
+
+    async def scenario(db):
+        await _put_file(db, 1, "input_csv", data)
+        return await ep.get_project_detail(1, db)
+
+    assert _run(scenario)["header"] == ["열1", "열2", "열3", "열4"]
+
+
+# ── 결과·다운로드 ─────────────────────────────
+
+def test_result_and_download_404_without_result():
+    for fn in (ep.get_result, ep.download_result):
+        exc = _run(_http_error(lambda db: fn(1, db)))
+        assert exc.status_code == 404
+
+
+def test_result_returns_stored_json_and_download_uses_project_name():
+    async def scenario(db):
+        await _put_file(db, 3, "result_json", json.dumps({"summary": {"policy_count": 2}}).encode())
+        await _put_file(db, 3, "result_xlsx", b"PK-data")
+        return await ep.get_result(1, db), await ep.download_result(1, db)
+
+    result, resp = _run(scenario)
+    assert json.loads(result.body) == {"summary": {"policy_count": 2}}
+    assert result.media_type == "application/json"
+    assert resp.body == b"PK-data"
+    assert resp.media_type.startswith("application/vnd.openxmlformats")
+    assert quote("광대역_분석정책.xlsx", safe="") in resp.headers["content-disposition"]
+
+
+# ── 서비스 묶음 ─────────────────────────────
+
+def test_service_groups_default():
+    body = _run(lambda db: ep.get_service_groups(db), setup=False)
+    assert body == {"groups": DEFAULT_SERVICE_GROUPS, "is_default": True}
+
+
+def test_service_groups_put_invalid_is_422_with_validator_message():
+    exc = _run(_http_error(lambda db: ep.put_service_groups(
+        [{"name": "a", "services": ["tcp/80"]}, {"name": "b", "services": ["tcp/80"]}], db, USER)), setup=False)
+    assert exc.status_code == 422
+    assert exc.detail == "서비스 'tcp/80'이(가) 묶음 'a'와(과) 'b'에 중복되었습니다."
+
+
+def test_service_groups_put_saves_logs_and_delete_resets():
+    groups = [{"name": "웹", "services": ["tcp/80"], "applications": ["web-browsing"]}]
+
+    async def scenario(db):
+        saved = await ep.put_service_groups(groups, db, USER)
+        again = await ep.put_service_groups(groups, db, USER)  # 기존 설정 갱신 경로
+        loaded = await ep.get_service_groups(db)
+        logs = (await db.execute(select(NotificationLog))).scalars().all()
+        reset = await ep.reset_service_groups(db, USER)
+        after = await ep.get_service_groups(db)
+        return saved, again, loaded, logs, reset, after
+
+    saved, again, loaded, logs, reset, after = _run(scenario, setup=False)
+    assert saved == again == {"groups": groups, "is_default": False}
+    assert loaded == {"groups": groups, "is_default": False}
+    assert len(logs) == 2 and logs[0].username == "kim" and logs[0].user_id == 1
+    assert reset == after == {"groups": DEFAULT_SERVICE_GROUPS, "is_default": True}
+
+
+# ── 등록·라벨 ─────────────────────────────
+
+def test_router_is_registered():
+    from fastapi import FastAPI
+    from app.api.api_v1.api import api_router
+    app_ = FastAPI()
+    app_.include_router(api_router)
+    paths = set(app_.openapi()["paths"])
+    assert "/wide-policy/projects/{project_id}/run" in paths
+    assert "/wide-policy/service-groups" in paths
+
+
+def test_task_type_label():
+    from app.api.api_v1.endpoints.analysis import _TASK_TYPE_LABELS
+    assert _TASK_TYPE_LABELS["wide_policy_replacement"] == "광대역 정책 대체"

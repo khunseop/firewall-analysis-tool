@@ -83,6 +83,9 @@ async def _run(db: AsyncSession, analysis_task_id: int, project_id: int) -> None
         except Exception as e:
             logger.exception(f"와이드 정책 분석 실패. Project {project_id}, AnalysisTask {analysis_task_id}: {e}")
             await db.rollback()
+            project = await pcrud.get_project(db, project_id)
+            if project is not None:
+                await pcrud.update_project_status(db, project, "draft")
             await crud.analysis.update_analysis_task(
                 db, db_obj=task,
                 obj_in=AnalysisTaskUpdate(

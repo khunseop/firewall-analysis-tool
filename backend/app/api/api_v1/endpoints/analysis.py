@@ -35,6 +35,7 @@ _TASK_TYPE_LABELS = {
     "unused_ng_policy": "미사용 NG 정책",
     "policy_expiry": "만료 정책",
     "duplicate_objects": "중복 객체",
+    "wide_policy_replacement": "광대역 정책 대체",
 }
 
 
