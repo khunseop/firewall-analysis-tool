@@ -72,12 +72,18 @@ export function ResultStep({ projectId, result }: { projectId: number; result: W
       )}
 
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" onClick={() => copyText(result.paste_text)} disabled={!result.paste_text}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => copyText(result.paste_text)}
+          disabled={!result.paste_text || over.length > 0}
+        >
           <Copy /> 붙여넣기 텍스트 복사
         </Button>
         <Button variant="outline" size="sm" onClick={download} disabled={downloading}>
           {downloading ? <Loader2 className="animate-spin" /> : <Download />} 엑셀 받기
         </Button>
+        {over.length > 0 && <span className="text-xs text-status-danger">과허용 검증 실패 — 복사할 수 없습니다</span>}
       </div>
       <p className="text-xs text-ds-on-surface-variant">
         편집모드에서 '새 정책 붙여넣기'에 넣고, 배치 위치를 <span className="font-semibold text-ds-on-surface">{result.scope.rule_name}</span> 바로 위로 지정하세요

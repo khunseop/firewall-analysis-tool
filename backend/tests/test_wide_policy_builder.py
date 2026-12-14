@@ -391,3 +391,25 @@ def test_suffixed_names_never_collide_with_existing_names():
 def test_verify_flags_duplicate_names():
     over = verify([_cand(name="x"), _cand(name="x"), _cand(name="y")], [], SCOPE_ANY).over
     assert over == [("x", "정책명 중복")]
+
+
+# --- PAN-OS 정책명 63자 제한 (final review) ---
+
+def test_long_rule_name_is_truncated_to_63_chars_and_stays_unique():
+    long_rule = "R" * 80
+    scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name=long_rule)
+    groups = [{"name": "웹", "services": ["tcp/443"], "applications": []}]
+    flows = [_flow(sz=f"z{i}", port=443) for i in range(12)] + [_flow(port=873), _flow(port=40000)]
+    c = build_candidates(flows, scope, groups, {})
+    names = [x.name for x in c]
+    assert all(len(n) <= 63 for n in names), [len(n) for n in names]
+    assert len(set(names)) == len(names) == 14
+    assert names[0].startswith("분석_RRR") and names[0].endswith("_1")
+    assert any(n.endswith("_12") for n in names)
+    v = verify(c, flows, scope)
+    assert v.missing == [] and v.over == []
+
+
+def test_short_names_are_unchanged_by_truncation():
+    c = build_candidates([_flow(port=443)], SCOPE_ANY, DEFAULT_SERVICE_GROUPS, {})
+    assert c[0].name == "분석_Wide_Rule_A_웹"

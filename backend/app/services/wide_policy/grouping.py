@@ -14,6 +14,7 @@ SETTING_KEY = "wide_policy_service_groups"
 OTHER_WELL_KNOWN = "기타 잘 알려진 포트"
 RANDOM_PORTS = "랜덤 포트"
 OTHER_APPS = "기타 애플리케이션"
+RESERVED_NAMES = frozenset({OTHER_WELL_KNOWN, RANDOM_PORTS, OTHER_APPS})
 
 _WELL_KNOWN_MAX = 1024
 _LITERAL_RE = re.compile(r"^(tcp|udp)/(\d+)(?:-(\d+))?$")
@@ -90,6 +91,8 @@ def validate_groups(groups: list[dict]) -> list[dict]:
         name = raw_name.strip() if isinstance(raw_name, str) else ""
         if not name:
             raise ValueError("서비스 묶음 이름이 비어 있습니다.")
+        if name in RESERVED_NAMES:
+            raise ValueError(f"'{name}'은(는) 예약된 이름이라 묶음 이름으로 쓸 수 없습니다.")
         if name in names:
             raise ValueError(f"서비스 묶음 이름 '{name}'이(가) 중복되었습니다.")
         names.add(name)

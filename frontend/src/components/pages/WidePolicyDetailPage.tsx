@@ -84,7 +84,8 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
   const [groupOptions, setGroupOptions] = useState<Record<string, GroupOption>>(() => config.group_options ?? {})
   const [uploading, setUploading] = useState(false)
   const [starting, setStarting] = useState(false)
-  const [taskId, setTaskId] = useState<number | null>(null)
+  // 열 때 실행 중이던 태스크도 붙잡아 둔다 — 프로젝트를 다시 읽어 running_task_id가 비어도 실패 사유가 남도록
+  const [taskId, setTaskId] = useState<number | null>(() => wp.running_task_id ?? null)
 
   // 대상 정책의 표시 정보(순번·출발지 등) — 읽기 전용 검색으로 찾는다
   const scope = wp.target

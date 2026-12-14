@@ -509,3 +509,100 @@ def test_detail_returns_guess_from_csv_header():
     up_guess, guess = _run(scenario)
     assert guess == up_guess
     assert guess["dst_ip"] == "dest_ip" and guess["protocol"] == "transport"
+
+
+# ── 최종 검토 반영: 허용 정책만 대상 ─────────────────────────────
+
+MSG_ALLOW_ONLY = "허용(allow) 정책만 대상으로 고를 수 있습니다."
+MSG_RUNNING = "분석이 실행 중이라 바꿀 수 없습니다. 끝난 뒤 다시 시도해 주세요."
+
+
+async def _add_policy(db, pid, action, rule_name):
+    db.add(Policy(id=pid, device_id=1, seq=10 + pid, rule_name=rule_name, action=action, source="any",
+                  destination="any", service="any", is_active=True))
+    await db.commit()
+
+
+def test_policy_search_returns_only_allow_policies():
+    async def scenario(db):
+        await _add_policy(db, 10, "deny", "wide-deny")
+        await _add_policy(db, 11, "drop", "wide-drop")
+        await _add_policy(db, 12, "Allow", "wide-upper")
+        return await ep.search_policies(1, "wide", db)
+
+    assert [p["id"] for p in _run(scenario)] == [2, 1, 12]
+
+
+@pytest.mark.parametrize("action", ["deny", "drop", "reset-client", ""])
+def test_target_non_allow_policy_is_422(action):
+    async def scenario(db):
+        await _add_policy(db, 10, action, "wide-deny")
+        await ep.set_target(1, ep.TargetIn(policy_id=10), db)
+
+    exc = _run(_http_error(scenario))
+    assert exc.status_code == 422 and exc.detail == MSG_ALLOW_ONLY
+
+
+def test_run_with_target_changed_to_deny_is_422():
+    async def scenario(db):
+        await _ready(db)
+        await ep.set_options(1, _options(), db)
+        policy = await db.get(Policy, 1)
+        policy.action = "deny"
+        await db.commit()
+        await ep.run_analysis(1, BackgroundTasks(), db, USER)
+
+    exc = _run(_http_error(scenario))
+    assert exc.status_code == 422 and exc.detail == MSG_ALLOW_ONLY
+
+
+@pytest.mark.parametrize("delete", [True, False])
+def test_run_with_vanished_target_is_409(delete):
+    async def scenario(db):
+        await _ready(db)
+        await ep.set_options(1, _options(), db)
+        await _drop_policy(db, 1, delete)
+        await ep.run_analysis(1, BackgroundTasks(), db, USER)
+
+    exc = _run(_http_error(scenario))
+    assert exc.status_code == 409 and exc.detail == "대상 정책을 다시 선택해 주세요."
+
+
+# ── 최종 검토 반영: 실행 중 입력 변경 막기 ─────────────────────────────
+
+async def _start_running(db, status=AnalysisTaskStatus.IN_PROGRESS):
+    db.add(AnalysisTask(device_id=1, task_type=AnalysisTaskType.WIDE_POLICY_REPLACEMENT,
+                        task_status=status, created_at=ep.get_kst_now(), analysis_project_id=1))
+    await db.commit()
+
+
+@pytest.mark.parametrize("action", ["target", "csv", "options"])
+@pytest.mark.parametrize("status", [AnalysisTaskStatus.PENDING, AnalysisTaskStatus.IN_PROGRESS])
+def test_inputs_cannot_change_while_running(action, status):
+    async def scenario(db):
+        await _ready(db)
+        await ep.set_options(1, _options(), db)
+        before = await _config(db)
+        await _start_running(db, status)
+        with pytest.raises(HTTPException) as exc:
+            if action == "target":
+                await ep.set_target(1, ep.TargetIn(policy_id=2), db)
+            elif action == "csv":
+                await ep.upload_csv(1, _upload(CSV + b"10.1.1.2,20.1.1.1,tcp,80,web,trust,untrust,x\n", "new.csv"), db)
+            else:
+                await ep.set_options(1, _options(log_period="바뀜"), db)
+        csv = await pcrud.get_file_head(db, 1, 1, "input_csv", 0)
+        return exc.value, before, await _config(db), csv[0]
+
+    exc, before, after, csv_name = _run(scenario)
+    assert exc.status_code == 409 and exc.detail == MSG_RUNNING
+    assert after == before and csv_name == "log.csv"
+
+
+def test_options_target_superscript_digit_is_422():
+    async def scenario(db):
+        await _ready(db)
+        await ep.set_options(1, _options(group_options={"웹": {"widen": True, "target": "²"}}), db)
+
+    exc = _run(_http_error(scenario))
+    assert exc.status_code == 422 and "묶음" in exc.detail

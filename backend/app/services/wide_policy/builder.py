@@ -17,6 +17,7 @@ from app.services.wide_policy.ipnum import range_to_literal
 from app.services.wide_policy.types import Candidate, Flow, GroupOption, PolicyScope
 
 _TAIL_GROUPS = [OTHER_WELL_KNOWN, OTHER_APPS, RANDOM_PORTS]
+MAX_NAME_LEN = 63  # PAN-OS 보안 정책명 최대 길이
 
 
 def group_key(group: str, from_zone: str, to_zone: str) -> str:
@@ -95,7 +96,7 @@ def build_candidates(
         else:
             apps = sorted({f.application for f in members if f.application})
         candidates.append(Candidate(
-            name=_sanitize(f"분석_{scope.rule_name}_{group}"),
+            name=_sanitize(f"분석_{scope.rule_name}_{group}")[:MAX_NAME_LEN],
             group=group,
             from_zone=fz,
             to_zone=tz,
@@ -118,7 +119,8 @@ def build_candidates(
             base = c.name
             while True:
                 seen[base] += 1
-                name = f"{base}_{seen[base]}"
+                suffix = f"_{seen[base]}"
+                name = base[:MAX_NAME_LEN - len(suffix)] + suffix
                 if name not in used:
                     break
             used.add(name)

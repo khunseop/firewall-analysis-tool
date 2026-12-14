@@ -41,6 +41,11 @@ _REQUIRED_COLUMNS = ("src_ip", "dst_ip", "protocol", "dst_port")
 _MAPPING_KEYS = tuple(ColumnMapping.__dataclass_fields__)
 _RESULT_SLOTS = ((3, "result_json"), (3, "result_xlsx"))
 _RUNNING = (AnalysisTaskStatus.PENDING, AnalysisTaskStatus.IN_PROGRESS)
+# 수집기가 저장하는 허용 액션 표기: Palo Alto·NGF 모두 "allow" (그 밖은 deny·drop·reset-* 등)
+_ALLOW_ACTION = "allow"
+MSG_ALLOW_ONLY = "허용(allow) 정책만 대상으로 고를 수 있습니다."
+MSG_RUNNING_LOCKED = "분석이 실행 중이라 바꿀 수 없습니다. 끝난 뒤 다시 시도해 주세요."
+MSG_RESELECT_TARGET = "대상 정책을 다시 선택해 주세요."
 
 
 class TargetIn(BaseModel):
@@ -91,6 +96,16 @@ async def _running_task(db: AsyncSession, project_id: int) -> Optional[AnalysisT
         ).order_by(AnalysisTask.id.desc())
     )
     return result.scalars().first()
+
+
+async def _ensure_not_running(db: AsyncSession, project_id: int) -> None:
+    """실행 중에는 입력(대상 정책·CSV·옵션)을 바꾸지 못하게 한다."""
+    if await _running_task(db, project_id):
+        raise HTTPException(status_code=409, detail=MSG_RUNNING_LOCKED)
+
+
+def _is_allow(policy: Policy) -> bool:
+    return (policy.action or "").strip().lower() == _ALLOW_ACTION
 
 
 def _trim_partial_line(head: bytes) -> bytes:
@@ -179,9 +194,13 @@ async def get_project_detail(project_id: int, db: AsyncSession = Depends(get_db)
 
 @router.get("/projects/{project_id}/policies")
 async def search_policies(project_id: int, q: str = "", db: AsyncSession = Depends(get_db)):
-    """프로젝트 장비의 활성 정책을 이름 부분일치로 찾는다 (seq 순, 최대 50)."""
+    """프로젝트 장비의 활성 허용(allow) 정책을 이름 부분일치로 찾는다 (seq 순, 최대 50)."""
     project = await _get_project(db, project_id)
-    stmt = select(Policy).where(Policy.device_id == project.device_id, Policy.is_active.is_(True))
+    stmt = select(Policy).where(
+        Policy.device_id == project.device_id,
+        Policy.is_active.is_(True),
+        func.lower(func.trim(Policy.action)) == _ALLOW_ACTION,
+    )
     if q.strip():
         stmt = stmt.where(func.lower(Policy.rule_name).contains(q.strip().lower(), autoescape=True))
     stmt = stmt.order_by(Policy.seq, Policy.id).limit(_POLICY_SEARCH_LIMIT)
@@ -197,9 +216,12 @@ async def search_policies(project_id: int, q: str = "", db: AsyncSession = Depen
 async def set_target(project_id: int, body: TargetIn, db: AsyncSession = Depends(get_db)):
     """대상 정책 저장. 정책이 바뀌면 묶음 옵션과 이전 결과를 지운다."""
     project = await _get_project(db, project_id)
+    await _ensure_not_running(db, project_id)
     policy = await db.get(Policy, body.policy_id)
     if policy is None or policy.device_id != project.device_id or not policy.is_active:
         raise HTTPException(status_code=404, detail="이 장비의 정책이 아닙니다.")
+    if not _is_allow(policy):
+        raise HTTPException(status_code=422, detail=MSG_ALLOW_ONLY)
     target = await _target_info(db, project, policy.id)
 
     config = await _load_config(db, project_id)
@@ -217,6 +239,7 @@ async def set_target(project_id: int, body: TargetIn, db: AsyncSession = Depends
 async def upload_csv(project_id: int, file: UploadFile = File(...), db: AsyncSession = Depends(get_db)):
     """로그 CSV 저장(200MB까지). 중복 제거 캐시와 이전 결과를 지운다."""
     project = await _get_project(db, project_id)
+    await _ensure_not_running(db, project_id)
     buf = bytearray()
     while True:
         chunk = await file.read(_CHUNK)
@@ -280,7 +303,7 @@ def _validate_group_options(raw: Dict[str, Any]) -> dict:
             target = target.strip()
             if not target:
                 target = None
-            elif target.isdigit():
+            elif target.isdecimal():
                 target = int(target)
             else:
                 raise error
@@ -294,6 +317,7 @@ def _validate_group_options(raw: Dict[str, Any]) -> dict:
 async def set_options(project_id: int, body: OptionsIn, db: AsyncSession = Depends(get_db)):
     """열 매핑·로그 기간·묶음 옵션 저장. 기존 config(policy_id)에 합친다."""
     project = await _get_project(db, project_id)
+    await _ensure_not_running(db, project_id)
     header = await _csv_header(db, project_id)
     if header is None:
         raise HTTPException(status_code=409, detail=MSG_NO_CSV)
@@ -303,7 +327,7 @@ async def set_options(project_id: int, body: OptionsIn, db: AsyncSession = Depen
     if not config.get("policy_id"):
         raise HTTPException(status_code=409, detail=MSG_NO_POLICY)
     if not await _target_policy_alive(db, project, config["policy_id"]):
-        raise HTTPException(status_code=409, detail="대상 정책을 다시 선택해 주세요.")
+        raise HTTPException(status_code=409, detail=MSG_RESELECT_TARGET)
     device = await crud.device.get_device(db=db, device_id=project.device_id)
     scope = await load_policy_scope(db, int(config["policy_id"]), (device.vendor if device else "") or "")
     if scope.applications is not None and not mapping["application"]:
@@ -330,6 +354,12 @@ async def run_analysis(
     project = await _get_project(db, project_id)
     if await _running_task(db, project_id):
         raise HTTPException(status_code=409, detail="이미 분석이 실행 중입니다.")
+    policy_id = (await _load_config(db, project_id)).get("policy_id")
+    if policy_id:  # 대상 정책이 없으면 태스크가 MSG_NO_POLICY로 실패 처리한다
+        if not await _target_policy_alive(db, project, policy_id):
+            raise HTTPException(status_code=409, detail=MSG_RESELECT_TARGET)
+        if not _is_allow(await db.get(Policy, int(policy_id))):
+            raise HTTPException(status_code=422, detail=MSG_ALLOW_ONLY)
     await _clear_results(db, project)
     await pcrud.update_project_status(db, project, "running")
     task = await crud.analysis.create_analysis_task(  # 커밋까지 함께 한다

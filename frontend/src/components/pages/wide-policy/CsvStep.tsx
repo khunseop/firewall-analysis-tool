@@ -113,7 +113,7 @@ export function CsvStep({
                 disabled={running}
               />
             </label>
-            <p className="pb-2 text-11 text-ds-on-surface-muted">비워 두면 시간 열로 실행 후 자동으로 채웁니다.</p>
+            <p className="pb-2 text-11 text-ds-on-surface-muted">비워 두면 시간 열의 처음~끝 날짜를 설명에 자동으로 넣습니다.</p>
             <div className="ml-auto flex items-center gap-2">
               {blockReason && <span className="text-xs text-ds-on-surface-variant">{blockReason}</span>}
               <Button variant="gradient" onClick={onRun} disabled={!!blockReason || starting || running}>

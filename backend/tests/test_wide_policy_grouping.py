@@ -144,3 +144,9 @@ def test_load_broken_json_returns_default():
 def test_load_invalid_groups_returns_default():
     bad = [_g("A", ["tcp/80"]), _g("B", ["tcp/80"])]
     assert _load(json.dumps(bad)) == DEFAULT_SERVICE_GROUPS
+
+
+@pytest.mark.parametrize("name", ["기타 잘 알려진 포트", "랜덤 포트", " 기타 애플리케이션 "])
+def test_validate_rejects_reserved_group_names(name):
+    with pytest.raises(ValueError, match="예약된 이름"):
+        validate_groups([_g(name, ["tcp/80"])])

@@ -8,6 +8,8 @@ from app.db.session import Base
 from app.models.device import Device
 from app.models.policy import Policy
 from app.models.policy_members import PolicyAddressMember, PolicyServiceMember
+from app.models.service import Service
+from app.models.service_group import ServiceGroup
 from app.services.wide_policy.ipnum import ip_to_int
 from app.services.wide_policy.scope import load_policy_scope, out_of_scope_reason
 from app.services.wide_policy.types import Flow, PolicyScope
@@ -15,7 +17,7 @@ from app.services.wide_policy.types import Flow, PolicyScope
 FULL = (0, 2**32 - 1)
 
 
-def _scope(src=None, dst=None, svc=None, vendor="paloalto", **policy_kw):
+def _scope(src=None, dst=None, svc=None, vendor="paloalto", svc_objects=(), svc_groups=(), **policy_kw):
     """src/dst: [(token, type, start, end)], svc: [(token, type, proto, ps, pe)]."""
     src = src if src is not None else [("any", "unknown", None, None)]
     dst = dst if dst is not None else [("any", "unknown", None, None)]
@@ -30,8 +32,9 @@ def _scope(src=None, dst=None, svc=None, vendor="paloalto", **policy_kw):
             async with maker() as db:
                 db.add(Device(id=1, name="FW", ip_address="10.0.0.1", vendor=vendor, username="u", password="p"))
                 await db.flush()
+                # 서비스 필드는 인덱스 행의 토큰과 맞춘다(행 없는 토큰은 확인 불가로 잡힌다)
                 kw = dict(device_id=1, rule_name="r1", action="allow", source="x", destination="y",
-                          service="z", is_active=True)
+                          service=",".join(t for t, *_ in svc), is_active=True)
                 kw.update(policy_kw)
                 db.add(Policy(id=1, **kw))
                 await db.flush()
@@ -42,6 +45,10 @@ def _scope(src=None, dst=None, svc=None, vendor="paloalto", **policy_kw):
                 for t, tt, p, ps, pe in svc:
                     db.add(PolicyServiceMember(device_id=1, policy_id=1, token=t, token_type=tt,
                                                protocol=p, port_start=ps, port_end=pe))
+                for name in svc_objects:
+                    db.add(Service(device_id=1, name=name, protocol="tcp", port="80"))
+                for name in svc_groups:
+                    db.add(ServiceGroup(device_id=1, name=name, members=""))
                 await db.commit()
                 return await load_policy_scope(db, 1, vendor)
         finally:
@@ -130,3 +137,21 @@ def test_scope_dict_roundtrip():
     d = s.to_dict()
     assert d["applications"] == ["ssh", "ssl"] and d["to_zones"] is None
     assert PolicyScope.from_dict(d) == s
+
+
+def test_predefined_service_without_members_is_unknown_and_not_allowed():
+    # PA 기본 서비스(service-http 등)는 인덱서가 행을 만들지 않고 버린다 — 확인 불가 값으로 알린다.
+    s = _scope(svc=[("tcp/8080", "proto_port", "tcp", 8080, 8080)],
+               service="service-http,tcp/8080,application-default,svc-obj,svc-grp",
+               svc_objects=["svc-obj"], svc_groups=["svc-grp"])
+    assert s.unknown_tokens == ["service-http"]
+    assert s.services == {"tcp": [(8080, 8080)]} and not s.service_any
+    assert out_of_scope_reason(_flow(port=80), s) is None  # application-default
+    s = _scope(svc=[("tcp/8080", "proto_port", "tcp", 8080, 8080)], service="service-http, service-https ,tcp/8080")
+    assert s.unknown_tokens == ["service-http", "service-https"]
+    assert out_of_scope_reason(_flow(port=80), s) == "서비스 범위 밖"
+
+
+def test_any_service_token_is_not_unknown():
+    s = _scope(service="any")
+    assert s.unknown_tokens == [] and s.service_any

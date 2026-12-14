@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.policy import Policy
 from app.models.policy_members import PolicyAddressMember, PolicyServiceMember
+from app.models.service import Service
+from app.models.service_group import ServiceGroup
 from app.services.wide_policy.ipnum import merge_ranges
 from app.services.wide_policy.types import Flow, PolicyScope
 
@@ -63,7 +65,22 @@ async def load_policy_scope(db: AsyncSession, policy_id: int, vendor: str) -> Po
         elif m.token and m.token not in unknown:
             unknown.append(m.token)
 
-    svc_tokens = {t.strip().lower() for t in (policy.service or "").split(",")}
+    # 인덱서가 행 없이 버린 서비스 토큰(PA 기본 서비스 service-http 등)도 확인 불가로 알린다.
+    # 행이 없으니 허용 범위에는 넣지 않는다(보수적). 장비의 서비스 객체·그룹 이름은 멤버로 풀렸으므로 제외.
+    raw_svc = [t.strip() for t in (policy.service or "").split(",") if t.strip()]
+    member_tokens = {m.token for m in svc_rows if m.token}
+    leftover = [t for t in raw_svc if t.lower() not in ("any", "application-default") and t not in member_tokens]
+    if leftover:
+        known = set()
+        for model in (Service, ServiceGroup):
+            known.update((await db.execute(
+                select(model.name).where(model.device_id == policy.device_id, model.name.in_(leftover))
+            )).scalars().all())
+        for t in leftover:
+            if t not in known and t not in unknown:
+                unknown.append(t)
+
+    svc_tokens = {t.lower() for t in raw_svc}
     ngf = (vendor or "").lower() == "ngf"
     return PolicyScope(
         src=merge_ranges(addr["source"]),
