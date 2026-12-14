@@ -196,8 +196,31 @@ def test_zone_mismatch_on_paloalto():
 **Interfaces:**
 - Produces:
   - `SETTING_KEY = "wide_policy_service_groups"`
-  - `DEFAULT_SERVICE_GROUPS: list[dict]` — 각 `{"name": str, "services": list[str], "applications": list[str]}`. 기본값:
-    웹(`tcp/80,443,8080,8443` / `web-browsing,ssl`), DB(`tcp/1433,1521,3306,5432,27017,6379`), 원격접속(`tcp/22,23,3389,5900` / `ssh,telnet,ms-rdp`), 파일전송(`tcp/20,21,445,139,2049` / `ftp,ms-ds-smb`), DNS(`udp/53,tcp/53` / `dns`), 메일(`tcp/25,110,143,465,587,993,995` / `smtp,pop3,imap`), 시간·관리(`udp/123,udp/161,udp/162,udp/514` / `ntp,snmp,syslog`), LDAP·인증(`tcp/389,636,88,udp/88,udp/1812,udp/1813` / `ldap,kerberos,radius`)
+  - `DEFAULT_SERVICE_GROUPS: list[dict]` — 각 `{"name": str, "services": list[str], "applications": list[str]}`. 사용자 요청으로 넉넉히 준비한다(20개). 표기 `tcp/80,443`은 같은 프로토콜 여러 포트 약식 — 실제 데이터는 `["tcp/80","tcp/443"]`처럼 하나씩:
+
+    | 묶음 | 서비스 | 애플리케이션 |
+    |---|---|---|
+    | 웹 | tcp/80,443,8000,8080,8443,8888,3000 | web-browsing, ssl |
+    | 프록시 | tcp/3128,8081 | http-proxy |
+    | WAS | tcp/7001,7002,8009,9043,9060,9443,4848 | |
+    | DB | tcp/1433,1434,1521,1522,3306,5432,50000,27017,6379,9042 | mssql-db, oracle, mysql, postgres, mongodb, redis |
+    | 원격접속 | tcp/22,23,3389,5900,5938 | ssh, telnet, ms-rdp, vnc, teamviewer |
+    | 파일공유 | tcp/139,445,2049,111 · udp/137,138,2049,111 | ms-ds-smb, netbios-ss, netbios-ns, nfs |
+    | 파일전송 | tcp/20,21,989,990 · udp/69 | ftp, tftp |
+    | DNS | tcp/53 · udp/53 | dns |
+    | 메일 | tcp/25,110,143,465,587,993,995 | smtp, pop3, imap |
+    | 시간동기화 | udp/123 | ntp |
+    | 모니터링 | tcp/161,10050,10051 · udp/161,162 | snmp, zabbix |
+    | 로그수집 | tcp/514,6514,9997,8088 · udp/514 | syslog, splunk |
+    | 인증·디렉터리 | tcp/49,88,389,464,636,3268,3269 · udp/88,464,1812,1813 | ldap, kerberos, radius, tacacs-plus |
+    | 윈도우관리 | tcp/135,5985,5986 | msrpc, winrm |
+    | DHCP | udp/67,68 | dhcp |
+    | 메시지큐 | tcp/1883,5671,5672,8883,9092,61616 | amqp, kafka, mqtt |
+    | 검색·캐시 | tcp/9200,9300,11211 | elasticsearch, memcached |
+    | VPN | tcp/1194,1723 · udp/500,1194,4500 | ike, ipsec-esp-udp, openvpn, pptp |
+    | 프린터 | tcp/515,631,9100 | lpd, ipp, jetdirect |
+    | 음성·영상 | tcp/554,1935,5060,5061 · udp/5060 | sip, rtsp, rtmp |
+    | 백업·스토리지 | tcp/1556,3260,10000,13724 | ndmp, netbackup, iscsi |
   - `OTHER_WELL_KNOWN = "기타 잘 알려진 포트"`, `RANDOM_PORTS = "랜덤 포트"`, `OTHER_APPS = "기타 애플리케이션"`
   - `def validate_groups(groups: list[dict]) -> list[dict]` — 이름 중복·빈 이름·잘못된 서비스 리터럴이면 ValueError(한국어 메시지), 같은 포트가 두 묶음에 있으면 ValueError
   - `async def load_groups(db) -> list[dict]` — 설정 없거나 깨졌으면 기본값
@@ -223,6 +246,7 @@ def test_validate_rejects_port_in_two_groups():
                          {"name": "B", "services": ["tcp/80"], "applications": []}])
 def test_default_groups_are_valid():
     validate_groups(DEFAULT_SERVICE_GROUPS)
+    assert len(DEFAULT_SERVICE_GROUPS) >= 20
 ```
 
 - [ ] **Step 2: 실패 확인**
@@ -290,14 +314,15 @@ def test_random_port_range_clipped():
 - Consumes: Task 1~4 전부
 - Produces:
   - `GroupOption` (types.py): `widen: bool = False; target: Optional[int] = None`
-  - `Candidate` (types.py): `name: str; group: str; from_zone: str; to_zone: str; sources: list[str]; destinations: list[str]; services: list[str]; applications: list[str]; flow_count: int; src_before: int; dst_before: int; widened: bool`
+  - `Candidate` (types.py): `name: str; group: str; from_zone: str; to_zone: str; sources: list[str]; destinations: list[str]; services: list[str]; applications: list[str]; flow_count: int; src_before: int; dst_before: int; widened: bool; base_policy: str`
   - `def group_key(group: str, from_zone: str, to_zone: str) -> str` — `"웹|trust|untrust"` 형식, `group_options`의 키
   - `def build_candidates(flows: list[Flow], scope: PolicyScope, groups: list[dict], options: dict[str, GroupOption]) -> list[Candidate]`
     - 묶음 = `(group_of(...), 존 조합)`. 존: 통신의 존이 있으면 그 값, 없으면 원 정책 존(쉼표로 이은 문자열, None이면 `"any"`). NGF(from_zones None이고 통신 존 빈 값)는 빈 문자열
     - 주소: options의 widen이 False면 `aggregate(..., 24)`, True면 `widen(...)`
     - 서비스: `scope.app_default`면 `["application-default"]`. 아니면 프로토콜별 `port_ranges`(랜덤 포트 묶음만 as_range=True) → `tcp/443`, `tcp/1024-65535` 리터럴
     - 애플리케이션: `scope.applications`가 None이면 `["any"]`, 아니면 실제 찍힌 값 정렬
-    - 정책명: `f"{scope.rule_name}_{group}"`, 같은 이름이 둘 이상이면 `_1`, `_2`… (존 조합 순서). 공백은 `_`로
+    - 분석정책명: `f"분석_{scope.rule_name}_{group}"`, 같은 이름이 둘 이상이면 `_1`, `_2`… (존 조합 순서). 공백·`·`은 `_`로 (예: `분석_Wide_Rule_A_인증_디렉터리`)
+    - `Candidate`에 `base_policy: str`(= scope.rule_name)도 채운다
     - 순서: 묶음표 순서 → 기타 잘 알려진 포트 → 기타 애플리케이션 → 랜덤 포트, 같은 묶음 안은 존 이름순
   - `VerifyResult` (types.py): `missing: list[Flow]; over: list[tuple[str, str]]` (정책명, 사유)
   - `def verify(candidates: list[Candidate], flows: list[Flow], scope: PolicyScope) -> VerifyResult` — 리터럴을 `literal_to_ranges`로 되돌려 각 통신이 어느 후보에든 걸리는지, 각 후보의 주소·포트 범위가 scope 안인지, 존 문자열의 각 값이 scope 존 안인지(None이면 생략) 확인
@@ -306,7 +331,7 @@ def test_random_port_range_clipped():
 
 ```python
 def test_one_candidate_per_group_and_zone_pair(): ...
-    # 웹 2건(trust→untrust), DB 1건(trust→untrust), 웹 1건(dmz→untrust) → 후보 3개, 이름 "Wide_Rule_A_웹_1", "Wide_Rule_A_웹_2", "Wide_Rule_A_DB"
+    # 웹 2건(trust→untrust), DB 1건(trust→untrust), 웹 1건(dmz→untrust) → 후보 3개, 이름 "분석_Wide_Rule_A_웹_1", "분석_Wide_Rule_A_웹_2", "분석_Wide_Rule_A_DB", 모두 base_policy == "Wide_Rule_A"
 def test_candidates_cover_all_flows_and_stay_in_scope():
     c = build_candidates(FLOWS, SCOPE, DEFAULT_SERVICE_GROUPS, {})
     v = verify(c, FLOWS, SCOPE)
@@ -346,9 +371,10 @@ def test_ngf_candidate_has_empty_zones():
 - Produces:
   - `PASTE_HEADER = ["정책명","액션","비활성화","출발지존","출발지","사용자","목적지존","목적지","서비스","애플리케이션","설명","log_end","log_setting"]`
   - `CHUNK = 500`
-  - `def paste_rows(candidates, scope, log_period: str) -> list[list[str]]` — 정책당 첫 행: 정책명, `allow`, `""`, 존, 출발지(쉼표), scope.user, 존, 목적지, 서비스, 애플리케이션, 설명, `yes`, scope.log_setting. 설명 = `f"{rule_name} 대체 / 로그 {log_period} / 통신 {flow_count}건"`(log_period가 비면 `로그 …` 부분 생략). 출발지·목적지·서비스 중 하나라도 CHUNK 초과면 초과분을 **정책명 빈 행**으로 이어서(그 행엔 다중값 열만 채움)
-  - `def paste_text(rows) -> str` — 헤더 포함 탭 구분, 줄바꿈 `\n`
-  - `def build_excel(rows, candidates, flows, assignments: list[str], out_of_scope: list[tuple[Flow, str]], other_protocol: list[Flow], verify: VerifyResult) -> bytes` — 시트 4개: `붙여넣기`, `묶음 요약`(정책명·묶음·존·통신 수·출발지 전→후·목적지 전→후·넓힘 여부), `통신-정책 대응`(출발지·목적지·프로토콜·포트·애플리케이션·정책명), `범위 밖·수동 확인`(통신 + 사유; 기타 프로토콜은 사유 "tcp/udp 외 프로토콜"; 검증 실패 항목도 여기). 행이 1,048,000을 넘는 시트는 잘라내고 마지막 행에 "이하 N건 생략" 표시
+  - `def paste_rows(candidates, scope, log_period: str) -> list[list[str]]` — 정책당 첫 행: 정책명, `allow`, `""`, 존, 출발지(쉼표), scope.user, 존, 목적지, 서비스, 애플리케이션, 설명, `yes`, scope.log_setting. 설명 = `f"분석정책 / 기준정책: {base_policy} / 서비스: {group} / 로그 {log_period} / 통신 {flow_count}건"`(log_period가 비면 `로그 …` 부분 생략). 출발지·목적지·서비스 중 하나라도 CHUNK 초과면 초과분을 **정책명 빈 행**으로 이어서(그 행엔 다중값 열만 채움)
+  - `def paste_text(rows) -> str` — 헤더 포함 탭 구분, 줄바꿈 `\n` (편집모드 열만)
+  - 엑셀 `분석정책` 시트는 `PASTE_HEADER` 뒤에 `기준정책`, `서비스구분` 두 열을 더 붙인다(이어쓰기 행은 빈 값). 편집모드는 모르는 열을 무시하므로 시트를 통째로 복사해도 동작한다
+  - `def build_excel(rows, candidates, flows, assignments: list[str], out_of_scope: list[tuple[Flow, str]], other_protocol: list[Flow], verify: VerifyResult) -> bytes` — 시트 4개: `분석정책`, `묶음 요약`(분석정책명·기준정책·묶음·존·통신 수·출발지 전→후·목적지 전→후·넓힘 여부), `통신-정책 대응`(출발지·목적지·프로토콜·포트·애플리케이션·정책명), `범위 밖·수동 확인`(통신 + 사유; 기타 프로토콜은 사유 "tcp/udp 외 프로토콜"; 검증 실패 항목도 여기). 행이 1,048,000을 넘는 시트는 잘라내고 마지막 행에 "이하 N건 생략" 표시
 
 - [ ] **Step 1: 실패하는 테스트**
 
@@ -361,11 +387,15 @@ def test_long_source_list_split_into_continuation_rows():
     assert [r[0] for r in rows] == [c.name, "", ""]
     assert all(len(r[4]) < 32767 for r in rows)
     assert sum(len(r[4].split(",")) for r in rows) == 1200
-def test_description_includes_period_and_count():
-    assert "로그 2026-11-01~2026-11-30" in paste_rows([C1], SCOPE, "2026-11-01~2026-11-30")[0][10]
+def test_description_includes_base_policy_service_period_count():
+    d = paste_rows([C1], SCOPE, "2026-11-01~2026-11-30")[0][10]
+    assert d == f"분석정책 / 기준정책: Wide_Rule_A / 서비스: 웹 / 로그 2026-11-01~2026-11-30 / 통신 {C1.flow_count}건"
+def test_excel_policy_sheet_has_base_policy_and_group_columns():
+    ws = openpyxl.load_workbook(io.BytesIO(build_excel(...)))["분석정책"]
+    assert [c.value for c in ws[1]][-2:] == ["기준정책", "서비스구분"]
 def test_excel_has_four_sheets():
     wb = openpyxl.load_workbook(io.BytesIO(build_excel(...)))
-    assert wb.sheetnames == ["붙여넣기", "묶음 요약", "통신-정책 대응", "범위 밖·수동 확인"]
+    assert wb.sheetnames == ["분석정책", "묶음 요약", "통신-정책 대응", "범위 밖·수동 확인"]
 ```
 
 편집모드 파서와 실제로 맞는지는 Task 10 브라우저 확인에서 붙여넣어 본다.
@@ -475,7 +505,8 @@ def test_task_fails_cleanly_without_csv():
                 로그 기간 [2026-11-01~2026-11-30]  (시간 열이 있으면 실행 후 자동 채움)
                                                                        [분석 실행]
 ③ 묶음 검토     요약: 원본 1,204,331줄 → 고유 통신 18,220 · 범위 밖 41 · 정책 9개 · 객체 3,410 → 612
-                표: 정책명 | 묶음 | 존 | 통신 수 | 출발지 전→후 | 목적지 전→후 | 더 넓게(B) [스위치] | 목표 객체 수 [입력]
+                기준정책: Wide_Rule_A (rule 순번 N)
+                표: 분석정책명 | 서비스구분 | 존 | 통신 수 | 출발지 전→후 | 목적지 전→후 | 더 넓게(B) [스위치] | 목표 객체 수 [입력]
                                                                        [다시 계산]
 ④ 결과          ✔ 누락 0건  ✔ 과허용 0건   (실패 시 빨간 경고 + 목록)
                 [붙여넣기 텍스트 복사]  [엑셀 받기]
