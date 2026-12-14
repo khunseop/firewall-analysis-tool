@@ -43,8 +43,11 @@ def sanitize_rule_name(name: str) -> str:
     return _NAME_BAD_CHARS.sub("-", name.replace(" ", "_"))
 
 
-def policy_base_name(rule_name: str, code: str) -> str:
-    return f"Analysis_{sanitize_rule_name(rule_name)}_{code}"
+def policy_base_name(rule_name: str, code: str, reserve: int = 0) -> str:
+    """`Analysis_<룰>_<코드>`. 이름이 길면 룰 부분만 잘라 코드와 뒤 접미사(reserve자)가 남게 한다."""
+    head, tail = "Analysis_", f"_{code}"
+    room = max(MAX_NAME_LEN - len(head) - len(tail) - reserve, 1)
+    return f"{head}{sanitize_rule_name(rule_name)[:room]}{tail}"
 
 
 def _proto_order(proto: str) -> tuple[int, str]:
@@ -95,7 +98,9 @@ def build_candidates(
     candidates = []
     for group, fz, tz in keys:
         parts = plan_bucket(buckets[(group, fz, tz)], scope, limits)
-        base = policy_base_name(scope.rule_name, code_of(group, groups))
+        # 분할 접미사(_i)와 이름 충돌 시 붙는 _n(3자)을 위한 자리를 남긴다
+        reserve = 3 + (len(f"_{len(parts)}") if len(parts) > 1 else 0)
+        base = policy_base_name(scope.rule_name, code_of(group, groups), reserve)
         for i, part in enumerate(parts, 1):
             suffix = f"_{i}" if len(parts) > 1 else ""
             members = part.flows

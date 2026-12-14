@@ -139,7 +139,21 @@ def test_split_long_rule_name_keeps_part_suffix():
     flows = [_flow(src="10.1.1.1", dst="20.0.0.1"), _flow(src="10.1.3.1", dst="20.0.2.1")]
     c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits(max_objects=2))
     assert [x.name[-2:] for x in c] == ["_1", "_2"]
-    assert all(len(x.name) == 63 for x in c)
+    assert all(len(x.name) <= 63 and "_Web_" in x.name for x in c)
+    assert len({x.name for x in c}) == 2
+
+
+def test_long_rule_name_keeps_code_and_part_suffix_unique():
+    rule = "Very-Long-Rule-" + "x" * 65
+    scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name=rule,
+                        from_zones={"a", "b"}, to_zones={"c"})
+    flows = [_flow(sz=z, dz="c", src=f"10.1.{i}.1", dst=f"20.0.{i}.1")
+             for z in ("a", "b") for i in (1, 3, 5)]
+    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits(max_objects=2))
+    assert len(c) > 2
+    assert all(len(x.name) <= 63 and "_Web" in x.name for x in c)
+    assert len({x.name for x in c}) == len(c)
+    assert all(x.name.rsplit("_", 1)[-1].isdigit() for x in c)
 
 
 def test_app_default_policy_uses_application_default_service():

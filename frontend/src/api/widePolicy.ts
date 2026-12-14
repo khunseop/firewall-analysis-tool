@@ -84,11 +84,11 @@ export interface WidePolicyCandidate {
   dst_before: number
   widened: boolean
   /** 주소 축약 단계: 32 = 단일 IP, 24, 23..16 */
-  prefix: number
-  /** 분할 번호(1부터)와 전체 분할 수 */
-  part: number
-  parts: number
-  over_limit: boolean
+  prefix?: number
+  /** 분할 번호(1부터)와 전체 분할 수 (이 기능 이전에 저장된 결과에는 없을 수 있음) */
+  part?: number
+  parts?: number
+  over_limit?: boolean
   base_policy: string
 }
 

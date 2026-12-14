@@ -37,7 +37,7 @@ function WidenSwitch({ checked, label, onChange }: { checked: boolean; label: st
 }
 
 const stageLabel = (c: WidePolicyCandidate) =>
-  c.prefix >= 32 ? '단일 IP' : c.prefix === 24 ? '/24' : `/${c.prefix} 넓힘`
+  (c.prefix ?? 24) >= 32 ? '단일 IP' : (c.prefix ?? 24) === 24 ? '/24' : `/${c.prefix} 넓힘`
 
 const rangeOk = (v: string, lo: number, hi: number) => /^\d+$/.test(v.trim()) && Number(v) >= lo && Number(v) <= hi
 
@@ -123,9 +123,9 @@ export function GroupReview({ result, baseSeq, limits, onLimitsChange, dirty, re
                     <td className="px-3 py-1.5 text-right tabular-nums">{n(c.dst_before)} → {n(c.destinations.length)}</td>
                     <td className="px-3 py-1.5">
                       {stageLabel(c)}
-                      {c.over_limit && <span className="ml-2 text-xs text-status-warn">객체 한도 초과</span>}
+                      {(c.over_limit ?? false) && <span className="ml-2 text-xs text-status-warn">객체 한도 초과</span>}
                     </td>
-                    <td className="px-3 py-1.5 tabular-nums">{c.parts > 1 ? `${c.part}/${c.parts}` : '-'}</td>
+                    <td className="px-3 py-1.5 tabular-nums">{(c.parts ?? 1) > 1 ? `${c.part ?? 1}/${c.parts}` : '-'}</td>
                   </tr>
                 )
               })}

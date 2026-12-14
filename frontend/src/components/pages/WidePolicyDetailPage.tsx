@@ -141,7 +141,6 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
     try {
       const sc = await setWidePolicyTarget(projectId, p.id)
       if (p.id !== config.policy_id) {
-        setLimits(toDraft(undefined))  // 서버가 정책이 바뀌면 한도 옵션과 결과를 지운다
         qc.removeQueries({ queryKey: queryKeys.widePolicyResult(projectId) })
       }
       setSelected(p)
@@ -181,10 +180,14 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
     if (REQUIRED_KEYS.some((k) => !sendMapping[k])) return '필수 열을 모두 지정해 주세요.'
     if (!!sendMapping.src_zone !== !!sendMapping.dst_zone) return '출발지존과 목적지존 열은 함께 지정해 주세요.'
     if (scope?.applications != null && !sendMapping.application) return '애플리케이션 열을 지정해 주세요.'
-    if (maxObjects === null) return '정책당 객체 한도는 2~100000 사이 정수여야 합니다.'
-    if (maxSplit === null) return '최대 분할은 1~20 사이 정수여야 합니다.'
     return null
   })()
+  // 한도 입력 오류는 ③ 다시 계산만 막는다. ② 분석 실행은 저장된 한도를 쓴다.
+  const limitsBlockReason =
+    maxObjects === null ? '정책당 객체 한도는 2~100000 사이 정수여야 합니다.'
+    : maxSplit === null ? '최대 분할은 1~20 사이 정수여야 합니다.'
+    : null
+  const recalcBlockReason = blockReason ?? limitsBlockReason
 
   const dirty = wp.has_result && (
     JSON.stringify(normalizeMapping(sendMapping)) !== JSON.stringify(normalizeMapping(config.mapping))
@@ -195,10 +198,13 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
   const run = async () => {
     setStarting(true)
     try {
+      if (limitsBlockReason) setLimits(toDraft(config.limits))
       await setWidePolicyOptions(projectId, {
         mapping: sendMapping,
         log_period: logPeriod.trim(),
-        limits: { max_objects: maxObjects ?? DEFAULT_LIMITS.max_objects, max_split: maxSplit ?? DEFAULT_LIMITS.max_split, auto_widen: limits.auto_widen },
+        limits: limitsBlockReason
+          ? { ...DEFAULT_LIMITS, ...config.limits }
+          : { max_objects: maxObjects as number, max_split: maxSplit as number, auto_widen: limits.auto_widen },
       })
       const { analysis_task_id } = await runWidePolicy(projectId)
       setTaskId(analysis_task_id)
@@ -267,7 +273,7 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
                 limits={limits}
                 onLimitsChange={setLimits}
                 dirty={dirty}
-                recalcBlockReason={blockReason}
+                recalcBlockReason={recalcBlockReason}
                 starting={starting}
                 onRecalc={run}
               />

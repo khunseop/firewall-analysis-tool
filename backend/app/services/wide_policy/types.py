@@ -143,8 +143,17 @@ class Limits:
 
     @classmethod
     def from_dict(cls, d: dict) -> "Limits":
-        known = {k: d[k] for k in cls.__dataclass_fields__ if k in d}
-        return cls(**known)
+        def _int(key: str, lo: int, hi: int, default: int) -> int:
+            v = d.get(key, default)
+            return v if type(v) is int and lo <= v <= hi else default
+
+        base = cls()
+        a = d.get("auto_widen", base.auto_widen)
+        return cls(
+            max_objects=_int("max_objects", 2, 100000, base.max_objects),
+            max_split=_int("max_split", 1, 20, base.max_split),
+            auto_widen=a if isinstance(a, bool) else base.auto_widen,
+        )
 
 
 @dataclass
