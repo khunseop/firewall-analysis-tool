@@ -28,7 +28,7 @@ from app.services.wide_policy.csv_reader import guess_mapping, preview
 from app.services.wide_policy.grouping import DEFAULT_SERVICE_GROUPS, SETTING_KEY, load_groups, validate_groups
 from app.services.wide_policy.scope import load_policy_scope
 from app.services.wide_policy.tasks import MSG_NO_CSV, MSG_NO_POLICY, run_wide_policy_task
-from app.services.wide_policy.types import ColumnMapping
+from app.services.wide_policy.types import ColumnMapping, Limits
 
 router = APIRouter()
 
@@ -55,7 +55,7 @@ class TargetIn(BaseModel):
 class OptionsIn(BaseModel):
     mapping: Dict[str, Any] = {}
     log_period: Optional[str] = ""
-    group_options: Dict[str, Any] = {}
+    limits: Dict[str, Any] = {}  # 예전 화면이 보내는 group_options 키는 무시된다
 
 
 # ── 공통 도우미 ─────────────────────────────
@@ -214,7 +214,7 @@ async def search_policies(project_id: int, q: str = "", db: AsyncSession = Depen
 
 @router.put("/projects/{project_id}/target")
 async def set_target(project_id: int, body: TargetIn, db: AsyncSession = Depends(get_db)):
-    """대상 정책 저장. 정책이 바뀌면 묶음 옵션과 이전 결과를 지운다."""
+    """대상 정책 저장. 정책이 바뀌면 이전 결과를 지운다(객체 한도 옵션은 프로젝트 단위라 유지)."""
     project = await _get_project(db, project_id)
     await _ensure_not_running(db, project_id)
     policy = await db.get(Policy, body.policy_id)
@@ -226,10 +226,8 @@ async def set_target(project_id: int, body: TargetIn, db: AsyncSession = Depends
 
     config = await _load_config(db, project_id)
     if config.get("policy_id") != policy.id:
-        config["group_options"] = {}
         await _clear_results(db, project)
     config["policy_id"] = policy.id
-    config.setdefault("group_options", {})
     await _save_config(db, project_id, config)
     await db.commit()
     return target
@@ -286,36 +284,38 @@ def _validate_mapping(raw: Dict[str, Any], header: list[str]) -> dict:
     return mapping
 
 
-def _validate_group_options(raw: Dict[str, Any]) -> dict:
-    result = {}
-    for key, value in raw.items():
-        error = HTTPException(
-            status_code=422,
-            detail=f"묶음 '{key}'의 옵션이 올바르지 않습니다. 넓히기는 예/아니오, 목표 개수는 비우거나 1 이상의 정수여야 합니다.",
-        )
-        if not isinstance(value, dict):
-            raise error
-        widen = value.get("widen", False)
-        target = value.get("target")
-        if not isinstance(widen, bool):
-            raise error
-        if isinstance(target, str):
-            target = target.strip()
-            if not target:
-                target = None
-            elif target.isdecimal():
-                target = int(target)
-            else:
+# (키, 최소, 최대) — spec §9.1
+_LIMIT_BOUNDS = (("max_objects", 2, 100000), ("max_split", 1, 20))
+MSG_BAD_LIMITS = ("객체 한도 옵션이 올바르지 않습니다. 정책당 객체 한도는 2~100000, "
+                  "최대 분할 수는 1~20의 정수, 더 넓게는 예/아니오여야 합니다.")
+
+
+def _validate_limits(raw: Dict[str, Any]) -> dict:
+    """빠진 키는 기본값. 숫자는 정수 또는 십진 숫자 문자열만 받는다."""
+    error = HTTPException(status_code=422, detail=MSG_BAD_LIMITS)
+    result = Limits().to_dict()
+    for key, lo, hi in _LIMIT_BOUNDS:
+        if key not in raw:
+            continue
+        value = raw[key]
+        if isinstance(value, str):
+            value = value.strip()
+            if not value.isdecimal():
                 raise error
-        if target is not None and (isinstance(target, bool) or not isinstance(target, int) or target < 1):
+            value = int(value)
+        if isinstance(value, bool) or not isinstance(value, int) or not lo <= value <= hi:
             raise error
-        result[key] = {"widen": widen, "target": target}
+        result[key] = value
+    if "auto_widen" in raw:
+        if not isinstance(raw["auto_widen"], bool):
+            raise error
+        result["auto_widen"] = raw["auto_widen"]
     return result
 
 
 @router.put("/projects/{project_id}/options")
 async def set_options(project_id: int, body: OptionsIn, db: AsyncSession = Depends(get_db)):
-    """열 매핑·로그 기간·묶음 옵션 저장. 기존 config(policy_id)에 합친다."""
+    """열 매핑·로그 기간·객체 한도 옵션 저장. 기존 config(policy_id)에 합친다."""
     project = await _get_project(db, project_id)
     await _ensure_not_running(db, project_id)
     header = await _csv_header(db, project_id)
@@ -336,8 +336,9 @@ async def set_options(project_id: int, body: OptionsIn, db: AsyncSession = Depen
     config.update(
         mapping=mapping,
         log_period=(body.log_period or "").strip(),
-        group_options=_validate_group_options(body.group_options),
+        limits=_validate_limits(body.limits),
     )
+    config.pop("group_options", None)  # 예전 묶음별 넓히기 옵션은 더 쓰지 않는다
     await _save_config(db, project_id, config)
     await db.commit()
     return config

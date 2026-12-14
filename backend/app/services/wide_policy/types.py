@@ -132,16 +132,19 @@ class PolicyScope:
 
 
 @dataclass
-class GroupOption:
-    widen: bool = False
-    target: Optional[int] = None
+class Limits:
+    """객체 한도 맞추기 옵션(프로젝트 단위). 객체 수 = 정책 1개의 출발지+목적지 리터럴 개수."""
+    max_objects: int = 500
+    max_split: int = 5
+    auto_widen: bool = True
 
     def to_dict(self) -> dict:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, d: dict) -> "GroupOption":
-        return cls(widen=bool(d.get("widen", False)), target=d.get("target"))
+    def from_dict(cls, d: dict) -> "Limits":
+        known = {k: d[k] for k in cls.__dataclass_fields__ if k in d}
+        return cls(**known)
 
 
 @dataclass
@@ -157,8 +160,12 @@ class Candidate:
     flow_count: int
     src_before: int
     dst_before: int
-    widened: bool
+    widened: bool  # prefix < 24
     base_policy: str
+    prefix: int = 24  # 32 = 단일 IP, 24 = /24, 23..16 = 넓힘
+    part: int = 1
+    parts: int = 1
+    over_limit: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)

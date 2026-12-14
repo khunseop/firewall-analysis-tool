@@ -3,7 +3,7 @@
 from app.services.wide_policy.builder import build_candidates, group_key
 from app.services.wide_policy.export import build_excel, paste_rows, paste_text
 from app.services.wide_policy.scope import out_of_scope_reason
-from app.services.wide_policy.types import DedupResult, Flow, GroupOption, PolicyScope
+from app.services.wide_policy.types import DedupResult, Flow, Limits, PolicyScope
 from app.services.wide_policy.verify import verify
 
 MAX_MISSING_EXAMPLES = 50
@@ -14,7 +14,7 @@ def run_pipeline(
     dedup: DedupResult,
     scope: PolicyScope,
     groups: list[dict],
-    options: dict[str, GroupOption],
+    limits: Limits,
     log_period: str,
     vendor: str = "paloalto",
 ) -> tuple[dict, bytes]:
@@ -31,7 +31,7 @@ def run_pipeline(
     if not log_period and dedup.time_min:
         log_period = f"{dedup.time_min[:10]}~{(dedup.time_max or dedup.time_min)[:10]}"
 
-    candidates = build_candidates(in_scope, scope, groups, options, vendor)
+    candidates = build_candidates(in_scope, scope, groups, limits, vendor)
     vr = verify(candidates, in_scope, scope)
     rows = paste_rows(candidates, scope, log_period)
     xlsx = build_excel(rows, candidates, in_scope, vr.assignments, out_of_scope, dedup.other_protocol, vr)

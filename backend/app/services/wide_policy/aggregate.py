@@ -1,12 +1,11 @@
 """주소·포트 축약.
 
-A(기본): 로그 IP를 /24 블록으로 묶는다. B(선택): 목표 객체 수에 닿을 때까지 /23→/16으로 넓힌다.
+로그 IP를 prefix 블록(32=단일 IP, 24, 23…16)으로 묶는다. 단계 선택·분할은 split.py가 한다.
 결과는 항상 원 정책 허용 범위(allowed) 안에 있고, 로그 IP/포트를 하나도 빠뜨리지 않으며,
 로그가 하나도 없는 조각은 남기지 않는다.
 """
 
 from bisect import bisect_left
-from typing import Optional
 
 from app.services.wide_policy.ipnum import clip, merge_ranges
 
@@ -39,39 +38,6 @@ def aggregate(ips: set[int], allowed: list[Range], prefix: int) -> list[Range]:
             r = (key << shift, ((key + 1) << shift) - 1)
         pieces.extend(_keep_logged(clip(r, allowed), sorted(members)))
     return merge_ranges(pieces)
-
-
-def widen(
-    src_ips: set[int],
-    dst_ips: set[int],
-    src_allowed: list[Range],
-    dst_allowed: list[Range],
-    target: Optional[int],
-) -> tuple[list[Range], list[Range]]:
-    """/24 결과에서 시작해 /23→/16으로 넓힌다. 매 단계 객체가 많은 쪽부터.
-
-    target이 있으면 출발지+목적지 객체 수가 target 이하가 되는 즉시 멈추고,
-    끝내 못 미치면 /16 결과를 돌려준다. target이 없으면 /16까지 넓힌다.
-    """
-    sides = {
-        "src": (src_ips, src_allowed),
-        "dst": (dst_ips, dst_allowed),
-    }
-    result = {name: aggregate(ips, allowed, 24) for name, (ips, allowed) in sides.items()}
-
-    def met() -> bool:
-        return target is not None and len(result["src"]) + len(result["dst"]) <= target
-
-    if met():
-        return result["src"], result["dst"]
-    for prefix in range(23, 15, -1):
-        order = ["src", "dst"] if len(result["src"]) >= len(result["dst"]) else ["dst", "src"]
-        for name in order:
-            ips, allowed = sides[name]
-            result[name] = aggregate(ips, allowed, prefix)
-            if met():
-                return result["src"], result["dst"]
-    return result["src"], result["dst"]
 
 
 def port_ranges(ports: set[int], allowed: list[Range], as_range: bool) -> list[Range]:

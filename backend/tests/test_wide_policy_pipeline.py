@@ -18,7 +18,7 @@ from app.services.wide_policy import tasks as wp_tasks
 from app.services.wide_policy.grouping import DEFAULT_SERVICE_GROUPS
 from app.services.wide_policy.ipnum import ip_to_int
 from app.services.wide_policy.pipeline import run_pipeline
-from app.services.wide_policy.types import DedupResult, Flow, PolicyScope
+from app.services.wide_policy.types import DedupResult, Flow, Limits, PolicyScope
 
 SRC = (ip_to_int("10.0.0.0"), ip_to_int("10.255.255.255"))
 DST = (ip_to_int("20.0.0.0"), ip_to_int("20.255.255.255"))
@@ -53,7 +53,7 @@ SCOPE_FIXTURE = PolicyScope(
 
 
 def test_pipeline_end_to_end_numbers():
-    result, xlsx = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, {}, "")
+    result, xlsx = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
     assert result["summary"]["unique_flows"] == 6 and result["summary"]["out_of_scope"] == 1
     assert result["verify"]["missing_count"] == 0 and result["verify"]["over"] == []
     assert result["paste_text"].startswith("정책명\t")
@@ -61,7 +61,7 @@ def test_pipeline_end_to_end_numbers():
 
 
 def test_pipeline_summary_and_shapes():
-    result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, {}, "")
+    result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
     s = result["summary"]
     assert s["total_rows"] == 9 and s["in_scope"] == 5 and s["other_protocol"] == 1 and s["bad_rows"] == 1
     assert s["time_min"] == "2026-12-01 00:00:01" and s["time_max"] == "2026-12-07 23:59:59"
@@ -77,13 +77,36 @@ def test_pipeline_summary_and_shapes():
     assert "로그 2026-12-01~2026-12-07" in result["paste_text"]
 
 
-def test_pipeline_widen_option_and_explicit_log_period():
-    from app.services.wide_policy.types import GroupOption
+def test_pipeline_limits_and_explicit_log_period():
     result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS,
-                             {"웹|any|any": GroupOption(widen=True, target=1)}, "2026-11")
+                             Limits(max_objects=2, max_split=1, auto_widen=False), "2026-11")
     web = next(c for c in result["candidates"] if c["key"] == "웹|any|any")
-    assert web["widened"] is True
+    # 웹: 출발지 10.1.1.1-10.1.1.2 → 단일 IP 범위 1개 + 목적지 1개 = 2 → 단일 IP로 맞음
+    assert (web["prefix"], web["part"], web["parts"], web["over_limit"], web["widened"]) == (32, 1, 1, False, False)
     assert "로그 2026-11" in result["paste_text"]
+    assert result["verify"]["missing_count"] == 0 and result["verify"]["over"] == []
+
+
+def test_pipeline_candidates_have_split_fields():
+    result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    for c in result["candidates"]:
+        assert {"prefix", "part", "parts", "over_limit", "widened"} <= set(c)
+
+
+def test_task_reads_limits_from_config_and_ignores_group_options(monkeypatch):
+    seen = {}
+    real = wp_tasks.run_pipeline
+
+    def spy(dedup, scope, groups, limits, log_period, vendor="paloalto"):
+        seen["limits"] = limits
+        return real(dedup, scope, groups, limits, log_period, vendor)
+
+    monkeypatch.setattr(wp_tasks, "run_pipeline", spy)
+    config = {**CONFIG, "limits": {"max_objects": 7, "max_split": 2},
+              "group_options": {"웹|any|any": {"widen": True, "target": 1}}}
+    task, _, _ = _run(monkeypatch, config=config, inspect=_state)
+    assert task.task_status == AnalysisTaskStatus.SUCCESS, task.error_message
+    assert seen["limits"] == Limits(max_objects=7, max_split=2, auto_widen=True)
 
 
 # ── 백그라운드 태스크 ────────────────────────────────────────────────────────
@@ -97,7 +120,7 @@ CSV = (
 ).encode()
 MAPPING = {"src_ip": "src_ip", "dst_ip": "dest_ip", "protocol": "transport",
            "dst_port": "dest_port", "time": "_time"}
-CONFIG = {"policy_id": 1, "mapping": MAPPING, "log_period": "", "group_options": {}}
+CONFIG = {"policy_id": 1, "mapping": MAPPING, "log_period": ""}
 
 
 async def _setup(maker, csv=CSV, config=CONFIG):

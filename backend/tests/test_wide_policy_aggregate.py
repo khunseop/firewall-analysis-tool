@@ -1,9 +1,9 @@
-"""주소·포트 축약 (A /24 기본, B 단계 확대)."""
+"""주소·포트 축약 (prefix 블록 축약)."""
 import random
 
 import pytest
 
-from app.services.wide_policy.aggregate import aggregate, port_ranges, widen
+from app.services.wide_policy.aggregate import aggregate, port_ranges
 from app.services.wide_policy.ipnum import ip_to_int, merge_ranges
 
 ANY = [(0, 2**32 - 1)]
@@ -33,18 +33,6 @@ def test_a_drops_clipped_piece_without_logged_ip():
     assert aggregate({ip("10.1.1.1"), ip("10.1.1.5")}, allowed, 24) == [(ip("10.1.1.0"), ip("10.1.1.9"))]
 
 
-def test_b_stops_at_target():
-    src = {ip(f"10.1.{i}.1") for i in range(8)} | {ip(f"10.1.{i}.2") for i in range(8)}
-    s, d = widen(src, {ip("10.9.9.9")}, ANY, ANY, target=3)
-    assert len(s) + len(d) <= 3
-
-
-def test_b_never_exceeds_allowed():
-    allowed = [(ip("10.1.0.0"), ip("10.1.3.255"))]
-    s, _ = widen({ip("10.1.0.1"), ip("10.1.0.2"), ip("10.1.3.1"), ip("10.1.3.2")}, {ip("1.1.1.1")}, allowed, ANY, target=None)
-    assert all(allowed[0][0] <= a and b <= allowed[0][1] for a, b in s)
-
-
 def test_random_port_range_clipped():
     assert port_ranges({40000, 50000}, [(1024, 45000), (49000, 65535)], True) == [(40000, 45000), (49000, 50000)]
 
@@ -62,41 +50,15 @@ def test_single_ip_per_block_at_any_prefix():
         (ip("10.1.1.1"), ip("10.1.1.1")), (ip("10.2.0.5"), ip("10.2.0.5"))]
 
 
+def test_aggregate_clips_wide_block_to_allowed():
+    allowed = [(ip("10.1.0.0"), ip("10.1.3.255"))]
+    got = aggregate({ip("10.1.0.1"), ip("10.1.0.2"), ip("10.1.3.1"), ip("10.1.3.2")}, allowed, 16)
+    assert got == allowed
+
+
 def test_aggregate_at_16_and_adjacent_blocks_merge():
     got = aggregate({ip("10.1.0.1"), ip("10.1.200.1"), ip("10.2.0.1"), ip("10.2.0.2")}, ANY, 16)
     assert got == [(ip("10.1.0.0"), ip("10.2.255.255"))]
-
-
-def test_widen_returns_a_result_when_target_already_met():
-    src = {ip("10.1.1.1"), ip("10.1.1.2"), ip("10.1.3.1"), ip("10.1.3.2")}
-    s, d = widen(src, {ip("1.1.1.1")}, ANY, ANY, target=3)
-    assert s == aggregate(src, ANY, 24)
-    assert d == [(ip("1.1.1.1"), ip("1.1.1.1"))]
-
-
-def test_widen_without_target_goes_to_16():
-    src = {ip("10.1.1.1"), ip("10.1.1.2"), ip("10.1.3.1"), ip("10.1.3.2")}
-    s, _ = widen(src, {ip("1.1.1.1")}, ANY, ANY, target=None)
-    assert s == [(ip("10.1.0.0"), ip("10.1.255.255"))]
-
-
-def test_widen_best_effort_when_target_unreachable():
-    src = {ip(f"10.{i}.0.1") for i in range(0, 20, 2)} | {ip(f"10.{i}.0.2") for i in range(0, 20, 2)}
-    s, d = widen(src, {ip("1.1.1.1")}, ANY, ANY, target=2)
-    assert s == aggregate(src, ANY, 16)
-    assert len(s) == 10
-
-
-def test_widen_widens_larger_side_first():
-    # 출발지도 /23에서 1개로 줄 수 있지만, 목적지가 먼저 넓어져 목표에 닿으면 출발지는 그대로
-    src = {ip("10.1.1.1"), ip("10.1.1.2"), ip("10.1.3.1"), ip("10.1.3.2")}  # /24 2개, /23에서 1개
-    dst = {ip("20.0.1.1"), ip("20.0.1.2"), ip("20.0.3.1"), ip("20.0.3.2"),
-           ip("20.0.9.1"), ip("20.0.9.2")}  # /24 3개, /23에서 2개
-    s24, d24 = aggregate(src, ANY, 24), aggregate(dst, ANY, 24)
-    assert (len(s24), len(d24)) == (2, 3)
-    s, d = widen(src, dst, ANY, ANY, target=4)
-    assert s == s24
-    assert d == aggregate(dst, ANY, 23)
 
 
 def test_port_ranges_single_ports():
@@ -139,18 +101,15 @@ def _random_case(rng):
 
 
 @pytest.mark.parametrize("seed", range(60))
-def test_property_aggregate_and_widen(seed):
+def test_property_aggregate(seed):
     rng = random.Random(seed)
     sips, sallowed = _random_case(rng)
     dips, dallowed = _random_case(rng)
     if seed % 5 == 0:
         dallowed = ANY
-    for p in range(16, 25):
+    for p in [*range(16, 25), 32]:
         _check(aggregate(sips, sallowed, p), sips, sallowed)
-    for target in (None, 2, 5, 1000):
-        s, d = widen(sips, dips, sallowed, dallowed, target)
-        _check(s, sips, sallowed)
-        _check(d, dips, dallowed)
+        _check(aggregate(dips, dallowed, p), dips, dallowed)
 
 
 @pytest.mark.parametrize("seed", range(30))

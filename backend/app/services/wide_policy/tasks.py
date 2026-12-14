@@ -4,7 +4,7 @@ deletion_workflow/tasks.py 패턴을 따른다: 엔드포인트가 만든 PENDIN
 이어받아 자체 세션에서 실행하고, 프로젝트별 asyncio.Lock으로 동시 실행을 막는다.
 
 프로젝트 파일 슬롯(task_id/slot):
-- 0/config: {"policy_id", "mapping", "log_period", "group_options"}
+- 0/config: {"policy_id", "mapping", "log_period", "limits"} (예전 "group_options"는 읽지 않음)
 - 1/input_csv: 원본 로그 CSV
 - 2/dedup_cache: gzip JSON {"csv_sha1", "mapping", "use_zones", "result"}
 - 3/result_json, 3/result_xlsx: 결과
@@ -29,7 +29,7 @@ from app.services.wide_policy.csv_reader import dedup_flows
 from app.services.wide_policy.grouping import load_groups
 from app.services.wide_policy.pipeline import run_pipeline
 from app.services.wide_policy.scope import load_policy_scope
-from app.services.wide_policy.types import ColumnMapping, DedupResult, GroupOption
+from app.services.wide_policy.types import ColumnMapping, DedupResult, Limits
 
 logger = logging.getLogger(__name__)
 
@@ -167,11 +167,11 @@ async def _execute(db: AsyncSession, analysis_task_id: int, project_id: int) -> 
     _progress(project_id, 40, "원 정책 범위 확인")
     scope = await load_policy_scope(db, int(config["policy_id"]), vendor)
     groups = await load_groups(db)
-    options = {k: GroupOption.from_dict(v) for k, v in (config.get("group_options") or {}).items()}
+    limits = Limits.from_dict(config.get("limits") or {})
 
     _progress(project_id, 60, "분석정책 생성·검증")
     result, xlsx = await loop.run_in_executor(
-        CPU_EXECUTOR, run_pipeline, dedup, scope, groups, options, config.get("log_period") or "", vendor,
+        CPU_EXECUTOR, run_pipeline, dedup, scope, groups, limits, config.get("log_period") or "", vendor,
     )
 
     _progress(project_id, 90, "결과 저장")

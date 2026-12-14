@@ -21,7 +21,7 @@ from app.services.wide_policy.scope import out_of_scope_reason
 from app.services.wide_policy.types import (
     Candidate,
     Flow,
-    GroupOption,
+    Limits,
     PolicyScope,
     VerifyResult,
 )
@@ -75,42 +75,81 @@ MANY_WEB_FLOWS = [
 # --- 브리프 테스트 ---
 
 def test_one_candidate_per_group_and_zone_pair():
-    c = build_candidates(FLOWS, SCOPE, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates(FLOWS, SCOPE, DEFAULT_SERVICE_GROUPS, Limits())
     assert [x.name for x in c] == ["Analysis_Wide_Rule_A_Web_1", "Analysis_Wide_Rule_A_Web_2", "Analysis_Wide_Rule_A_DB"]
     assert [(x.from_zone, x.to_zone) for x in c] == [("dmz", "untrust"), ("trust", "untrust"), ("trust", "untrust")]
     assert all(x.base_policy == "Wide_Rule_A" for x in c)
 
 
 def test_candidates_cover_all_flows_and_stay_in_scope():
-    c = build_candidates(FLOWS, SCOPE, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates(FLOWS, SCOPE, DEFAULT_SERVICE_GROUPS, Limits())
     v = verify(c, FLOWS, SCOPE)
     assert v.missing == [] and v.over == []
 
 
 def test_verify_detects_over_permission():
-    c = build_candidates(FLOWS, SCOPE, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates(FLOWS, SCOPE, DEFAULT_SERVICE_GROUPS, Limits())
     c[0].sources = ["0.0.0.0/0"]
     assert verify(c, FLOWS, NARROW_SCOPE).over
 
 
-def test_widen_option_applies_only_to_its_group():
+def test_limits_apply_per_bucket():
+    # 웹: 단일 IP면 출발지 24 + 목적지 6(이어진 IP 병합) = 30 > 29 → /24에서 24 + 1. DB는 단일 IP 그대로
     flows = MANY_WEB_FLOWS + [_flow(src="10.0.0.1", port=1433), _flow(src="10.0.0.2", port=1433)]
-    opts = {group_key("웹", "trust", "untrust"): GroupOption(widen=True, target=2)}
-    c = build_candidates(flows, SCOPE_ANY, DEFAULT_SERVICE_GROUPS, opts)
+    c = build_candidates(flows, SCOPE_ANY, DEFAULT_SERVICE_GROUPS, Limits(max_objects=29, max_split=1))
     web = next(x for x in c if x.group == "웹")
-    assert web.widened and len(web.sources) + len(web.destinations) <= 2
+    assert web.prefix == 24 and not web.widened and len(web.sources) + len(web.destinations) == 25
     db = next(x for x in c if x.group == "DB")
-    assert not db.widened and db.sources == ["10.0.0.0/24"]
+    assert db.prefix == 32 and db.sources == ["10.0.0.1-10.0.0.2"]
+
+
+def test_split_candidates_names_and_fields():
+    scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="R")
+    flows = [_flow(src="10.1.1.1", dst="20.0.0.1", port=443), _flow(src="10.1.2.1", dst="20.0.1.1", port=80),
+             _flow(src="10.1.3.1", dst="20.0.2.1", port=443)]
+    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits(max_objects=4))
+    assert [x.name for x in c] == ["Analysis_R_Web_1", "Analysis_R_Web_2"]
+    assert [(x.part, x.parts, x.prefix, x.over_limit, x.widened) for x in c] == [
+        (1, 2, 32, False, False), (2, 2, 32, False, False)]
+    assert c[0].sources == ["10.1.1.1", "10.1.2.1"] and c[0].destinations == ["20.0.0.1", "20.0.1.1"]
+    assert c[0].services == ["tcp/80", "tcp/443"] and c[1].services == ["tcp/443"]
+    assert (c[0].flow_count, c[0].src_before, c[0].dst_before) == (2, 2, 2)
+    assert (c[1].flow_count, c[1].src_before, c[1].dst_before) == (1, 1, 1)
+    v = verify(c, flows, scope)
+    assert v.missing == [] and v.over == []
+
+
+def test_no_split_has_no_suffix_and_single_part():
+    c = build_candidates([_flow(port=443)], SCOPE_ANY, DEFAULT_SERVICE_GROUPS, Limits())
+    assert c[0].name == "Analysis_Wide_Rule_A_Web"
+    assert (c[0].part, c[0].parts, c[0].prefix, c[0].over_limit) == (1, 1, 32, False)
+
+
+def test_widened_and_over_limit_flags():
+    scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="R")
+    flows = [_flow(src=f"10.1.{b}.{h}", dst="20.0.0.1") for b in range(0, 16, 2) for h in (1, 9)]
+    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits(max_objects=4, max_split=1))
+    assert (c[0].prefix, c[0].widened, c[0].over_limit) == (23, True, False)
+    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits(max_objects=4, max_split=1, auto_widen=False))
+    assert (c[0].prefix, c[0].widened, c[0].over_limit) == (24, False, True)
+
+
+def test_split_long_rule_name_keeps_part_suffix():
+    scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="R" * 80)
+    flows = [_flow(src="10.1.1.1", dst="20.0.0.1"), _flow(src="10.1.3.1", dst="20.0.2.1")]
+    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits(max_objects=2))
+    assert [x.name[-2:] for x in c] == ["_1", "_2"]
+    assert all(len(x.name) == 63 for x in c)
 
 
 def test_app_default_policy_uses_application_default_service():
-    c = build_candidates([_flow(app="ssl", port=443)], SCOPE_APPDEFAULT_SSL, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates([_flow(app="ssl", port=443)], SCOPE_APPDEFAULT_SSL, DEFAULT_SERVICE_GROUPS, Limits())
     assert c[0].services == ["application-default"] and c[0].applications == ["ssl"]
 
 
 def test_ngf_candidate_has_empty_zones():
     # R6: NGF는 vendor 인자로 구분
-    c = build_candidates([_flow(sz="", dz="")], SCOPE_NGF, DEFAULT_SERVICE_GROUPS, {}, vendor="ngf")
+    c = build_candidates([_flow(sz="", dz="")], SCOPE_NGF, DEFAULT_SERVICE_GROUPS, Limits(), vendor="ngf")
     assert (c[0].from_zone, c[0].to_zone) == ("", "")
 
 
@@ -121,16 +160,16 @@ def test_group_key_format():
 
 
 def test_empty_flow_zone_uses_scope_zones_sorted_or_any():
-    c = build_candidates([_flow(sz="", dz="")], SCOPE, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates([_flow(sz="", dz="")], SCOPE, DEFAULT_SERVICE_GROUPS, Limits())
     assert (c[0].from_zone, c[0].to_zone) == ("dmz,trust", "untrust")
-    c = build_candidates([_flow(sz="", dz="")], SCOPE_ANY, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates([_flow(sz="", dz="")], SCOPE_ANY, DEFAULT_SERVICE_GROUPS, Limits())
     assert (c[0].from_zone, c[0].to_zone) == ("any", "any")
 
 
 def test_rule_name_sanitized():
     scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="광대역 정책#1")
     for flow in (_flow(port=443), _flow(port=873), _flow(port=40000)):
-        name = build_candidates([flow], scope, DEFAULT_SERVICE_GROUPS, {})[0].name
+        name = build_candidates([flow], scope, DEFAULT_SERVICE_GROUPS, Limits())[0].name
         assert name.startswith("Analysis_")
         assert re.fullmatch(r"[A-Za-z0-9_.-]+", name) and len(name) <= 63
 
@@ -143,16 +182,16 @@ def test_name_helpers():
 def test_candidate_name_english_for_tail_groups():
     scope = PolicyScope(src=[FULL], dst=[FULL], app_default=True, rule_name="R")
     flows = [_flow(app="ssl", port=443), _flow(app="x-app", port=873), _flow(app="", port=40000)]
-    names = [x.name for x in build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, {})]
+    names = [x.name for x in build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits())]
     assert names == ["Analysis_R_Web", "Analysis_R_OtherApps", "Analysis_R_RandomPorts"]
 
 
 def test_name_sanitizes_space_and_middle_dot():
     scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="Wide Rule A")
-    c = build_candidates([_flow(port=389)], scope, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates([_flow(port=389)], scope, DEFAULT_SERVICE_GROUPS, Limits())
     assert c[0].name == "Analysis_Wide_Rule_A_Auth"
     assert c[0].group == "인증·디렉터리"
-    c = build_candidates([_flow(port=873)], scope, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates([_flow(port=873)], scope, DEFAULT_SERVICE_GROUPS, Limits())
     assert c[0].name == "Analysis_Wide_Rule_A_OtherWellKnown"
 
 
@@ -165,14 +204,14 @@ def test_order_groups_then_other_well_known_other_apps_random():
         _flow(port=22, app="ssh"),          # 원격접속
         _flow(port=443, app="ssl"),         # 웹
     ]
-    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits())
     assert [x.group for x in c] == ["웹", "원격접속", OTHER_WELL_KNOWN, OTHER_APPS, RANDOM_PORTS]
 
 
 def test_services_tcp_before_udp_and_random_as_range():
     flows = [_flow(proto="udp", port=53), _flow(proto="tcp", port=53),
              _flow(port=40000), _flow(port=51000)]
-    c = build_candidates(flows, SCOPE_ANY, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates(flows, SCOPE_ANY, DEFAULT_SERVICE_GROUPS, Limits())
     dns = next(x for x in c if x.group == "DNS")
     assert dns.services == ["tcp/53", "udp/53"]
     rnd = next(x for x in c if x.group == RANDOM_PORTS)
@@ -181,7 +220,7 @@ def test_services_tcp_before_udp_and_random_as_range():
 
 def test_random_range_clipped_to_scope_services():
     scope = PolicyScope(src=[FULL], dst=[FULL], services={"tcp": [(1024, 45000), (49000, 65535)]}, rule_name="R")
-    c = build_candidates([_flow(port=40000), _flow(port=51000)], scope, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates([_flow(port=40000), _flow(port=51000)], scope, DEFAULT_SERVICE_GROUPS, Limits())
     assert c[0].services == ["tcp/40000-45000", "tcp/49000-51000"]
 
 
@@ -189,7 +228,7 @@ def test_protocol_without_allowed_ranges_is_skipped():
     # R7: 서비스 any가 아니고 udp 허용 범위가 없으면 udp 통신은 버리고 verify가 누락으로 알린다
     scope = PolicyScope(src=[FULL], dst=[FULL], services={"tcp": [(53, 53)]}, rule_name="R")
     flows = [_flow(proto="tcp", port=53, src="10.0.0.1"), _flow(proto="udp", port=53, src="10.0.0.2")]
-    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits())
     assert len(c) == 1 and c[0].services == ["tcp/53"] and c[0].sources == ["10.0.0.1"]
     assert c[0].flow_count == 1
     v = verify(c, flows, scope)
@@ -199,30 +238,30 @@ def test_protocol_without_allowed_ranges_is_skipped():
 def test_address_literals_and_counts():
     flows = [_flow(src="10.1.1.1", dst="192.168.1.1"), _flow(src="10.1.1.9", dst="192.168.1.1"),
              _flow(src="10.1.1.9", dst="192.168.1.1", port=80)]
-    c = build_candidates(flows, SCOPE_ANY, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates(flows, SCOPE_ANY, DEFAULT_SERVICE_GROUPS, Limits())
     assert len(c) == 1
     x = c[0]
-    assert x.sources == ["10.1.1.0/24"] and x.destinations == ["192.168.1.1"]
-    assert (x.src_before, x.dst_before, x.flow_count, x.widened) == (2, 1, 3, False)
+    assert x.sources == ["10.1.1.1", "10.1.1.9"] and x.destinations == ["192.168.1.1"]
+    assert (x.src_before, x.dst_before, x.flow_count, x.widened, x.prefix) == (2, 1, 3, False, 32)
     assert x.services == ["tcp/80", "tcp/443"] and x.applications == ["any"]
 
 
 def test_applications_are_sorted_logged_values():
     scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, applications={"ssl", "web-browsing"}, rule_name="R")
     flows = [_flow(port=443, app="web-browsing"), _flow(port=80, app="ssl"), _flow(port=8080, app="ssl")]
-    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits())
     assert c[0].applications == ["ssl", "web-browsing"]
 
 
 def test_name_suffix_for_three_zone_pairs_in_zone_order():
     flows = [_flow(sz="z3"), _flow(sz="z1"), _flow(sz="z2")]
-    c = build_candidates(flows, SCOPE_ANY, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates(flows, SCOPE_ANY, DEFAULT_SERVICE_GROUPS, Limits())
     assert [(x.name, x.from_zone) for x in c] == [
         ("Analysis_Wide_Rule_A_Web_1", "z1"), ("Analysis_Wide_Rule_A_Web_2", "z2"), ("Analysis_Wide_Rule_A_Web_3", "z3")]
 
 
 def test_empty_flows_give_no_candidates():
-    assert build_candidates([], SCOPE, DEFAULT_SERVICE_GROUPS, {}) == []
+    assert build_candidates([], SCOPE, DEFAULT_SERVICE_GROUPS, Limits()) == []
 
 
 # --- 검증 세부 ---
@@ -315,9 +354,10 @@ def test_verify_flags_empty_or_unparsable_lists():
 def test_types_round_trip():
     c = _cand()
     assert Candidate.from_dict(c.to_dict()) == c
-    g = GroupOption(widen=True, target=3)
-    assert GroupOption.from_dict(g.to_dict()) == g
-    assert GroupOption.from_dict({}) == GroupOption()
+    c = _cand(prefix=20, part=2, parts=3, over_limit=True)
+    assert Candidate.from_dict(c.to_dict()) == c
+    old = {k: v for k, v in _cand().to_dict().items() if k not in ("prefix", "part", "parts", "over_limit")}
+    assert Candidate.from_dict(old) == _cand()
     v = VerifyResult(missing=[_flow()], over=[("c", "사유")], assignments=["", "c"])
     assert VerifyResult.from_dict(v.to_dict()) == v
 
@@ -383,14 +423,9 @@ def test_random_property_no_missing_no_over():
             f = Flow(fz, tz, rnd.randint(*s), rnd.randint(*d), proto, port, app)
             assert out_of_scope_reason(f, scope) is None
             flows.append(f)
-        opts = {}
-        for g in [x["name"] for x in DEFAULT_SERVICE_GROUPS] + [OTHER_WELL_KNOWN, OTHER_APPS, RANDOM_PORTS]:
-            for fz in [""] + zones + [",".join(sorted(scope.from_zones or [])) or "any"]:
-                for tz in [""] + zones + [",".join(sorted(scope.to_zones or [])) or "any"]:
-                    if rnd.random() < 0.3:
-                        opts[group_key(g, fz, tz)] = GroupOption(
-                            widen=True, target=rnd.choice([None, 1, 2, 5, 20]))
-        c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, opts, vendor=vendor)
+        limits = Limits(max_objects=rnd.choice([2, 3, 5, 20, 500]), max_split=rnd.randint(1, 5),
+                        auto_widen=rnd.random() < 0.7)
+        c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, limits, vendor=vendor)
         v = verify(c, flows, scope)
         assert v.missing == [], (trial, v.missing[:3])
         assert v.over == [], (trial, v.over[:3])
@@ -406,7 +441,7 @@ def test_suffixed_names_never_collide_with_existing_names():
               {"name": "웹_1", "code": "Web_1", "services": ["tcp/8443"], "applications": []}]
     scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="R")
     flows = [_flow(sz="z1", port=443), _flow(sz="z2", port=443), _flow(sz="z1", port=8443)]
-    c = build_candidates(flows, scope, groups, {})
+    c = build_candidates(flows, scope, groups, Limits())
     names = [x.name for x in c]
     assert len(set(names)) == len(names) == 3
     assert names == ["Analysis_R_Web_2", "Analysis_R_Web_3", "Analysis_R_Web_1"]
@@ -426,7 +461,7 @@ def test_long_rule_name_is_truncated_to_63_chars_and_stays_unique():
     scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name=long_rule)
     groups = [{"name": "웹", "code": "Web", "services": ["tcp/443"], "applications": []}]
     flows = [_flow(sz=f"z{i}", port=443) for i in range(12)] + [_flow(port=873), _flow(port=40000)]
-    c = build_candidates(flows, scope, groups, {})
+    c = build_candidates(flows, scope, groups, Limits())
     names = [x.name for x in c]
     assert all(len(n) <= 63 for n in names), [len(n) for n in names]
     assert len(set(names)) == len(names) == 14
@@ -437,5 +472,5 @@ def test_long_rule_name_is_truncated_to_63_chars_and_stays_unique():
 
 
 def test_short_names_are_unchanged_by_truncation():
-    c = build_candidates([_flow(port=443)], SCOPE_ANY, DEFAULT_SERVICE_GROUPS, {})
+    c = build_candidates([_flow(port=443)], SCOPE_ANY, DEFAULT_SERVICE_GROUPS, Limits())
     assert c[0].name == "Analysis_Wide_Rule_A_Web"

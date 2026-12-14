@@ -123,14 +123,14 @@ def test_target_saves_config_and_returns_scope_summary():
     body, config = _run(scenario)
     assert body == {"rule_name": "wide-app", "unknown_tokens": [], "app_default": True,
                     "applications": ["ssl", "web-browsing"], "zones_checked": True}
-    assert config["policy_id"] == 2 and config["group_options"] == {}
+    assert config["policy_id"] == 2 and "group_options" not in config
 
 
-def test_new_target_resets_group_options_and_results_but_same_target_keeps_them():
+def test_new_target_resets_results_but_keeps_limits():
     async def scenario(db):
         await ep.set_target(1, ep.TargetIn(policy_id=1), db)
         cfg = await _config(db)
-        cfg.update(group_options={"웹": {"widen": True, "target": 3}}, log_period="1주")
+        cfg.update(limits={"max_objects": 50, "max_split": 2, "auto_widen": False}, log_period="1주")
         await _put_file(db, 0, "config", json.dumps(cfg).encode())
         await _put_file(db, 3, "result_json")
         await _put_file(db, 3, "result_xlsx")
@@ -141,9 +141,10 @@ def test_new_target_resets_group_options_and_results_but_same_target_keeps_them(
         return same, changed
 
     (same_cfg, same_slots), (new_cfg, new_slots) = _run(scenario)
-    assert same_cfg["group_options"] == {"웹": {"widen": True, "target": 3}}
+    assert same_cfg["limits"] == {"max_objects": 50, "max_split": 2, "auto_widen": False}
     assert (3, "result_json") in same_slots
-    assert new_cfg["group_options"] == {} and new_cfg["log_period"] == "1주" and new_cfg["policy_id"] == 2
+    assert new_cfg["limits"] == {"max_objects": 50, "max_split": 2, "auto_widen": False}
+    assert new_cfg["log_period"] == "1주" and new_cfg["policy_id"] == 2
     assert (3, "result_json") not in new_slots and (3, "result_xlsx") not in new_slots
 
 
@@ -209,9 +210,9 @@ async def _ready(db, policy_id=1):
     await ep.upload_csv(1, _upload(CSV), db)
 
 
-def _options(mapping=None, group_options=None, log_period="1개월"):
+def _options(mapping=None, limits=None, log_period="1개월"):
     return ep.OptionsIn(mapping=MAPPING if mapping is None else mapping,
-                        log_period=log_period, group_options=group_options or {})
+                        log_period=log_period, limits=limits or {})
 
 
 def test_options_without_csv_is_409():
@@ -223,19 +224,20 @@ def test_options_without_csv_is_409():
     assert exc.status_code == 409 and exc.detail == "로그 CSV를 먼저 올려 주세요."
 
 
-def test_options_save_merges_into_config_and_coerces_targets():
+def test_options_save_merges_into_config_and_coerces_limits():
     async def scenario(db):
         await _ready(db)
         body = await ep.set_options(1, _options(
             mapping={**MAPPING, "time": "_time", "src_zone": "", "bogus": "x"},
-            group_options={"웹": {"widen": True, "target": "3"}, "DB": {"widen": False, "target": None}},
+            limits={"max_objects": "300", "max_split": 3},
         ), db)
         return body, await _config(db)
 
     body, config = _run(scenario)
     assert config["policy_id"] == 1 and config["log_period"] == "1개월"
     assert config["mapping"] == {**MAPPING, "src_zone": None, "dst_zone": None, "application": None, "time": "_time"}
-    assert config["group_options"] == {"웹": {"widen": True, "target": 3}, "DB": {"widen": False, "target": None}}
+    assert config["limits"] == {"max_objects": 300, "max_split": 3, "auto_widen": True}
+    assert "group_options" not in config
     assert body == config
 
 
@@ -269,22 +271,51 @@ def test_options_require_application_column_when_policy_has_applications():
     assert ok["mapping"]["application"] == "app"
 
 
-@pytest.mark.parametrize("group_options", [
-    {"웹": {"widen": "yes", "target": None}},
-    {"웹": {"widen": True, "target": 0}},
-    {"웹": {"widen": True, "target": -2}},
-    {"웹": {"widen": True, "target": "abc"}},
-    {"웹": {"widen": True, "target": 1.5}},
-    {"웹": {"widen": True, "target": True}},
-    {"웹": True},
+@pytest.mark.parametrize("limits", [
+    {"max_objects": 1},
+    {"max_objects": 100001},
+    {"max_objects": "abc"},
+    {"max_objects": 1.5},
+    {"max_objects": True},
+    {"max_objects": "²"},
+    {"max_split": 0},
+    {"max_split": 21},
+    {"max_split": "-1"},
+    {"auto_widen": "yes"},
+    {"auto_widen": 1},
 ])
-def test_options_invalid_group_options_are_422(group_options):
+def test_options_invalid_limits_are_422(limits):
     async def scenario(db):
         await _ready(db)
-        await ep.set_options(1, _options(group_options=group_options), db)
+        await ep.set_options(1, _options(limits=limits), db)
 
     exc = _run(_http_error(scenario))
-    assert exc.status_code == 422 and "묶음" in exc.detail
+    assert exc.status_code == 422 and "객체 한도" in exc.detail
+
+
+def test_options_limits_defaults_and_bounds():
+    async def scenario(db):
+        await _ready(db)
+        empty = await ep.set_options(1, _options(), db)
+        edge = await ep.set_options(1, _options(limits={"max_objects": 2, "max_split": "20", "auto_widen": False}), db)
+        top = await ep.set_options(1, _options(limits={"max_objects": 100000, "max_split": 1}), db)
+        return empty, edge, top
+
+    empty, edge, top = _run(scenario)
+    assert empty["limits"] == {"max_objects": 500, "max_split": 5, "auto_widen": True}
+    assert edge["limits"] == {"max_objects": 2, "max_split": 20, "auto_widen": False}
+    assert top["limits"] == {"max_objects": 100000, "max_split": 1, "auto_widen": True}
+
+
+def test_options_ignore_legacy_group_options_key():
+    async def scenario(db):
+        await _ready(db)
+        body = ep.OptionsIn.model_validate({"mapping": MAPPING, "log_period": "",
+                                            "group_options": {"웹": {"widen": "bad"}}})
+        return await ep.set_options(1, body, db)
+
+    config = _run(scenario)
+    assert "group_options" not in config and config["limits"]["max_objects"] == 500
 
 
 # ── 실행 ─────────────────────────────
@@ -605,12 +636,3 @@ def test_inputs_cannot_change_while_running(action, status):
     exc, before, after, csv_name = _run(scenario)
     assert exc.status_code == 409 and exc.detail == MSG_RUNNING
     assert after == before and csv_name == "log.csv"
-
-
-def test_options_target_superscript_digit_is_422():
-    async def scenario(db):
-        await _ready(db)
-        await ep.set_options(1, _options(group_options={"웹": {"widen": True, "target": "²"}}), db)
-
-    exc = _run(_http_error(scenario))
-    assert exc.status_code == 422 and "묶음" in exc.detail

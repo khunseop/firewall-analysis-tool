@@ -18,7 +18,12 @@ MAX_SHEET_ROWS = 1_048_000
 
 def _description(c: Candidate, log_period: str) -> str:
     log = f" / 로그 {log_period}" if log_period else ""
-    return f"분석정책 / 기준정책: {c.base_policy} / 서비스: {c.group}{log} / 통신 {c.flow_count}건"
+    split = f" / 분할 {c.part}/{c.parts}" if c.parts > 1 else ""
+    return f"분석정책 / 기준정책: {c.base_policy} / 서비스: {c.group}{log}{split} / 통신 {c.flow_count}건"
+
+
+def _stage(prefix: int) -> str:
+    return "단일 IP" if prefix == 32 else f"/{prefix}"
 
 
 def paste_rows(candidates: list[Candidate], scope: PolicyScope, log_period: str) -> list[list[str]]:
@@ -89,10 +94,10 @@ def build_excel(
     _write_sheet(
         wb, "묶음 요약",
         ["분석정책명", "기준정책", "서비스구분", "출발지존", "목적지존", "통신 수",
-         "출발지 전", "출발지 후", "목적지 전", "목적지 후", "넓힘(B)"],
+         "출발지 전", "출발지 후", "목적지 전", "목적지 후", "축약 단계", "분할", "객체 한도 초과"],
         [[c.name, c.base_policy, c.group, c.from_zone, c.to_zone, c.flow_count,
           c.src_before, len(c.sources), c.dst_before, len(c.destinations),
-          "예" if c.widened else "아니오"] for c in candidates],
+          _stage(c.prefix), f"{c.part}/{c.parts}", "예" if c.over_limit else "아니오"] for c in candidates],
     )
 
     _write_sheet(

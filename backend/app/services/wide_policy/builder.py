@@ -7,7 +7,7 @@
 import re
 from collections import Counter
 
-from app.services.wide_policy.aggregate import aggregate, port_ranges, widen
+from app.services.wide_policy.aggregate import port_ranges
 from app.services.wide_policy.grouping import (
     OTHER_APPS,
     OTHER_WELL_KNOWN,
@@ -16,7 +16,8 @@ from app.services.wide_policy.grouping import (
     make_classifier,
 )
 from app.services.wide_policy.ipnum import range_to_literal
-from app.services.wide_policy.types import Candidate, Flow, GroupOption, PolicyScope
+from app.services.wide_policy.split import plan_bucket
+from app.services.wide_policy.types import Candidate, Flow, Limits, PolicyScope
 
 _TAIL_GROUPS = [OTHER_WELL_KNOWN, OTHER_APPS, RANDOM_PORTS]
 MAX_NAME_LEN = 63  # PAN-OS 보안 정책명 최대 길이
@@ -72,7 +73,7 @@ def build_candidates(
     flows: list[Flow],
     scope: PolicyScope,
     groups: list[dict],
-    options: dict[str, GroupOption],
+    limits: Limits,
     vendor: str = "paloalto",
 ) -> list[Candidate]:
     classify = make_classifier(groups, scope.app_default)
@@ -93,33 +94,34 @@ def build_candidates(
 
     candidates = []
     for group, fz, tz in keys:
-        members = buckets[(group, fz, tz)]
-        src_ips = {f.src_ip for f in members}
-        dst_ips = {f.dst_ip for f in members}
-        opt = options.get(group_key(group, fz, tz)) or GroupOption()
-        if opt.widen:
-            src, dst = widen(src_ips, dst_ips, scope.src, scope.dst, opt.target)
-        else:
-            src, dst = aggregate(src_ips, scope.src, 24), aggregate(dst_ips, scope.dst, 24)
-        if scope.applications is None:
-            apps = ["any"]
-        else:
-            apps = sorted({f.application for f in members if f.application})
-        candidates.append(Candidate(
-            name=policy_base_name(scope.rule_name, code_of(group, groups))[:MAX_NAME_LEN],
-            group=group,
-            from_zone=fz,
-            to_zone=tz,
-            sources=[range_to_literal(a, b) for a, b in src],
-            destinations=[range_to_literal(a, b) for a, b in dst],
-            services=_services(group, members, scope),
-            applications=apps,
-            flow_count=len(members),
-            src_before=len(src_ips),
-            dst_before=len(dst_ips),
-            widened=opt.widen,
-            base_policy=scope.rule_name,
-        ))
+        parts = plan_bucket(buckets[(group, fz, tz)], scope, limits)
+        base = policy_base_name(scope.rule_name, code_of(group, groups))
+        for i, part in enumerate(parts, 1):
+            suffix = f"_{i}" if len(parts) > 1 else ""
+            members = part.flows
+            if scope.applications is None:
+                apps = ["any"]
+            else:
+                apps = sorted({f.application for f in members if f.application})
+            candidates.append(Candidate(
+                name=base[:MAX_NAME_LEN - len(suffix)] + suffix,
+                group=group,
+                from_zone=fz,
+                to_zone=tz,
+                sources=[range_to_literal(a, b) for a, b in part.sources],
+                destinations=[range_to_literal(a, b) for a, b in part.destinations],
+                services=_services(group, members, scope),
+                applications=apps,
+                flow_count=len(members),
+                src_before=len({f.src_ip for f in members}),
+                dst_before=len({f.dst_ip for f in members}),
+                widened=part.prefix < 24,
+                base_policy=scope.rule_name,
+                prefix=part.prefix,
+                part=i,
+                parts=len(parts),
+                over_limit=part.over_limit,
+            ))
 
     counts = Counter(c.name for c in candidates)
     used = {name for name, n in counts.items() if n == 1}

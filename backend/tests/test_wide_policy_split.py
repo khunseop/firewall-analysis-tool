@@ -1,0 +1,243 @@
+"""객체 한도에 맞춘 자동 축약·분할 (단일 IP → 분할 → /24 → 넓히기)."""
+import random
+import time
+
+import pytest
+
+from app.services.wide_policy.aggregate import aggregate
+from app.services.wide_policy.ipnum import ip_to_int, merge_ranges
+from app.services.wide_policy.split import Part, plan_bucket
+from app.services.wide_policy.types import Flow, Limits, PolicyScope
+
+FULL = (0, 2**32 - 1)
+SCOPE_ANY = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="R")
+
+
+def ip(s):
+    return ip_to_int(s)
+
+
+def _flow(src, dst, port=443):
+    return Flow("", "", ip(src), ip(dst), "tcp", port, "")
+
+
+def _count(part: Part) -> int:
+    return len(part.sources) + len(part.destinations)
+
+
+# --- Limits ---
+
+def test_limits_defaults_and_round_trip():
+    lim = Limits()
+    assert (lim.max_objects, lim.max_split, lim.auto_widen) == (500, 5, True)
+    assert Limits.from_dict(lim.to_dict()) == lim
+    assert Limits.from_dict({}) == Limits()
+    assert Limits.from_dict({"max_split": 3}) == Limits(max_split=3)
+
+
+# --- aggregate(prefix=32) = 단일 IP, 이어진 IP는 범위 하나 ---
+
+def test_aggregate_32_gives_single_ips_and_merges_adjacent():
+    got = aggregate({ip("10.0.0.1"), ip("10.0.0.2"), ip("10.0.0.9")}, [FULL], 32)
+    assert got == [(ip("10.0.0.1"), ip("10.0.0.2")), (ip("10.0.0.9"), ip("10.0.0.9"))]
+
+
+# --- plan_bucket ---
+
+def test_empty_bucket_has_no_parts():
+    assert plan_bucket([], SCOPE_ANY, Limits()) == []
+
+
+def test_small_bucket_stays_single_ips():
+    flows = [_flow("10.1.1.1", "20.0.0.1"), _flow("10.1.1.9", "20.0.0.5"), _flow("10.2.0.1", "20.0.0.1")]
+    parts = plan_bucket(flows, SCOPE_ANY, Limits())
+    assert len(parts) == 1
+    p = parts[0]
+    assert p.prefix == 32 and p.over_limit is False
+    assert p.sources == [(ip("10.1.1.1"),) * 2, (ip("10.1.1.9"),) * 2, (ip("10.2.0.1"),) * 2]
+    assert p.destinations == [(ip("20.0.0.1"),) * 2, (ip("20.0.0.5"),) * 2]
+    assert sorted(p.flows) == sorted(flows)
+
+
+def test_splits_by_source_before_aggregating():
+    flows = [_flow("10.1.1.1", "20.0.0.1"), _flow("10.1.2.1", "20.0.1.1"), _flow("10.1.3.1", "20.0.2.1")]
+    parts = plan_bucket(flows, SCOPE_ANY, Limits(max_objects=4))
+    assert [p.prefix for p in parts] == [32, 32]
+    assert [p.over_limit for p in parts] == [False, False]
+    assert parts[0].sources == [(ip("10.1.1.1"),) * 2, (ip("10.1.2.1"),) * 2]
+    assert parts[0].destinations == [(ip("20.0.0.1"),) * 2, (ip("20.0.1.1"),) * 2]
+    assert parts[1].sources == [(ip("10.1.3.1"),) * 2]
+    assert parts[1].destinations == [(ip("20.0.2.1"),) * 2]
+    assert parts[0].flows == flows[:2] and parts[1].flows == flows[2:]
+
+
+def test_same_source_24_stays_in_one_part():
+    # 10.1.1.x 두 개는 한 덩어리 — 한도 3이면 (2+1)로 한 Part, 다음 /24는 다른 Part
+    flows = [_flow("10.1.1.1", "20.0.0.1"), _flow("10.1.1.200", "20.0.0.1"), _flow("10.1.2.1", "20.0.9.1")]
+    parts = plan_bucket(flows, SCOPE_ANY, Limits(max_objects=3))
+    assert parts[0].prefix == 32
+    srcs_by_part = [{f.src_ip >> 8 for f in p.flows} for p in parts]
+    assert all(len(s) == 1 for s in srcs_by_part)
+    assert [len(p.flows) for p in parts] == [2, 1]
+
+
+def test_falls_back_to_24_when_split_exceeds_max():
+    # 단일 IP: 출발지 4 + 목적지 1 = 5 > 3, 분할 1개만 허용 → /24: 출발지 1 + 목적지 1 = 2
+    flows = [_flow(f"10.1.1.{i}", "20.0.0.1") for i in (1, 3, 5, 7)]
+    parts = plan_bucket(flows, SCOPE_ANY, Limits(max_objects=3, max_split=1))
+    assert len(parts) == 1
+    assert parts[0].prefix == 24 and parts[0].over_limit is False
+    assert parts[0].sources == [(ip("10.1.1.0"), ip("10.1.1.255"))]
+
+
+def _wide_flows():
+    # 서로 이웃하지 않는 출발지 /24 8개(각 2 IP) — /24에서는 8개, /23에서는 이어져 1개
+    return [_flow(f"10.1.{b}.{h}", "20.0.0.1") for b in range(0, 16, 2) for h in (1, 9)]
+
+
+def test_auto_widen_when_24_not_enough():
+    parts = plan_bucket(_wide_flows(), SCOPE_ANY, Limits(max_objects=4, max_split=1))
+    assert len(parts) == 1
+    assert parts[0].prefix == 23 and parts[0].over_limit is False
+    assert _count(parts[0]) <= 4
+
+
+def test_no_widen_when_disabled():
+    parts = plan_bucket(_wide_flows(), SCOPE_ANY, Limits(max_objects=4, max_split=1, auto_widen=False))
+    assert len(parts) == 1
+    assert parts[0].prefix == 24 and parts[0].over_limit is True
+    assert _count(parts[0]) == 9
+
+
+def test_unit_alone_over_limit_moves_to_next_level():
+    # 첫 /24 덩어리 하나가 단일 IP로 5개 → 한도 4 초과(분할 여유가 있어도) → /24로 넘어감
+    flows = [_flow(f"10.1.1.{i}", "20.0.0.1") for i in (1, 3, 5, 7)] + [_flow("10.1.2.1", "20.0.0.2")]
+    parts = plan_bucket(flows, SCOPE_ANY, Limits(max_objects=4, max_split=5))
+    assert {p.prefix for p in parts} == {24}
+    assert all(not p.over_limit for p in parts)
+    assert sum(len(p.flows) for p in parts) == len(flows)
+
+
+def test_unreachable_marks_over_limit_and_caps_parts():
+    # 서로 다른 /16 출발지 30개 — /16까지 넓혀도 정책 1개당 2개 이하로는 불가
+    flows = [_flow(f"10.{i}.0.1", f"20.{i}.0.1") for i in range(30)]
+    parts = plan_bucket(flows, SCOPE_ANY, Limits(max_objects=2, max_split=3))
+    assert len(parts) == 3
+    assert all(p.over_limit for p in parts)
+    assert all(p.prefix == 16 for p in parts)
+    assert [len(p.flows) for p in parts] == [10, 10, 10]
+    assert sorted(f for p in parts for f in p.flows) == sorted(flows)
+
+
+def test_fallback_with_fewer_units_than_max_split():
+    flows = [_flow("10.1.1.1", f"20.{i}.0.1") for i in range(10)]  # 덩어리 1개, 목적지 10개
+    parts = plan_bucket(flows, SCOPE_ANY, Limits(max_objects=2, max_split=5))
+    assert len(parts) == 1 and parts[0].over_limit and parts[0].prefix == 16
+
+
+def test_fallback_part_within_limit_is_not_marked():
+    # 덩어리 2개: 하나는 목적지가 많아 초과, 다른 하나는 작음 → 작은 쪽은 over_limit False
+    flows = [_flow("10.1.1.1", f"20.{i}.0.1") for i in range(10)] + [_flow("10.2.1.1", "20.0.0.1")]
+    parts = plan_bucket(flows, SCOPE_ANY, Limits(max_objects=2, max_split=2))
+    assert [p.over_limit for p in parts] == [True, False]
+
+
+def test_parts_are_clipped_to_scope():
+    scope = PolicyScope(src=[(ip("10.1.1.0"), ip("10.1.1.99"))], dst=[(ip("20.0.0.0"), ip("20.0.0.9"))],
+                        service_any=True, rule_name="R")
+    flows = [_flow(f"10.1.1.{i}", f"20.0.0.{i % 3}") for i in range(1, 40, 2)]
+    parts = plan_bucket(flows, scope, Limits(max_objects=3, max_split=1))
+    assert parts[0].prefix == 24
+    assert parts[0].sources == [(ip("10.1.1.0"), ip("10.1.1.99"))]
+    assert parts[0].destinations == [(ip("20.0.0.0"), ip("20.0.0.9"))]
+
+
+# --- 성질 ---
+
+def _rand_ranges(rnd, lo, hi, n, max_len):
+    out = []
+    for _ in range(n):
+        s = rnd.randint(lo, hi)
+        out.append((s, min(hi, s + rnd.randint(0, max_len))))
+    return merge_ranges(out)
+
+
+def _inside(x, ranges):
+    return any(a <= x <= b for a, b in ranges)
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_property_split_no_missing_no_over(seed):
+    rnd = random.Random(seed)
+    base = ip("10.0.0.0")
+    scope = PolicyScope(
+        src=_rand_ranges(rnd, base, base + 2**20, 4, 2**14),
+        dst=_rand_ranges(rnd, base, base + 2**20, 4, 2**14),
+        service_any=True, rule_name="R",
+    )
+    flows = []
+    for _ in range(rnd.randint(1, 150)):
+        s, d = rnd.choice(scope.src), rnd.choice(scope.dst)
+        flows.append(Flow("", "", rnd.randint(*s), rnd.randint(*d), "tcp", 443, ""))
+    limits = Limits(max_objects=rnd.choice([2, 3, 5, 10, 40, 100000]),
+                    max_split=rnd.randint(1, 6), auto_widen=rnd.random() < 0.7)
+    parts = plan_bucket(flows, scope, limits)
+
+    assert 1 <= len(parts) <= limits.max_split
+    assert sorted(f for p in parts for f in p.flows) == sorted(flows)  # 모든 통신이 정확히 한 Part
+    keys = [{f.src_ip >> 8 for f in p.flows} for p in parts]
+    for i in range(len(keys)):
+        for j in range(i + 1, len(keys)):
+            assert not keys[i] & keys[j]  # 같은 /24 출발지는 한 Part
+    prefixes = {p.prefix for p in parts}
+    assert len(prefixes) == 1
+    for p in parts:
+        assert p.sources == aggregate({f.src_ip for f in p.flows}, scope.src, p.prefix)
+        assert p.destinations == aggregate({f.dst_ip for f in p.flows}, scope.dst, p.prefix)
+        for a, b in p.sources:
+            assert any(s <= a and b <= e for s, e in scope.src)
+        for a, b in p.destinations:
+            assert any(s <= a and b <= e for s, e in scope.dst)
+        for f in p.flows:
+            assert _inside(f.src_ip, p.sources) and _inside(f.dst_ip, p.destinations)
+        assert p.over_limit == (_count(p) > limits.max_objects)
+    if not any(p.over_limit for p in parts) and limits.max_objects == 100000:
+        assert prefixes == {32} and len(parts) == 1
+
+
+@pytest.mark.parametrize("seed", range(30))
+def test_incremental_count_matches_aggregate(seed):
+    from app.services.wide_policy.split import _SideCount
+    rnd = random.Random(500 + seed)
+    base = ip("10.0.0.0")
+    allowed = _rand_ranges(rnd, base, base + 2**18, rnd.randint(1, 6), 2**13)
+    if seed % 3 == 0:
+        allowed = list(reversed(allowed)) + [allowed[0]]  # 병합되지 않은 목록도 같아야 한다
+    for prefix in (32, 24, 20, 16):
+        side, seen = _SideCount(allowed, prefix), set()
+        for _ in range(rnd.randint(1, 25)):
+            batch = set()
+            for _ in range(rnd.randint(1, 8)):
+                s, e = rnd.choice(allowed)
+                x = rnd.randint(s, e)
+                batch |= {x, min(x + 1, e)}
+            side.add(batch)
+            seen |= batch
+            assert side.total == len(aggregate(seen, allowed, prefix))
+
+
+def test_large_bucket_performance():
+    rnd = random.Random(42)
+    flows = []
+    for b in range(2000):
+        net = ip("10.0.0.0") + ((b * 2) << 8)  # 이웃하지 않는 /24
+        for _ in range(10):
+            flows.append(Flow("", "", net + rnd.randrange(256), ip("20.0.0.0") + rnd.randrange(2**14),
+                              "tcp", 443, ""))
+    started = time.perf_counter()
+    parts = plan_bucket(flows, SCOPE_ANY, Limits())
+    elapsed = time.perf_counter() - started
+    print(f"plan_bucket 20,000 flows / 2,000 src /24: {elapsed:.2f}s, parts={len(parts)}, prefix={parts[0].prefix}")
+    assert elapsed < 10
+    assert sum(len(p.flows) for p in parts) == len(flows)
+    assert len(parts) <= 5
