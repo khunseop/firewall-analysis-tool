@@ -15,6 +15,7 @@ import gzip
 import hashlib
 import json
 import logging
+from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -95,6 +96,27 @@ def _progress(project_id: int, percent: int, step: str) -> None:
     logger.info(f"와이드 정책 분석 Project {project_id}: {percent}% {step}")
 
 
+def _sha1(raw: bytes) -> str:
+    return hashlib.sha1(raw).hexdigest()
+
+
+def _encode_cache(key: dict, dedup: DedupResult) -> bytes:
+    """중복 제거 캐시를 gzip JSON으로 만든다 (CPU 작업 — 실행기에서 호출)."""
+    return gzip.compress(json.dumps({**key, "result": dedup.to_dict()}).encode(), compresslevel=6)
+
+
+def _load_cache(blob: bytes, key: dict) -> Optional[DedupResult]:
+    """키가 같으면 캐시된 DedupResult, 다르거나 깨졌으면 None (CPU 작업 — 실행기에서 호출)."""
+    try:
+        cached = json.loads(gzip.decompress(blob))
+        if any(cached.get(k) != v for k, v in key.items()):
+            return None
+        return DedupResult.from_dict(cached["result"])
+    except (OSError, EOFError, ValueError, KeyError, TypeError, AttributeError) as e:
+        logger.warning(f"중복 제거 캐시를 읽지 못했습니다: {e}")
+        return None
+
+
 async def _execute(db: AsyncSession, analysis_task_id: int, project_id: int) -> int:
     """결과를 저장하고 분석정책 수를 돌려준다. 실패 시 예외."""
     project = await pcrud.get_project(db, project_id)
@@ -116,27 +138,28 @@ async def _execute(db: AsyncSession, analysis_task_id: int, project_id: int) -> 
     mapping = ColumnMapping.from_dict(config["mapping"])
     use_zones = vendor != "ngf" and bool(mapping.src_zone) and bool(mapping.dst_zone)
     raw = csv_file.file_data
+    db.expunge(csv_file)  # 세션이 CSV bytes를 붙잡고 있지 않도록
+    del csv_file
     loop = asyncio.get_running_loop()
 
     _progress(project_id, 10, "로그 중복 제거")
-    csv_sha1 = hashlib.sha1(raw).hexdigest()
+    csv_sha1 = await loop.run_in_executor(CPU_EXECUTOR, _sha1, raw)
     cache_key = {"csv_sha1": csv_sha1, "mapping": mapping.to_dict(), "use_zones": use_zones}
     dedup = None
     cache_file = await pcrud.get_file(db, project_id, 2, "dedup_cache")
     if cache_file is not None:
-        try:
-            cached = json.loads(gzip.decompress(cache_file.file_data))
-            if all(cached.get(k) == v for k, v in cache_key.items()):
-                dedup = DedupResult.from_dict(cached["result"])
-        except (OSError, ValueError, KeyError, TypeError) as e:
-            logger.warning(f"Project {project_id}: 중복 제거 캐시를 읽지 못해 다시 계산합니다: {e}")
+        dedup = await loop.run_in_executor(CPU_EXECUTOR, _load_cache, cache_file.file_data, cache_key)
+        if dedup is None:
+            logger.info(f"Project {project_id}: 중복 제거 캐시가 맞지 않아 다시 계산합니다.")
     if dedup is None:
         dedup = await loop.run_in_executor(CPU_EXECUTOR, dedup_flows, raw, mapping, use_zones)
-        payload = gzip.compress(json.dumps({**cache_key, "result": dedup.to_dict()}).encode())
+        payload = await loop.run_in_executor(CPU_EXECUTOR, _encode_cache, cache_key, dedup)
         await pcrud.upsert_file(db, project_id=project_id, task_id=2, slot="dedup_cache",
                                 filename="dedup_cache.json.gz", data=payload,
                                 analysis_task_id=analysis_task_id)
         await db.commit()
+        del payload
+    del raw  # run_pipeline 동안 CSV bytes를 들고 있지 않는다
 
     _progress(project_id, 40, "원 정책 범위 확인")
     scope = await load_policy_scope(db, int(config["policy_id"]), vendor)

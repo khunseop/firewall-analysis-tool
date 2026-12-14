@@ -214,3 +214,11 @@ def test_task_failure_after_partial_work_records_error(monkeypatch):
     assert task.task_status == AnalysisTaskStatus.FAILURE
     assert task.error_message == "정책을 찾을 수 없습니다: 99"
     assert project.status != "completed" and (3, "result_json") not in files
+
+
+def test_cache_helpers_round_trip_and_reject():
+    key = {"csv_sha1": "abc", "mapping": MAPPING, "use_zones": False}
+    blob = wp_tasks._encode_cache(key, DEDUP_FIXTURE)
+    assert wp_tasks._load_cache(blob, key) == DEDUP_FIXTURE
+    assert wp_tasks._load_cache(blob, {**key, "csv_sha1": "other"}) is None
+    assert wp_tasks._load_cache(b"not gzip", key) is None
