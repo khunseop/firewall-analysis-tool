@@ -2,6 +2,7 @@
 
 import re
 from bisect import bisect_right
+from collections import Counter
 from dataclasses import dataclass
 from typing import Optional
 
@@ -162,4 +163,5 @@ def verify(candidates: list[Candidate], flows: list[Flow], scope: PolicyScope) -
         if not hit:
             missing.append(f)
     over = [(c.name, r) for c in candidates for r in _over_reasons(c, scope)]
+    over.extend((name, "정책명 중복") for name, n in Counter(c.name for c in candidates).items() if n > 1)
     return VerifyResult(missing=missing, over=over, assignments=assignments)

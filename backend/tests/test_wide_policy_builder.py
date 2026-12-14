@@ -371,3 +371,23 @@ def test_random_property_no_missing_no_over():
         assert all(a for a in v.assignments)
         assert sum(x.flow_count for x in c) == len(flows)
         assert len({x.name for x in c}) == len(c)
+
+
+# --- 정책명 중복 (fix round 1) ---
+
+def test_suffixed_names_never_collide_with_existing_names():
+    groups = [{"name": "웹", "services": ["tcp/443"], "applications": []},
+              {"name": "웹_1", "services": ["tcp/8443"], "applications": []}]
+    scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="R")
+    flows = [_flow(sz="z1", port=443), _flow(sz="z2", port=443), _flow(sz="z1", port=8443)]
+    c = build_candidates(flows, scope, groups, {})
+    names = [x.name for x in c]
+    assert len(set(names)) == len(names) == 3
+    assert names == ["분석_R_웹_2", "분석_R_웹_3", "분석_R_웹_1"]
+    v = verify(c, flows, scope)
+    assert v.missing == [] and v.over == []
+
+
+def test_verify_flags_duplicate_names():
+    over = verify([_cand(name="x"), _cand(name="x"), _cand(name="y")], [], SCOPE_ANY).over
+    assert over == [("x", "정책명 중복")]

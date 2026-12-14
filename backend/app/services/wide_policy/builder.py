@@ -111,10 +111,16 @@ def build_candidates(
         ))
 
     counts = Counter(c.name for c in candidates)
+    used = {name for name, n in counts.items() if n == 1}
     seen: Counter = Counter()
     for c in candidates:
         if counts[c.name] > 1:
             base = c.name
-            seen[base] += 1
-            c.name = f"{base}_{seen[base]}"
+            while True:
+                seen[base] += 1
+                name = f"{base}_{seen[base]}"
+                if name not in used:
+                    break
+            used.add(name)
+            c.name = name
     return candidates
