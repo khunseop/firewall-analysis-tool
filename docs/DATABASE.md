@@ -213,7 +213,7 @@
 | :--- | :--- | :--- | :--- |
 | `id` | `INTEGER` | `PRIMARY KEY` | 식별자 |
 | `device_id` | `INTEGER` | `FOREIGN KEY` | 장비 참조 |
-| `task_type` | `ENUM` | `NOT NULL` | 분석 유형 (redundancy, unused, impact, unreferenced_objects, risky_ports, over_permissive, deletion_workflow) |
+| `task_type` | `ENUM` | `NOT NULL` | 분석 유형 (redundancy, unused, impact, unreferenced_objects, risky_ports, over_permissive, deletion_workflow, wide_policy_replacement 등 — 전체 목록은 `models/analysis.py`의 `AnalysisTaskType`) |
 | `task_status` | `ENUM` | `NOT NULL` | 상태 (pending, in_progress, success, failure) |
 | `created_at` | `DATETIME` | `NOT NULL` | 생성 시간 |
 | `started_at` | `DATETIME` | `NULLABLE` | 분석 시작 시간 |
@@ -314,10 +314,12 @@
 ### `settings` Table (애플리케이션 설정)
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `key` | `VARCHAR` | `PRIMARY KEY` | 설정 키 (예: sync_parallel_limit, notification_log_retention_days, risky_ports, policy_builder_defaults, change_summary_enabled/time, ip_acl_enabled) |
+| `key` | `VARCHAR` | `PRIMARY KEY` | 설정 키 (예: sync_parallel_limit, notification_log_retention_days, risky_ports, policy_builder_defaults, change_summary_enabled/time, ip_acl_enabled, wide_policy_service_groups) |
 | `value` | `VARCHAR` | `NOT NULL` | 설정 값 |
 
 `ip_acl_enabled`는 일반 설정 API(`PUT /settings/{key}`)로 바꿀 수 없고, 잠김 방지 검사가 있는 `PUT /access-control`(관리자)로만 바꾼다.
+
+`wide_policy_service_groups`는 광대역 정책 대체 모듈의 서비스 묶음표(JSON 배열). 값이 없으면 코드에 내장된 기본 묶음표를 쓴다.
 
 ### `ip_access_rules` Table (접속 IP 허용 목록)
 | Column | Type | Constraints | Description |
@@ -348,18 +350,18 @@
 ## 6. 프로젝트형 분석 모듈 (deletion_workflow 등)
 
 > `analysis_projects`/`analysis_project_files`는 "프로젝트형" 분석 모듈(장비별로 프로젝트를
-> 만들고 여러 단계를 순차 실행하는 방식 — 현재는 deletion_workflow만 존재)이 공유하는
+> 만들고 여러 단계를 순차 실행하는 방식 — 현재는 deletion_workflow, wide_policy_replacement)이 공유하는
 > 데이터 계층이다. `module_type` 컬럼으로 어느 모듈의 프로젝트인지 구분한다. 파이프라인
 > 실행 로직 자체(어떤 단계가 있고 각 단계가 무엇을 하는지)는 모듈마다 독립적이며 이
 > 테이블에는 담기지 않는다 — 실행 상태 추적은 `analysistasks`(`AnalysisTask`,
-> `task_type='deletion_workflow'`, `pipeline_task_id`=단계 번호, `analysis_project_id`=소속
+> `task_type`=모듈 값, `pipeline_task_id`=단계 번호, `analysis_project_id`=소속
 > 프로젝트)를 통해 이루어진다.
 
 ### `analysis_projects` Table
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `id` | `INTEGER` | `PRIMARY KEY` | 식별자 |
-| `module_type` | `VARCHAR` | `NOT NULL, INDEX` | 소속 모듈 (예: `deletion_workflow`) |
+| `module_type` | `VARCHAR` | `NOT NULL, INDEX` | 소속 모듈 (`deletion_workflow`, `wide_policy_replacement`) |
 | `device_id` | `INTEGER` | `FOREIGN KEY (devices.id)` | 장비 참조 |
 | `name` | `VARCHAR` | `NOT NULL` | 프로젝트 이름 |
 | `status` | `VARCHAR` | `DEFAULT 'draft'` | 상태 (draft, running, completed) |
@@ -381,3 +383,5 @@
 | `analysis_task_id` | `INTEGER` | `FOREIGN KEY (analysistasks.id), NULLABLE` | 이 파일을 생성한 실행(AnalysisTask) 참조 (SET NULL) |
 
 > `(project_id, task_id, slot)` 조합이 UNIQUE 제약.
+>
+> `wide_policy_replacement`의 슬롯 규칙(`task_id`/`slot`): `0/config`(대상 정책·열 짝짓기·로그 기간·묶음 옵션 JSON), `1/input_csv`(올린 로그 CSV 원본), `2/dedup_cache`(중복 제거 결과 gzip JSON — CSV 해시·열 짝짓기가 같으면 다시 계산 때 재사용), `3/result_json`·`3/result_xlsx`(결과). 실행 단계는 하나라 `analysistasks.pipeline_task_id`는 쓰지 않는다. 스키마 변경 없음.
