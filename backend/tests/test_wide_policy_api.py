@@ -339,7 +339,8 @@ def test_finished_tasks_do_not_block_run():
 def test_detail_empty_project():
     body = _run(lambda db: ep.get_project_detail(1, db))
     assert body == {"config": {}, "csv": None, "header": None, "has_result": False,
-                    "running_task_id": None, "vendor": "paloalto", "device_name": "FW1"}
+                    "running_task_id": None, "vendor": "paloalto", "device_name": "FW1",
+                    "policy_missing": False}
 
 
 def test_detail_with_csv_result_and_running_task():
@@ -442,3 +443,38 @@ def test_router_is_registered():
 def test_task_type_label():
     from app.api.api_v1.endpoints.analysis import _TASK_TYPE_LABELS
     assert _TASK_TYPE_LABELS["wide_policy_replacement"] == "광대역 정책 대체"
+
+
+# ── 삭제·비활성화된 대상 정책 ─────────────────────────────
+
+async def _drop_policy(db, policy_id, delete):
+    policy = await db.get(Policy, policy_id)
+    if delete:
+        await db.delete(policy)
+    else:
+        policy.is_active = False
+    await db.commit()
+
+
+@pytest.mark.parametrize("delete", [True, False])
+def test_options_with_vanished_target_is_409(delete):
+    async def scenario(db):
+        await _ready(db)
+        await _drop_policy(db, 1, delete)
+        await ep.set_options(1, _options(), db)
+
+    exc = _run(_http_error(scenario))
+    assert exc.status_code == 409 and exc.detail == "대상 정책을 다시 선택해 주세요."
+
+
+@pytest.mark.parametrize("delete", [True, False])
+def test_detail_reports_policy_missing(delete):
+    async def scenario(db):
+        before = (await ep.get_project_detail(1, db))["policy_missing"]
+        await ep.set_target(1, ep.TargetIn(policy_id=1), db)
+        ok = (await ep.get_project_detail(1, db))["policy_missing"]
+        await _drop_policy(db, 1, delete)
+        gone = (await ep.get_project_detail(1, db))["policy_missing"]
+        return before, ok, gone
+
+    assert _run(scenario) == (False, False, True)

@@ -121,6 +121,12 @@ async def _csv_header(db: AsyncSession, project_id: int) -> Optional[list[str]]:
     return header
 
 
+async def _target_policy_alive(db: AsyncSession, project, policy_id) -> bool:
+    """저장된 대상 정책이 아직 이 장비의 활성 정책인지 (동기화로 삭제·비활성화될 수 있다)."""
+    policy = await db.get(Policy, int(policy_id))
+    return policy is not None and policy.device_id == project.device_id and bool(policy.is_active)
+
+
 def _groups_response(groups: list[dict], is_default: bool) -> dict:
     return {"groups": groups, "is_default": is_default}
 
@@ -140,14 +146,17 @@ async def get_project_detail(project_id: int, db: AsyncSession = Depends(get_db)
         header, _ = _preview_head(data, size <= len(data))
     has_result = await pcrud.get_file_head(db, project_id, 3, "result_json", 0) is not None
     running = await _running_task(db, project_id)
+    config = await _load_config(db, project_id)
+    policy_id = config.get("policy_id")
     return {
-        "config": await _load_config(db, project_id),
+        "config": config,
         "csv": csv_info,
         "header": header,
         "has_result": has_result,
         "running_task_id": running.id if running else None,
         "vendor": device.vendor if device else None,
         "device_name": device.name if device else None,
+        "policy_missing": bool(policy_id) and not await _target_policy_alive(db, project, policy_id),
     }
 
 
@@ -283,6 +292,8 @@ async def set_options(project_id: int, body: OptionsIn, db: AsyncSession = Depen
     config = await _load_config(db, project_id)
     if not config.get("policy_id"):
         raise HTTPException(status_code=409, detail=MSG_NO_POLICY)
+    if not await _target_policy_alive(db, project, config["policy_id"]):
+        raise HTTPException(status_code=409, detail="대상 정책을 다시 선택해 주세요.")
     device = await crud.device.get_device(db=db, device_id=project.device_id)
     scope = await load_policy_scope(db, int(config["policy_id"]), (device.vendor if device else "") or "")
     if scope.applications is not None and not mapping["application"]:
