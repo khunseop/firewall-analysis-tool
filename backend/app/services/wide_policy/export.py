@@ -1,0 +1,103 @@
+"""분석정책 내보내기: 편집모드 붙여넣기 텍스트와 엑셀."""
+import io
+
+from openpyxl import Workbook
+
+from app.core.excel_safe import excel_safe
+from app.services.wide_policy.ipnum import int_to_ip
+from app.services.wide_policy.types import Candidate, Flow, PolicyScope, VerifyResult
+
+PASTE_HEADER = [
+    "정책명", "액션", "비활성화", "출발지존", "출발지", "사용자", "목적지존", "목적지",
+    "서비스", "애플리케이션", "설명", "log_end", "log_setting",
+]
+CHUNK = 500
+MAX_SHEET_ROWS = 1_048_000
+
+
+def _description(c: Candidate, log_period: str) -> str:
+    log = f" / 로그 {log_period}" if log_period else ""
+    return f"분석정책 / 기준정책: {c.base_policy} / 서비스: {c.group}{log} / 통신 {c.flow_count}건"
+
+
+def paste_rows(candidates: list[Candidate], scope: PolicyScope, log_period: str) -> list[list[str]]:
+    rows: list[list[str]] = []
+    for c in candidates:
+        def chunks(values: list[str]) -> list[str]:
+            return [",".join(values[i:i + CHUNK]) for i in range(0, len(values), CHUNK)] or [""]
+
+        src, dst, svc = chunks(c.sources), chunks(c.destinations), chunks(c.services)
+        for i in range(max(len(src), len(dst), len(svc))):
+            pick = lambda ch: ch[i] if i < len(ch) else ""  # noqa: E731
+            if i == 0:
+                rows.append([
+                    c.name, "allow", "", c.from_zone, pick(src), scope.user, c.to_zone,
+                    pick(dst), pick(svc), ",".join(c.applications), _description(c, log_period),
+                    "yes", scope.log_setting,
+                ])
+            else:
+                rows.append(["", "", "", "", pick(src), "", "", pick(dst), pick(svc), "", "", "", ""])
+    return rows
+
+
+def paste_text(rows: list[list[str]]) -> str:
+    return "\n".join("\t".join(r) for r in [PASTE_HEADER, *rows])
+
+
+def _write_sheet(wb: Workbook, title: str, header: list[str], data: list[list]) -> None:
+    ws = wb.create_sheet(title)
+    ws.append([excel_safe(h) for h in header])
+    for row in data[:MAX_SHEET_ROWS]:
+        ws.append([excel_safe(v) for v in row])
+    if len(data) > MAX_SHEET_ROWS:
+        ws.append([f"이하 {len(data) - MAX_SHEET_ROWS}건 생략"])
+
+
+def _flow_cells(f: Flow) -> list:
+    return [int_to_ip(f.src_ip), int_to_ip(f.dst_ip), f.protocol, f.dst_port, f.application]
+
+
+def build_excel(
+    rows: list[list[str]],
+    candidates: list[Candidate],
+    flows: list[Flow],
+    assignments: list[str],
+    out_of_scope: list[tuple[Flow, str]],
+    other_protocol: list[Flow],
+    verify: VerifyResult,
+) -> bytes:
+    by_name = {c.name: c for c in candidates}
+    wb = Workbook(write_only=True)
+
+    policy = []
+    for r in rows:
+        c = by_name.get(r[0]) if r[0] else None
+        policy.append([*r, c.base_policy if c else "", c.group if c else ""])
+    _write_sheet(wb, "분석정책", PASTE_HEADER + ["기준정책", "서비스구분"], policy)
+
+    _write_sheet(
+        wb, "묶음 요약",
+        ["분석정책명", "기준정책", "서비스구분", "출발지존", "목적지존", "통신 수",
+         "출발지 전", "출발지 후", "목적지 전", "목적지 후", "넓힘(B)"],
+        [[c.name, c.base_policy, c.group, c.from_zone, c.to_zone, c.flow_count,
+          c.src_before, len(c.sources), c.dst_before, len(c.destinations),
+          "예" if c.widened else "아니오"] for c in candidates],
+    )
+
+    _write_sheet(
+        wb, "통신-정책 대응",
+        ["출발지", "목적지", "프로토콜", "포트", "애플리케이션", "분석정책명"],
+        [[*_flow_cells(f), name] for f, name in zip(flows, assignments)],
+    )
+
+    manual = [[*_flow_cells(f), reason] for f, reason in out_of_scope]
+    manual += [[*_flow_cells(f), "tcp/udp 외 프로토콜"] for f in other_protocol]
+    manual += [[*_flow_cells(f), "분석정책에 포함되지 않음(검증 실패)"] for f in verify.missing]
+    if verify.over:
+        manual += [[], ["과허용 검증 실패"], ["분석정책명", "사유"]]
+        manual += [[name, reason] for name, reason in verify.over]
+    _write_sheet(wb, "범위 밖·수동 확인", ["출발지", "목적지", "프로토콜", "포트", "애플리케이션", "사유"], manual)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

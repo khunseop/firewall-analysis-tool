@@ -1,0 +1,138 @@
+"""붙여넣기 텍스트·엑셀 내보내기."""
+import io
+from dataclasses import replace
+
+import openpyxl
+
+from app.services.wide_policy import export
+from app.services.wide_policy.export import (
+    PASTE_HEADER,
+    build_excel,
+    paste_rows,
+    paste_text,
+)
+from app.services.wide_policy.ipnum import ip_to_int
+from app.services.wide_policy.types import Candidate, Flow, PolicyScope, VerifyResult
+
+C1 = Candidate(
+    name="분석_웹_1", group="웹", from_zone="in", to_zone="out",
+    sources=["10.0.0.1", "10.0.0.2"], destinations=["20.0.0.1"],
+    services=["tcp/80", "tcp/443"], applications=["web-browsing", "ssl"],
+    flow_count=7, src_before=2, dst_before=1, widened=False, base_policy="Wide_Rule_A",
+)
+SCOPE = PolicyScope(rule_name="Wide_Rule_A", user="any", log_setting="default")
+F1 = Flow("in", "out", ip_to_int("10.0.0.1"), ip_to_int("20.0.0.1"), "tcp", 80, "web-browsing")
+F2 = Flow("in", "out", ip_to_int("10.0.0.9"), ip_to_int("20.0.0.9"), "icmp", 0, "")
+F3 = Flow("in", "out", ip_to_int("10.0.0.3"), ip_to_int("20.0.0.3"), "tcp", 22, "ssh")
+F4 = Flow("in", "out", ip_to_int("10.0.0.4"), ip_to_int("20.0.0.4"), "tcp", 23, "telnet")
+
+
+def excel(**kw):
+    args = dict(
+        rows=paste_rows([C1], SCOPE, ""), candidates=[C1], flows=[F1],
+        assignments=[C1.name], out_of_scope=[], other_protocol=[], verify=VerifyResult(),
+    )
+    args.update(kw)
+    return openpyxl.load_workbook(io.BytesIO(build_excel(**args)))
+
+
+def test_header_matches_edit_mode_parser():
+    assert paste_text(paste_rows([C1], SCOPE, "")).split("\n")[0].split("\t") == PASTE_HEADER
+
+
+def test_first_row_columns():
+    r = paste_rows([C1], SCOPE, "")[0]
+    assert r == [
+        "분석_웹_1", "allow", "", "in", "10.0.0.1,10.0.0.2", "any", "out", "20.0.0.1",
+        "tcp/80,tcp/443", "web-browsing,ssl", "분석정책 / 기준정책: Wide_Rule_A / 서비스: 웹 / 통신 7건",
+        "yes", "default",
+    ]
+
+
+def test_paste_text_no_trailing_newline():
+    t = paste_text(paste_rows([C1], SCOPE, ""))
+    assert not t.endswith("\n") and len(t.split("\n")) == 2
+
+
+def test_long_source_list_split_into_continuation_rows():
+    c = replace(C1, sources=[f"10.0.{i // 256}.{i % 256}" for i in range(1200)])
+    rows = paste_rows([c], SCOPE, "")
+    assert [r[0] for r in rows] == [c.name, "", ""]
+    assert all(len(r[4]) < 32767 for r in rows)
+    assert sum(len(r[4].split(",")) for r in rows) == 1200
+
+
+def test_continuation_rows_only_fill_src_dst_service():
+    c = replace(C1, services=[f"tcp/{i}" for i in range(1, 1202)])
+    rows = paste_rows([c], SCOPE, "")
+    assert [r[0] for r in rows] == [c.name, "", ""]
+    assert sum(len(r[8].split(",")) for r in rows) == 1201
+    for r in rows[1:]:
+        assert len(r) == 13
+        for i in (0, 1, 2, 3, 5, 6, 9, 10, 11, 12):
+            assert r[i] == ""
+        assert r[4] == "" and r[7] == ""  # 출발지·목적지는 500개 이하라 첫 행에만
+
+
+def test_description_includes_base_policy_service_period_count():
+    d = paste_rows([C1], SCOPE, "2026-11-01~2026-11-30")[0][10]
+    assert d == f"분석정책 / 기준정책: Wide_Rule_A / 서비스: 웹 / 로그 2026-11-01~2026-11-30 / 통신 {C1.flow_count}건"
+
+
+def test_description_without_log_period():
+    d = paste_rows([C1], SCOPE, "")[0][10]
+    assert d == "분석정책 / 기준정책: Wide_Rule_A / 서비스: 웹 / 통신 7건"
+
+
+def test_excel_policy_sheet_has_base_policy_and_group_columns():
+    ws = excel()["분석정책"]
+    assert [c.value for c in ws[1]] == PASTE_HEADER + ["기준정책", "서비스구분"]
+    assert [c.value for c in ws[2]][-2:] == ["Wide_Rule_A", "웹"]
+
+
+def test_excel_continuation_rows_blank_extra_columns():
+    c = replace(C1, sources=[f"10.0.{i // 256}.{i % 256}" for i in range(600)])
+    ws = excel(rows=paste_rows([c], SCOPE, ""), candidates=[c])["분석정책"]
+    assert [x.value for x in ws[3]][-2:] in (["", ""], [None, None])
+
+
+def test_excel_has_four_sheets():
+    assert excel().sheetnames == ["분석정책", "묶음 요약", "통신-정책 대응", "범위 밖·수동 확인"]
+
+
+def test_excel_summary_and_mapping():
+    wb = excel()
+    s = [[c.value for c in r] for r in wb["묶음 요약"].iter_rows()]
+    assert s[0] == ["분석정책명", "기준정책", "서비스구분", "출발지존", "목적지존", "통신 수",
+                    "출발지 전", "출발지 후", "목적지 전", "목적지 후", "넓힘(B)"]
+    assert s[1][:7] == ["분석_웹_1", "Wide_Rule_A", "웹", "in", "out", 7, 2]
+    m = [[c.value for c in r] for r in wb["통신-정책 대응"].iter_rows()]
+    assert m[0] == ["출발지", "목적지", "프로토콜", "포트", "애플리케이션", "분석정책명"]
+    assert m[1] == ["10.0.0.1", "20.0.0.1", "tcp", 80, "web-browsing", "분석_웹_1"]
+
+
+def test_excel_out_of_scope_sheet():
+    v = VerifyResult(missing=[F3], over=[("분석_웹_1", "기준정책 밖 허용")])
+    wb = excel(out_of_scope=[(F4, "서비스 범위 밖")], other_protocol=[F2], verify=v)
+    rows = [[c.value for c in r] for r in wb["범위 밖·수동 확인"].iter_rows()]
+    assert rows[0] == ["출발지", "목적지", "프로토콜", "포트", "애플리케이션", "사유"]
+    assert rows[1][-1] == "서비스 범위 밖" and rows[1][0] == "10.0.0.4"
+    assert rows[2][-1] == "tcp/udp 외 프로토콜"
+    assert rows[3][-1] == "분석정책에 포함되지 않음(검증 실패)"
+    flat = [c for r in rows[4:] for c in r if c]
+    assert "과허용 검증 실패" in flat and "분석정책명" in flat
+    assert ["분석_웹_1", "기준정책 밖 허용"] == [c for c in rows[-1] if c]
+
+
+def test_excel_truncates_over_cap(monkeypatch):
+    monkeypatch.setattr(export, "MAX_SHEET_ROWS", 3)
+    flows = [F1._replace(dst_port=p) for p in range(1, 11)]
+    ws = excel(flows=flows, assignments=[C1.name] * 10)["통신-정책 대응"]
+    rows = [[c.value for c in r] for r in ws.iter_rows()]
+    assert len(rows) == 1 + 3 + 1
+    assert rows[-1][0] == "이하 7건 생략"
+
+
+def test_excel_illegal_chars_sanitized():
+    c = replace(C1, name="a\x01b")
+    excel(rows=paste_rows([c], SCOPE, ""), candidates=[c])
