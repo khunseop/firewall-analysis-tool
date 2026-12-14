@@ -11,9 +11,13 @@ from app.models.settings import Settings
 from app.services.wide_policy.grouping import (
     DEFAULT_SERVICE_GROUPS,
     OTHER_APPS,
+    OTHER_APPS_CODE,
     OTHER_WELL_KNOWN,
+    OTHER_WELL_KNOWN_CODE,
     RANDOM_PORTS,
+    RANDOM_PORTS_CODE,
     SETTING_KEY,
+    code_of,
     group_of,
     load_groups,
     validate_groups,
@@ -25,8 +29,9 @@ def _flow(proto="tcp", port=80, app=""):
     return Flow("a", "b", 1, 2, proto, port, app)
 
 
-def _g(name, services, apps=()):
-    return {"name": name, "services": list(services), "applications": list(apps)}
+def _g(name, services, apps=(), code=None):
+    return {"name": name, "code": code or f"C{abs(hash(name)) % 10**8}",
+            "services": list(services), "applications": list(apps)}
 
 
 def test_known_port_goes_to_its_group():
@@ -109,6 +114,50 @@ def test_default_groups_are_valid():
     assert DEFAULT_SERVICE_GROUPS[0]["name"] == "웹"
     assert DEFAULT_SERVICE_GROUPS[0]["services"][:2] == ["tcp/80", "tcp/443"]
     assert DEFAULT_SERVICE_GROUPS[-1]["name"] == "백업·스토리지"
+
+
+def test_default_groups_have_codes():
+    assert [g["code"] for g in DEFAULT_SERVICE_GROUPS] == [
+        "Web", "Proxy", "WAS", "DB", "RemoteAccess", "FileShare", "FileTransfer", "DNS", "Mail", "NTP",
+        "Monitoring", "LogCollection", "Auth", "WindowsMgmt", "DHCP", "MessageQueue", "SearchCache", "VPN",
+        "Printer", "VoiceVideo", "Backup",
+    ]
+
+
+def test_validate_groups_requires_code():
+    with pytest.raises(ValueError, match="영어 코드"):
+        validate_groups([{"name": "A", "services": ["tcp/80"], "applications": []}])
+
+
+@pytest.mark.parametrize("bad", ["웹", "a b", "x" * 31, "a.b"])
+def test_validate_groups_rejects_bad_code(bad):
+    with pytest.raises(ValueError, match="영어 코드"):
+        validate_groups([_g("A", ["tcp/80"], code=bad)])
+
+
+def test_validate_groups_rejects_duplicate_code_case_insensitive():
+    with pytest.raises(ValueError, match="중복"):
+        validate_groups([_g("A", ["tcp/80"], code="web"), _g("B", ["tcp/81"], code="Web")])
+
+
+@pytest.mark.parametrize("code", ["RandomPorts", "OtherWellKnown", "OtherApps"])
+def test_validate_groups_rejects_reserved_code(code):
+    with pytest.raises(ValueError, match="예약된 코드"):
+        validate_groups([_g("A", ["tcp/80"], code=code)])
+
+
+def test_code_of_groups_and_tails():
+    groups = [_g("A", ["tcp/80"], code="Aaa")]
+    assert code_of("A", groups) == "Aaa"
+    assert code_of(OTHER_WELL_KNOWN, groups) == OTHER_WELL_KNOWN_CODE == "OtherWellKnown"
+    assert code_of(RANDOM_PORTS, groups) == RANDOM_PORTS_CODE == "RandomPorts"
+    assert code_of(OTHER_APPS, groups) == OTHER_APPS_CODE == "OtherApps"
+
+
+def test_load_groups_fills_missing_code():
+    stored = [{"name": "웹", "services": ["tcp/80"], "applications": []},
+              {"name": "사내앱", "services": ["tcp/1234"], "applications": []}]
+    assert [g["code"] for g in _load(json.dumps(stored))] == ["Web", "Group2"]
 
 
 def _load(value):

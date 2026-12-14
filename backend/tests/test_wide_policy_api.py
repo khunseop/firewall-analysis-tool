@@ -400,17 +400,25 @@ def test_result_returns_stored_json_and_download_uses_project_name():
 def test_service_groups_default():
     body = _run(lambda db: ep.get_service_groups(db), setup=False)
     assert body == {"groups": DEFAULT_SERVICE_GROUPS, "is_default": True}
+    assert all(g["code"] for g in body["groups"])
+
+
+def test_service_groups_put_without_code_is_422():
+    exc = _run(_http_error(lambda db: ep.put_service_groups(
+        [{"name": "웹", "services": ["tcp/80"], "applications": []}], db, USER)), setup=False)
+    assert exc.status_code == 422
+    assert "영어 코드" in exc.detail
 
 
 def test_service_groups_put_invalid_is_422_with_validator_message():
     exc = _run(_http_error(lambda db: ep.put_service_groups(
-        [{"name": "a", "services": ["tcp/80"]}, {"name": "b", "services": ["tcp/80"]}], db, USER)), setup=False)
+        [{"name": "a", "code": "A", "services": ["tcp/80"]}, {"name": "b", "code": "B", "services": ["tcp/80"]}], db, USER)), setup=False)
     assert exc.status_code == 422
     assert exc.detail == "서비스 'tcp/80'이(가) 묶음 'a'와(과) 'b'에 중복되었습니다."
 
 
 def test_service_groups_put_saves_logs_and_delete_resets():
-    groups = [{"name": "웹", "services": ["tcp/80"], "applications": ["web-browsing"]}]
+    groups = [{"name": "웹", "code": "Web", "services": ["tcp/80"], "applications": ["web-browsing"]}]
 
     async def scenario(db):
         saved = await ep.put_service_groups(groups, db, USER)

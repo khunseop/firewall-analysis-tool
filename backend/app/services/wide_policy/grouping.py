@@ -15,6 +15,16 @@ OTHER_WELL_KNOWN = "기타 잘 알려진 포트"
 RANDOM_PORTS = "랜덤 포트"
 OTHER_APPS = "기타 애플리케이션"
 RESERVED_NAMES = frozenset({OTHER_WELL_KNOWN, RANDOM_PORTS, OTHER_APPS})
+OTHER_WELL_KNOWN_CODE = "OtherWellKnown"
+RANDOM_PORTS_CODE = "RandomPorts"
+OTHER_APPS_CODE = "OtherApps"
+RESERVED_CODES = frozenset({OTHER_WELL_KNOWN_CODE, RANDOM_PORTS_CODE, OTHER_APPS_CODE})
+_TAIL_CODES = {
+    OTHER_WELL_KNOWN: OTHER_WELL_KNOWN_CODE,
+    RANDOM_PORTS: RANDOM_PORTS_CODE,
+    OTHER_APPS: OTHER_APPS_CODE,
+}
+_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,30}$")
 
 _WELL_KNOWN_MAX = 1024
 _LITERAL_RE = re.compile(r"^(tcp|udp)/(\d+)(?:-(\d+))?$")
@@ -29,35 +39,35 @@ def _svc(*specs: str) -> list[str]:
     return out
 
 
-def _g(name: str, services: list[str], applications: list[str]) -> dict:
-    return {"name": name, "services": services, "applications": applications}
+def _g(name: str, code: str, services: list[str], applications: list[str]) -> dict:
+    return {"name": name, "code": code, "services": services, "applications": applications}
 
 
 DEFAULT_SERVICE_GROUPS: list[dict] = [
-    _g("웹", _svc("tcp:80,443,8000,8080,8443,8888,3000"), ["web-browsing", "ssl"]),
-    _g("프록시", _svc("tcp:3128,8081"), ["http-proxy"]),
-    _g("WAS", _svc("tcp:7001,7002,8009,9043,9060,9443,4848"), []),
-    _g("DB", _svc("tcp:1433,1434,1521,1522,3306,5432,50000,27017,6379,9042"),
+    _g("웹", "Web", _svc("tcp:80,443,8000,8080,8443,8888,3000"), ["web-browsing", "ssl"]),
+    _g("프록시", "Proxy", _svc("tcp:3128,8081"), ["http-proxy"]),
+    _g("WAS", "WAS", _svc("tcp:7001,7002,8009,9043,9060,9443,4848"), []),
+    _g("DB", "DB", _svc("tcp:1433,1434,1521,1522,3306,5432,50000,27017,6379,9042"),
        ["mssql-db", "oracle", "mysql", "postgres", "mongodb", "redis"]),
-    _g("원격접속", _svc("tcp:22,23,3389,5900,5938"), ["ssh", "telnet", "ms-rdp", "vnc", "teamviewer"]),
-    _g("파일공유", _svc("tcp:139,445,2049,111", "udp:137,138,2049,111"),
+    _g("원격접속", "RemoteAccess", _svc("tcp:22,23,3389,5900,5938"), ["ssh", "telnet", "ms-rdp", "vnc", "teamviewer"]),
+    _g("파일공유", "FileShare", _svc("tcp:139,445,2049,111", "udp:137,138,2049,111"),
        ["ms-ds-smb", "netbios-ss", "netbios-ns", "nfs"]),
-    _g("파일전송", _svc("tcp:20,21,989,990", "udp:69"), ["ftp", "tftp"]),
-    _g("DNS", _svc("tcp:53", "udp:53"), ["dns"]),
-    _g("메일", _svc("tcp:25,110,143,465,587,993,995"), ["smtp", "pop3", "imap"]),
-    _g("시간동기화", _svc("udp:123"), ["ntp"]),
-    _g("모니터링", _svc("tcp:161,10050,10051", "udp:161,162"), ["snmp", "zabbix"]),
-    _g("로그수집", _svc("tcp:514,6514,9997,8088", "udp:514"), ["syslog", "splunk"]),
-    _g("인증·디렉터리", _svc("tcp:49,88,389,464,636,3268,3269", "udp:88,464,1812,1813"),
+    _g("파일전송", "FileTransfer", _svc("tcp:20,21,989,990", "udp:69"), ["ftp", "tftp"]),
+    _g("DNS", "DNS", _svc("tcp:53", "udp:53"), ["dns"]),
+    _g("메일", "Mail", _svc("tcp:25,110,143,465,587,993,995"), ["smtp", "pop3", "imap"]),
+    _g("시간동기화", "NTP", _svc("udp:123"), ["ntp"]),
+    _g("모니터링", "Monitoring", _svc("tcp:161,10050,10051", "udp:161,162"), ["snmp", "zabbix"]),
+    _g("로그수집", "LogCollection", _svc("tcp:514,6514,9997,8088", "udp:514"), ["syslog", "splunk"]),
+    _g("인증·디렉터리", "Auth", _svc("tcp:49,88,389,464,636,3268,3269", "udp:88,464,1812,1813"),
        ["ldap", "kerberos", "radius", "tacacs-plus"]),
-    _g("윈도우관리", _svc("tcp:135,5985,5986"), ["msrpc", "winrm"]),
-    _g("DHCP", _svc("udp:67,68"), ["dhcp"]),
-    _g("메시지큐", _svc("tcp:1883,5671,5672,8883,9092,61616"), ["amqp", "kafka", "mqtt"]),
-    _g("검색·캐시", _svc("tcp:9200,9300,11211"), ["elasticsearch", "memcached"]),
-    _g("VPN", _svc("tcp:1194,1723", "udp:500,1194,4500"), ["ike", "ipsec-esp-udp", "openvpn", "pptp"]),
-    _g("프린터", _svc("tcp:515,631,9100"), ["lpd", "ipp", "jetdirect"]),
-    _g("음성·영상", _svc("tcp:554,1935,5060,5061", "udp:5060"), ["sip", "rtsp", "rtmp"]),
-    _g("백업·스토리지", _svc("tcp:1556,3260,10000,13724"), ["ndmp", "netbackup", "iscsi"]),
+    _g("윈도우관리", "WindowsMgmt", _svc("tcp:135,5985,5986"), ["msrpc", "winrm"]),
+    _g("DHCP", "DHCP", _svc("udp:67,68"), ["dhcp"]),
+    _g("메시지큐", "MessageQueue", _svc("tcp:1883,5671,5672,8883,9092,61616"), ["amqp", "kafka", "mqtt"]),
+    _g("검색·캐시", "SearchCache", _svc("tcp:9200,9300,11211"), ["elasticsearch", "memcached"]),
+    _g("VPN", "VPN", _svc("tcp:1194,1723", "udp:500,1194,4500"), ["ike", "ipsec-esp-udp", "openvpn", "pptp"]),
+    _g("프린터", "Printer", _svc("tcp:515,631,9100"), ["lpd", "ipp", "jetdirect"]),
+    _g("음성·영상", "VoiceVideo", _svc("tcp:554,1935,5060,5061", "udp:5060"), ["sip", "rtsp", "rtmp"]),
+    _g("백업·스토리지", "Backup", _svc("tcp:1556,3260,10000,13724"), ["ndmp", "netbackup", "iscsi"]),
 ]
 
 
@@ -83,6 +93,7 @@ def validate_groups(groups: list[dict]) -> list[dict]:
         raise ValueError("서비스 묶음 설정은 목록이어야 합니다.")
     result = []
     names: set[str] = set()
+    codes: set[str] = set()
     owners: dict[str, list[tuple[int, int, str]]] = {"tcp": [], "udp": []}
     for g in groups:
         if not isinstance(g, dict):
@@ -96,6 +107,20 @@ def validate_groups(groups: list[dict]) -> list[dict]:
         if name in names:
             raise ValueError(f"서비스 묶음 이름 '{name}'이(가) 중복되었습니다.")
         names.add(name)
+        raw_code = g.get("code")
+        code = raw_code.strip() if isinstance(raw_code, str) else ""
+        if not code:
+            raise ValueError(f"묶음 '{name}'의 영어 코드가 비어 있습니다.")
+        if not _CODE_RE.match(code):
+            raise ValueError(
+                f"묶음 '{name}'의 영어 코드 '{code}'이(가) 올바르지 않습니다. "
+                "영문·숫자·-·_ 로 1~30자여야 합니다."
+            )
+        if code in RESERVED_CODES:
+            raise ValueError(f"'{code}'은(는) 예약된 코드라 묶음 코드로 쓸 수 없습니다.")
+        if code.lower() in codes:
+            raise ValueError(f"영어 코드 '{code}'이(가) 중복되었습니다 (대소문자 구분 없음).")
+        codes.add(code.lower())
         services = g.get("services") or []
         applications = g.get("applications") or []
         if not isinstance(services, list) or not isinstance(applications, list):
@@ -110,10 +135,36 @@ def validate_groups(groups: list[dict]) -> list[dict]:
             owners[proto].append((lo, hi, name))
         result.append({
             "name": name,
+            "code": code,
             "services": [str(s) for s in services],
             "applications": [str(a) for a in applications],
         })
     return result
+
+
+def _fill_missing_codes(raw) -> object:
+    """code가 없는 저장 항목에 같은 이름 기본 묶음의 code, 없으면 Group<순번>을 채운다."""
+    if not isinstance(raw, list):
+        return raw
+    default_codes = {g["name"]: g["code"] for g in DEFAULT_SERVICE_GROUPS}
+    out = []
+    for i, g in enumerate(raw, start=1):
+        if isinstance(g, dict) and not g.get("code"):
+            name = g.get("name")
+            name = name.strip() if isinstance(name, str) else ""
+            g = {**g, "code": default_codes.get(name, f"Group{i}")}
+        out.append(g)
+    return out
+
+
+def code_of(group_name: str, groups: list[dict]) -> str:
+    """묶음 이름의 영어 코드. 꼬리 묶음(기타/랜덤/기타 앱)은 예약 코드."""
+    if group_name in _TAIL_CODES:
+        return _TAIL_CODES[group_name]
+    for g in groups:
+        if g["name"] == group_name:
+            return g["code"]
+    raise KeyError(group_name)
 
 
 async def load_groups(db) -> list[dict]:
@@ -122,7 +173,7 @@ async def load_groups(db) -> list[dict]:
     if row is None or not row.value:
         return DEFAULT_SERVICE_GROUPS
     try:
-        return validate_groups(json.loads(row.value))
+        return validate_groups(_fill_missing_codes(json.loads(row.value)))
     except (ValueError, TypeError) as e:
         logger.warning("와이드 정책 서비스 묶음 설정이 올바르지 않아 기본값을 사용합니다: %s", e)
         return DEFAULT_SERVICE_GROUPS

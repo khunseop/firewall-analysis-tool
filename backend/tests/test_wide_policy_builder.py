@@ -1,7 +1,13 @@
 """후보 정책 생성과 누락·과허용 검증."""
 import random
+import re
 
-from app.services.wide_policy.builder import build_candidates, group_key
+from app.services.wide_policy.builder import (
+    build_candidates,
+    group_key,
+    policy_base_name,
+    sanitize_rule_name,
+)
 from app.services.wide_policy.grouping import (
     DEFAULT_SERVICE_GROUPS,
     OTHER_APPS,
@@ -70,7 +76,7 @@ MANY_WEB_FLOWS = [
 
 def test_one_candidate_per_group_and_zone_pair():
     c = build_candidates(FLOWS, SCOPE, DEFAULT_SERVICE_GROUPS, {})
-    assert [x.name for x in c] == ["분석_Wide_Rule_A_웹_1", "분석_Wide_Rule_A_웹_2", "분석_Wide_Rule_A_DB"]
+    assert [x.name for x in c] == ["Analysis_Wide_Rule_A_Web_1", "Analysis_Wide_Rule_A_Web_2", "Analysis_Wide_Rule_A_DB"]
     assert [(x.from_zone, x.to_zone) for x in c] == [("dmz", "untrust"), ("trust", "untrust"), ("trust", "untrust")]
     assert all(x.base_policy == "Wide_Rule_A" for x in c)
 
@@ -121,13 +127,33 @@ def test_empty_flow_zone_uses_scope_zones_sorted_or_any():
     assert (c[0].from_zone, c[0].to_zone) == ("any", "any")
 
 
+def test_rule_name_sanitized():
+    scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="광대역 정책#1")
+    for flow in (_flow(port=443), _flow(port=873), _flow(port=40000)):
+        name = build_candidates([flow], scope, DEFAULT_SERVICE_GROUPS, {})[0].name
+        assert name.startswith("Analysis_")
+        assert re.fullmatch(r"[A-Za-z0-9_.-]+", name) and len(name) <= 63
+
+
+def test_name_helpers():
+    assert sanitize_rule_name("Wide Rule#A.1-x") == "Wide_Rule-A.1-x"
+    assert policy_base_name("Wide Rule", "Web") == "Analysis_Wide_Rule_Web"
+
+
+def test_candidate_name_english_for_tail_groups():
+    scope = PolicyScope(src=[FULL], dst=[FULL], app_default=True, rule_name="R")
+    flows = [_flow(app="ssl", port=443), _flow(app="x-app", port=873), _flow(app="", port=40000)]
+    names = [x.name for x in build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, {})]
+    assert names == ["Analysis_R_Web", "Analysis_R_OtherApps", "Analysis_R_RandomPorts"]
+
+
 def test_name_sanitizes_space_and_middle_dot():
     scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="Wide Rule A")
     c = build_candidates([_flow(port=389)], scope, DEFAULT_SERVICE_GROUPS, {})
-    assert c[0].name == "분석_Wide_Rule_A_인증_디렉터리"
+    assert c[0].name == "Analysis_Wide_Rule_A_Auth"
     assert c[0].group == "인증·디렉터리"
     c = build_candidates([_flow(port=873)], scope, DEFAULT_SERVICE_GROUPS, {})
-    assert c[0].name == "분석_Wide_Rule_A_기타_잘_알려진_포트"
+    assert c[0].name == "Analysis_Wide_Rule_A_OtherWellKnown"
 
 
 def test_order_groups_then_other_well_known_other_apps_random():
@@ -192,7 +218,7 @@ def test_name_suffix_for_three_zone_pairs_in_zone_order():
     flows = [_flow(sz="z3"), _flow(sz="z1"), _flow(sz="z2")]
     c = build_candidates(flows, SCOPE_ANY, DEFAULT_SERVICE_GROUPS, {})
     assert [(x.name, x.from_zone) for x in c] == [
-        ("분석_Wide_Rule_A_웹_1", "z1"), ("분석_Wide_Rule_A_웹_2", "z2"), ("분석_Wide_Rule_A_웹_3", "z3")]
+        ("Analysis_Wide_Rule_A_Web_1", "z1"), ("Analysis_Wide_Rule_A_Web_2", "z2"), ("Analysis_Wide_Rule_A_Web_3", "z3")]
 
 
 def test_empty_flows_give_no_candidates():
@@ -301,7 +327,7 @@ def test_types_round_trip():
 def test_make_classifier_matches_group_of():
     rnd = random.Random(7)
     apps = ["", "ssl", "SSH", "dns", "weird", "mysql", "ntp"]
-    groups = DEFAULT_SERVICE_GROUPS + [{"name": "범위", "services": ["tcp/20000-20100"], "applications": ["x-app"]}]
+    groups = DEFAULT_SERVICE_GROUPS + [{"name": "범위", "code": "Range", "services": ["tcp/20000-20100"], "applications": ["x-app"]}]
     flows = [Flow("a", "b", 1, 2, rnd.choice(["tcp", "udp"]),
                   rnd.choice([rnd.randint(0, 65535), rnd.choice([22, 53, 123, 443, 1024, 1025, 20050])]),
                   rnd.choice(apps)) for _ in range(3000)]
@@ -376,14 +402,14 @@ def test_random_property_no_missing_no_over():
 # --- 정책명 중복 (fix round 1) ---
 
 def test_suffixed_names_never_collide_with_existing_names():
-    groups = [{"name": "웹", "services": ["tcp/443"], "applications": []},
-              {"name": "웹_1", "services": ["tcp/8443"], "applications": []}]
+    groups = [{"name": "웹", "code": "Web", "services": ["tcp/443"], "applications": []},
+              {"name": "웹_1", "code": "Web_1", "services": ["tcp/8443"], "applications": []}]
     scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="R")
     flows = [_flow(sz="z1", port=443), _flow(sz="z2", port=443), _flow(sz="z1", port=8443)]
     c = build_candidates(flows, scope, groups, {})
     names = [x.name for x in c]
     assert len(set(names)) == len(names) == 3
-    assert names == ["분석_R_웹_2", "분석_R_웹_3", "분석_R_웹_1"]
+    assert names == ["Analysis_R_Web_2", "Analysis_R_Web_3", "Analysis_R_Web_1"]
     v = verify(c, flows, scope)
     assert v.missing == [] and v.over == []
 
@@ -398,13 +424,13 @@ def test_verify_flags_duplicate_names():
 def test_long_rule_name_is_truncated_to_63_chars_and_stays_unique():
     long_rule = "R" * 80
     scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name=long_rule)
-    groups = [{"name": "웹", "services": ["tcp/443"], "applications": []}]
+    groups = [{"name": "웹", "code": "Web", "services": ["tcp/443"], "applications": []}]
     flows = [_flow(sz=f"z{i}", port=443) for i in range(12)] + [_flow(port=873), _flow(port=40000)]
     c = build_candidates(flows, scope, groups, {})
     names = [x.name for x in c]
     assert all(len(n) <= 63 for n in names), [len(n) for n in names]
     assert len(set(names)) == len(names) == 14
-    assert names[0].startswith("분석_RRR") and names[0].endswith("_1")
+    assert names[0].startswith("Analysis_RRR") and names[0].endswith("_1")
     assert any(n.endswith("_12") for n in names)
     v = verify(c, flows, scope)
     assert v.missing == [] and v.over == []
@@ -412,4 +438,4 @@ def test_long_rule_name_is_truncated_to_63_chars_and_stays_unique():
 
 def test_short_names_are_unchanged_by_truncation():
     c = build_candidates([_flow(port=443)], SCOPE_ANY, DEFAULT_SERVICE_GROUPS, {})
-    assert c[0].name == "분석_Wide_Rule_A_웹"
+    assert c[0].name == "Analysis_Wide_Rule_A_Web"

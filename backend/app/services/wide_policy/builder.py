@@ -4,6 +4,7 @@
 주소·포트는 항상 원 정책 범위로 잘라 내므로 후보가 원 정책보다 넓어지지 않는다.
 """
 
+import re
 from collections import Counter
 
 from app.services.wide_policy.aggregate import aggregate, port_ranges, widen
@@ -11,6 +12,7 @@ from app.services.wide_policy.grouping import (
     OTHER_APPS,
     OTHER_WELL_KNOWN,
     RANDOM_PORTS,
+    code_of,
     make_classifier,
 )
 from app.services.wide_policy.ipnum import range_to_literal
@@ -32,8 +34,16 @@ def _zone(flow_zone: str, scope_zones, vendor: str) -> str:
     return "" if (vendor or "").lower() == "ngf" else "any"
 
 
-def _sanitize(name: str) -> str:
-    return name.replace(" ", "_").replace("·", "_")
+_NAME_BAD_CHARS = re.compile(r"[^A-Za-z0-9_.-]")
+
+
+def sanitize_rule_name(name: str) -> str:
+    """기준정책명을 정책명에 쓸 수 있게 정리: 공백은 _, 허용 문자 밖은 -."""
+    return _NAME_BAD_CHARS.sub("-", name.replace(" ", "_"))
+
+
+def policy_base_name(rule_name: str, code: str) -> str:
+    return f"Analysis_{sanitize_rule_name(rule_name)}_{code}"
 
 
 def _proto_order(proto: str) -> tuple[int, str]:
@@ -96,7 +106,7 @@ def build_candidates(
         else:
             apps = sorted({f.application for f in members if f.application})
         candidates.append(Candidate(
-            name=_sanitize(f"분석_{scope.rule_name}_{group}")[:MAX_NAME_LEN],
+            name=policy_base_name(scope.rule_name, code_of(group, groups))[:MAX_NAME_LEN],
             group=group,
             from_zone=fz,
             to_zone=tz,

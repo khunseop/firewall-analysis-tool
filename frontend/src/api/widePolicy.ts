@@ -110,6 +110,7 @@ export interface WidePolicyResult {
 
 export interface ServiceGroup {
   name: string
+  code: string
   services: string[]
   applications: string[]
 }
