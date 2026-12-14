@@ -1,0 +1,75 @@
+"""와이드 정책 분석 전체 실행: 범위 판정 → 후보 생성 → 검증 → 내보내기."""
+
+from app.services.wide_policy.builder import build_candidates, group_key
+from app.services.wide_policy.export import build_excel, paste_rows, paste_text
+from app.services.wide_policy.scope import out_of_scope_reason
+from app.services.wide_policy.types import DedupResult, Flow, GroupOption, PolicyScope
+from app.services.wide_policy.verify import verify
+
+MAX_MISSING_EXAMPLES = 50
+MAX_OUT_OF_SCOPE_EXAMPLES = 200
+
+
+def run_pipeline(
+    dedup: DedupResult,
+    scope: PolicyScope,
+    groups: list[dict],
+    options: dict[str, GroupOption],
+    log_period: str,
+    vendor: str = "paloalto",
+) -> tuple[dict, bytes]:
+    """화면용 결과 JSON과 엑셀 bytes를 돌려준다."""
+    in_scope: list[Flow] = []
+    out_of_scope: list[tuple[Flow, str]] = []
+    for f in dedup.flows:
+        reason = out_of_scope_reason(f, scope)
+        if reason is None:
+            in_scope.append(f)
+        else:
+            out_of_scope.append((f, reason))
+
+    if not log_period and dedup.time_min:
+        log_period = f"{dedup.time_min[:10]}~{(dedup.time_max or dedup.time_min)[:10]}"
+
+    candidates = build_candidates(in_scope, scope, groups, options, vendor)
+    vr = verify(candidates, in_scope, scope)
+    rows = paste_rows(candidates, scope, log_period)
+    xlsx = build_excel(rows, candidates, in_scope, vr.assignments, out_of_scope, dedup.other_protocol, vr)
+
+    zones_present = any(f.src_zone or f.dst_zone for f in dedup.flows)
+    result = {
+        "summary": {
+            "total_rows": dedup.total_rows,
+            "unique_flows": len(dedup.flows),
+            "in_scope": len(in_scope),
+            "out_of_scope": len(out_of_scope),
+            "other_protocol": len(dedup.other_protocol),
+            "bad_rows": dedup.bad_rows,
+            "time_min": dedup.time_min,
+            "time_max": dedup.time_max,
+            "policy_count": len(candidates),
+            "object_count_before": sum(c.src_before + c.dst_before for c in candidates),
+            "object_count_after": sum(len(c.sources) + len(c.destinations) for c in candidates),
+        },
+        "scope": {
+            "rule_name": scope.rule_name,
+            "unknown_tokens": list(scope.unknown_tokens),
+            "app_default": scope.app_default,
+            "applications": None if scope.applications is None else sorted(scope.applications),
+            # 존 판정은 원 정책에 존 제한이 있고 로그에 존 값이 있을 때만 실제로 이루어진다
+            "zones_checked": zones_present and (scope.from_zones is not None or scope.to_zones is not None),
+        },
+        "candidates": [
+            {**c.to_dict(), "key": group_key(c.group, c.from_zone, c.to_zone)} for c in candidates
+        ],
+        "verify": {
+            "missing_count": len(vr.missing),
+            "over": [list(o) for o in vr.over],
+            "missing_examples": [f.to_dict() for f in vr.missing[:MAX_MISSING_EXAMPLES]],
+        },
+        "out_of_scope_examples": [
+            [f.to_dict(), reason] for f, reason in out_of_scope[:MAX_OUT_OF_SCOPE_EXAMPLES]
+        ],
+        "paste_text": paste_text(rows),
+    }
+    return result, xlsx

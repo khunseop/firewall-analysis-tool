@@ -1,0 +1,161 @@
+"""와이드 정책 분석 백그라운드 실행.
+
+deletion_workflow/tasks.py 패턴을 따른다: 엔드포인트가 만든 PENDING AnalysisTask를
+이어받아 자체 세션에서 실행하고, 프로젝트별 asyncio.Lock으로 동시 실행을 막는다.
+
+프로젝트 파일 슬롯(task_id/slot):
+- 0/config: {"policy_id", "mapping", "log_period", "group_options"}
+- 1/input_csv: 원본 로그 CSV
+- 2/dedup_cache: gzip JSON {"csv_sha1", "mapping", "use_zones", "result"}
+- 3/result_json, 3/result_xlsx: 결과
+"""
+
+import asyncio
+import gzip
+import hashlib
+import json
+import logging
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import crud
+from app.core.executors import CPU_EXECUTOR
+from app.core.time_utils import get_kst_now
+from app.crud import crud_analysis_project as pcrud
+from app.db.session import SessionLocal
+from app.schemas.analysis import AnalysisTaskUpdate
+from app.services.wide_policy.csv_reader import dedup_flows
+from app.services.wide_policy.grouping import load_groups
+from app.services.wide_policy.pipeline import run_pipeline
+from app.services.wide_policy.scope import load_policy_scope
+from app.services.wide_policy.types import ColumnMapping, DedupResult, GroupOption
+
+logger = logging.getLogger(__name__)
+
+MSG_NO_CSV = "로그 CSV를 먼저 올려 주세요."
+MSG_NO_POLICY = "대상 정책을 먼저 선택해 주세요."
+
+_project_locks: dict[int, asyncio.Lock] = {}
+
+
+def _get_project_lock(project_id: int) -> asyncio.Lock:
+    return _project_locks.setdefault(project_id, asyncio.Lock())
+
+
+async def run_wide_policy_task(analysis_task_id: int, project_id: int) -> None:
+    """백그라운드 진입점. 요청 스코프 세션 대신 자체 세션을 연다."""
+    async with SessionLocal() as db:
+        await _run(db, analysis_task_id, project_id)
+
+
+async def _run(db: AsyncSession, analysis_task_id: int, project_id: int) -> None:
+    task = await crud.analysis.get_analysis_task(db, analysis_task_id)
+    if not task:
+        logger.error(f"AnalysisTask {analysis_task_id}를 찾을 수 없습니다.")
+        return
+
+    lock = _get_project_lock(project_id)
+    if lock.locked():
+        await crud.analysis.update_analysis_task(
+            db, db_obj=task,
+            obj_in=AnalysisTaskUpdate(
+                task_status='failure', completed_at=get_kst_now(),
+                error_message="이미 다른 태스크가 실행 중입니다. 잠시 후 다시 시도하세요.",
+            ),
+        )
+        return
+
+    async with lock:
+        task = await crud.analysis.update_analysis_task(
+            db, db_obj=task,
+            obj_in=AnalysisTaskUpdate(started_at=get_kst_now(), task_status='in_progress'),
+        )
+        try:
+            policy_count = await _execute(db, analysis_task_id, project_id)
+            await crud.analysis.update_analysis_task(
+                db, db_obj=task,
+                obj_in=AnalysisTaskUpdate(
+                    completed_at=get_kst_now(), task_status='success', result_count=policy_count,
+                ),
+            )
+            logger.info(f"와이드 정책 분석 성공. Project {project_id}, AnalysisTask {analysis_task_id} (100%)")
+        except Exception as e:
+            logger.exception(f"와이드 정책 분석 실패. Project {project_id}, AnalysisTask {analysis_task_id}: {e}")
+            await db.rollback()
+            await crud.analysis.update_analysis_task(
+                db, db_obj=task,
+                obj_in=AnalysisTaskUpdate(
+                    completed_at=get_kst_now(), task_status='failure', error_message=str(e),
+                ),
+            )
+
+
+def _progress(project_id: int, percent: int, step: str) -> None:
+    # AnalysisTask에 진행률 컬럼이 없어(스키마 변경 금지) 단계 진행은 로그로만 남긴다.
+    logger.info(f"와이드 정책 분석 Project {project_id}: {percent}% {step}")
+
+
+async def _execute(db: AsyncSession, analysis_task_id: int, project_id: int) -> int:
+    """결과를 저장하고 분석정책 수를 돌려준다. 실패 시 예외."""
+    project = await pcrud.get_project(db, project_id)
+    if not project:
+        raise ValueError("프로젝트를 찾을 수 없습니다.")
+    device = await crud.device.get_device(db=db, device_id=project.device_id)
+    if not device:
+        raise ValueError("장비를 찾을 수 없습니다.")
+    vendor = (device.vendor or "").lower()
+
+    csv_file = await pcrud.get_file(db, project_id, 1, "input_csv")
+    if csv_file is None or not csv_file.file_data:
+        raise ValueError(MSG_NO_CSV)
+    config_file = await pcrud.get_file(db, project_id, 0, "config")
+    config = json.loads(config_file.file_data) if config_file is not None else {}
+    if not config.get("policy_id") or not config.get("mapping"):
+        raise ValueError(MSG_NO_POLICY)
+
+    mapping = ColumnMapping.from_dict(config["mapping"])
+    use_zones = vendor != "ngf" and bool(mapping.src_zone) and bool(mapping.dst_zone)
+    raw = csv_file.file_data
+    loop = asyncio.get_running_loop()
+
+    _progress(project_id, 10, "로그 중복 제거")
+    csv_sha1 = hashlib.sha1(raw).hexdigest()
+    cache_key = {"csv_sha1": csv_sha1, "mapping": mapping.to_dict(), "use_zones": use_zones}
+    dedup = None
+    cache_file = await pcrud.get_file(db, project_id, 2, "dedup_cache")
+    if cache_file is not None:
+        try:
+            cached = json.loads(gzip.decompress(cache_file.file_data))
+            if all(cached.get(k) == v for k, v in cache_key.items()):
+                dedup = DedupResult.from_dict(cached["result"])
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            logger.warning(f"Project {project_id}: 중복 제거 캐시를 읽지 못해 다시 계산합니다: {e}")
+    if dedup is None:
+        dedup = await loop.run_in_executor(CPU_EXECUTOR, dedup_flows, raw, mapping, use_zones)
+        payload = gzip.compress(json.dumps({**cache_key, "result": dedup.to_dict()}).encode())
+        await pcrud.upsert_file(db, project_id=project_id, task_id=2, slot="dedup_cache",
+                                filename="dedup_cache.json.gz", data=payload,
+                                analysis_task_id=analysis_task_id)
+        await db.commit()
+
+    _progress(project_id, 40, "원 정책 범위 확인")
+    scope = await load_policy_scope(db, int(config["policy_id"]), vendor)
+    groups = await load_groups(db)
+    options = {k: GroupOption.from_dict(v) for k, v in (config.get("group_options") or {}).items()}
+
+    _progress(project_id, 60, "분석정책 생성·검증")
+    result, xlsx = await loop.run_in_executor(
+        CPU_EXECUTOR, run_pipeline, dedup, scope, groups, options, config.get("log_period") or "", vendor,
+    )
+
+    _progress(project_id, 90, "결과 저장")
+    await pcrud.upsert_file(db, project_id=project_id, task_id=3, slot="result_json",
+                            filename="wide_policy_result.json",
+                            data=json.dumps(result, ensure_ascii=False).encode(),
+                            analysis_task_id=analysis_task_id)
+    await pcrud.upsert_file(db, project_id=project_id, task_id=3, slot="result_xlsx",
+                            filename="wide_policy_result.xlsx", data=xlsx,
+                            analysis_task_id=analysis_task_id)
+    await pcrud.update_project_status(db, project, "completed")
+    await db.commit()
+    return result["summary"]["policy_count"]
