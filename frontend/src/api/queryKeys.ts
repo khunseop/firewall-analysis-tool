@@ -59,6 +59,12 @@ export const queryKeys = {
   deletionWorkflowConfigHistory: ['deletion-workflow-config', 'history'] as const,
   deletionWorkflowConfigVersion: (version: number) => ['deletion-workflow-config', 'history', version] as const,
 
+  // 광대역 정책 대체
+  widePolicyProject: (projectId: number) => ['wide-policy-project', projectId] as const,
+  widePolicyResult: (projectId: number) => ['wide-policy-result', projectId] as const,
+  widePolicyServiceGroups: ['wide-policy-service-groups'] as const,
+  widePolicyPolicies: (projectId: number, q: string) => ['wide-policy-policies', projectId, q] as const,
+
   // 기타
   schedules: ['schedules'] as const,
   settings: ['settings'] as const,

@@ -25,6 +25,7 @@ const RequestCheckPage = lazy(() => import('@/components/pages/RequestCheckPage'
 const DeletionWorkflowPage = lazy(() => import('@/components/pages/DeletionWorkflowPage').then((m) => ({ default: m.DeletionWorkflowPage })))
 const ProjectListPage = lazy(() => import('@/components/pages/ProjectListPage'))
 const DeletionWorkflowDetailPage = lazy(() => import('@/components/pages/DeletionWorkflowDetailPage'))
+const WidePolicyDetailPage = lazy(() => import('@/components/pages/WidePolicyDetailPage'))
 const DocsPage = lazy(() => import('@/components/pages/docs/DocsPage').then((m) => ({ default: m.DocsPage })))
 const DeletionWorkflowGuidePage = lazy(() => import('@/components/pages/guide/DeletionWorkflowGuidePage').then((m) => ({ default: m.DeletionWorkflowGuidePage })))
 
@@ -77,6 +78,7 @@ export default function App() {
                 <Route path="notifications" element={<NotificationsPage />} />
                 <Route path="analysis/projects/:moduleType" element={<ProjectListPage />} />
                 <Route path="analysis/projects/deletion_workflow/:id" element={<DeletionWorkflowDetailPage />} />
+                <Route path="analysis/projects/wide_policy_replacement/:id" element={<WidePolicyDetailPage />} />
                 <Route path="docs" element={<DocsPage />} />
                 <Route path="docs/:slug" element={<DocsPage />} />
                 <Route path="guide/deletion-workflow" element={<DeletionWorkflowGuidePage />} />

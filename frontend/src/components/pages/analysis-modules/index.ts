@@ -9,6 +9,7 @@ import { unusedNgPolicyModule } from './unusedNgPolicy'
 import { policyExpiryModule } from './policyExpiry'
 import { duplicateObjectsModule } from './duplicateObjects'
 import { deletionWorkflowModule } from './deletionWorkflow'
+import { widePolicyReplacementModule } from './widePolicyReplacement'
 
 export const ANALYSIS_MODULES: AnalysisModule[] = [
   redundancyModule,
@@ -21,6 +22,7 @@ export const ANALYSIS_MODULES: AnalysisModule[] = [
   policyExpiryModule,
   duplicateObjectsModule,
   deletionWorkflowModule,
+  widePolicyReplacementModule,
 ]
 
 export const QUICK_MODULES: QuickAnalysisModule[] = ANALYSIS_MODULES.filter(
