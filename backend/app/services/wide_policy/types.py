@@ -72,3 +72,60 @@ class DedupResult:
             time_min=d.get("time_min"),
             time_max=d.get("time_max"),
         )
+
+
+def _sorted_or_none(s: Optional[set]) -> Optional[list]:
+    return None if s is None else sorted(s)
+
+
+def _set_or_none(v: Optional[list]) -> Optional[set]:
+    return None if v is None else set(v)
+
+
+@dataclass
+class PolicyScope:
+    src: list[tuple[int, int]] = field(default_factory=list)
+    dst: list[tuple[int, int]] = field(default_factory=list)
+    services: dict[str, list[tuple[int, int]]] = field(default_factory=dict)
+    service_any: bool = False
+    app_default: bool = False
+    applications: Optional[set[str]] = None
+    from_zones: Optional[set[str]] = None
+    to_zones: Optional[set[str]] = None
+    unknown_tokens: list[str] = field(default_factory=list)
+    rule_name: str = ""
+    user: str = ""
+    log_setting: str = ""
+
+    def to_dict(self) -> dict:
+        return {
+            "src": [list(r) for r in self.src],
+            "dst": [list(r) for r in self.dst],
+            "services": {p: [list(r) for r in rs] for p, rs in self.services.items()},
+            "service_any": self.service_any,
+            "app_default": self.app_default,
+            "applications": _sorted_or_none(self.applications),
+            "from_zones": _sorted_or_none(self.from_zones),
+            "to_zones": _sorted_or_none(self.to_zones),
+            "unknown_tokens": list(self.unknown_tokens),
+            "rule_name": self.rule_name,
+            "user": self.user,
+            "log_setting": self.log_setting,
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "PolicyScope":
+        return cls(
+            src=[(int(a), int(b)) for a, b in d["src"]],
+            dst=[(int(a), int(b)) for a, b in d["dst"]],
+            services={p: [(int(a), int(b)) for a, b in rs] for p, rs in d["services"].items()},
+            service_any=d["service_any"],
+            app_default=d["app_default"],
+            applications=_set_or_none(d["applications"]),
+            from_zones=_set_or_none(d["from_zones"]),
+            to_zones=_set_or_none(d["to_zones"]),
+            unknown_tokens=list(d["unknown_tokens"]),
+            rule_name=d["rule_name"],
+            user=d["user"],
+            log_setting=d["log_setting"],
+        )
