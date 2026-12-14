@@ -147,3 +147,7 @@ export const downloadExportResult = async (taskId: number, filename: string): Pr
 export const cancelExportTask = async (taskId: number): Promise<void> => {
   await apiClient.post(`/devices/export-tasks/${taskId}/cancel`)
 }
+
+export const deleteExportTask = async (taskId: number): Promise<void> => {
+  await apiClient.delete(`/devices/export-tasks/${taskId}`)
+}

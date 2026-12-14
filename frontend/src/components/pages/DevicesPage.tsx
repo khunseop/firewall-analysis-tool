@@ -9,9 +9,10 @@ import { rowIdFromId } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
-import { listDevices, createDevice, updateDevice, deleteDevice, testConnection, syncAll, downloadDeviceTemplate, bulkImportDevices, getActiveExportTasks, downloadExportResult, cancelExportTask, type Device, type DeviceCreate, type DeviceUpdate, type DirectExportType } from '@/api/devices'
+import { listDevices, createDevice, updateDevice, deleteDevice, testConnection, syncAll, downloadDeviceTemplate, bulkImportDevices, getActiveExportTasks, downloadExportResult, cancelExportTask, deleteExportTask, type Device, type DeviceCreate, type DeviceUpdate, type DirectExportType } from '@/api/devices'
 import { useSyncStatusWebSocket, type SyncWebSocketMessage } from '@/hooks/useWebSocket'
 import { notify } from '@/lib/notify'
+import { errorMessage } from '@/lib/errorMessage'
 import { createNotification } from '@/api/notifications'
 import { DeviceDetailDialog } from './devices/DeviceDetailDialog'
 import { queryKeys } from '@/api/queryKeys'
@@ -331,13 +332,31 @@ export function DevicesPage() {
     [exportTasks, deviceLabelFor]
   )
 
-  const handleDismissExportTask = useCallback((taskId: number) => {
+  // X: 확인 후 서버에서 작업 기록과 결과 파일을 지운다 (화면에서만 숨기면 새로고침 시 다시 나타남)
+  const handleDeleteExportTask = useCallback(async (taskId: number, label: string) => {
+    const ok = await confirm({
+      title: '추출 결과를 삭제할까요?',
+      description: `${label} 결과 파일과 기록을 지웁니다. 다른 사용자도 더 이상 받을 수 없고 복구할 수 없습니다.`,
+      variant: 'destructive',
+      confirmLabel: '삭제',
+    })
+    if (!ok) return
+    try {
+      await deleteExportTask(taskId)
+    } catch (e) {
+      const status = (e as { response?: { status?: number } })?.response?.status
+      if (status !== 404) {  // 이미 지워졌으면 화면에서만 정리
+        toast.error(errorMessage(e, '추출 결과를 삭제하지 못했습니다.'))
+        return
+      }
+    }
     setExportTasks((prev) => {
       const next = { ...prev }
       delete next[taskId]
       return next
     })
-  }, [])
+    toast.success('추출 결과를 삭제했습니다.')
+  }, [confirm])
 
   const bulkImportMutation = useMutation({
     mutationFn: (file: File) => bulkImportDevices(file),
@@ -476,7 +495,7 @@ export function DevicesPage() {
                   >
                     <FileDown className="w-3 h-3" />다운로드
                   </button>
-                  <button onClick={() => handleDismissExportTask(t.id)} className="shrink-0 text-ds-on-surface-muted hover:text-ds-on-surface">
+                  <button onClick={() => handleDeleteExportTask(t.id, `${t.deviceLabel} ${label} 추출`.trim())} aria-label="추출 결과 삭제" title="삭제" className="shrink-0 text-ds-on-surface-muted hover:text-ds-on-surface">
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -490,7 +509,7 @@ export function DevicesPage() {
                     {t.deviceLabel && <span className="font-semibold">{t.deviceLabel}</span>} {exportTypeLabel(t.exportType)} 추출 실패
                   </span>
                   <span className="text-11 text-ds-error/80 truncate flex-1">{t.errorMessage ?? '알 수 없는 오류'}</span>
-                  <button onClick={() => handleDismissExportTask(t.id)} className="shrink-0 text-ds-on-surface-muted hover:text-ds-on-surface">
+                  <button onClick={() => handleDeleteExportTask(t.id, `${t.deviceLabel} ${exportTypeLabel(t.exportType)} 추출(실패)`.trim())} aria-label="추출 기록 삭제" title="삭제" className="shrink-0 text-ds-on-surface-muted hover:text-ds-on-surface">
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>

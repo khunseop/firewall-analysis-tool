@@ -80,3 +80,48 @@ def test_purge_removes_only_expired_result_files(tmp_path):
     assert purged == 1
     assert not old_file.exists() and new_file.exists()
     assert old_path is None
+
+
+def test_delete_finished_task_removes_row_and_file(tmp_path):
+    path = tmp_path / "r.xlsx"
+    path.write_bytes(b"x")
+
+    async def scenario(db):
+        db.add(_done_task(path, ep._now_kst()))
+        await db.commit()
+        res = await ep.delete_export_task(1, db)
+        return res, await db.get(ExportTask, 1), [t.id for t in await ep.list_active_export_tasks(db)]
+
+    res, row, listed = _run(scenario)
+    assert res == {"deleted": True}
+    assert row is None and listed == []
+    assert not path.exists()
+
+
+def test_delete_running_task_is_refused(tmp_path):
+    import pytest
+    from fastapi import HTTPException
+
+    async def scenario(db):
+        t = _done_task(tmp_path / "r.xlsx", ep._now_kst())
+        t.status, t.completed_at = "in_progress", None
+        db.add(t)
+        await db.commit()
+        with pytest.raises(HTTPException) as e:
+            await ep.delete_export_task(1, db)
+        return e.value.status_code, await db.get(ExportTask, 1)
+
+    code, row = _run(scenario)
+    assert code == 409 and row is not None
+
+
+def test_delete_missing_task_is_404():
+    import pytest
+    from fastapi import HTTPException
+
+    async def scenario(db):
+        with pytest.raises(HTTPException) as e:
+            await ep.delete_export_task(99, db)
+        return e.value.status_code
+
+    assert _run(scenario) == 404

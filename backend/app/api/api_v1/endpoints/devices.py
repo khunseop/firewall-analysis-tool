@@ -573,6 +573,21 @@ async def cancel_export_task_endpoint(task_id: int, db: AsyncSession = Depends(g
     return {"cancelled": True}
 
 
+@router.delete("/export-tasks/{task_id}")
+async def delete_export_task(task_id: int, db: AsyncSession = Depends(get_db)):
+    """끝난(완료·실패) 직접 추출 작업과 결과 파일을 지웁니다. 진행 중인 작업은 먼저 취소해야 합니다."""
+    task = await db.get(models.ExportTask, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Export task not found")
+    if task.status in ("pending", "in_progress"):
+        raise HTTPException(status_code=409, detail="진행 중인 작업은 지울 수 없습니다. 먼저 취소해 주세요.")
+    if task.result_file_path:
+        Path(task.result_file_path).unlink(missing_ok=True)
+    await db.delete(task)
+    await db.commit()
+    return {"deleted": True}
+
+
 @router.get("/export-tasks/{task_id}/download")
 async def download_export_task_result(task_id: int, db: AsyncSession = Depends(get_db)):
     """완료된 직접 추출 작업의 결과 파일을 다운로드합니다. 다른 사용자도 받을 수 있도록 파일은 남겨 두고
