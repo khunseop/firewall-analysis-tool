@@ -127,6 +127,19 @@ async def _target_policy_alive(db: AsyncSession, project, policy_id) -> bool:
     return policy is not None and policy.device_id == project.device_id and bool(policy.is_active)
 
 
+async def _target_info(db: AsyncSession, project, policy_id: int) -> dict:
+    """대상 정책의 범위 요약 (PUT target 응답·GET 상세의 target)."""
+    device = await crud.device.get_device(db=db, device_id=project.device_id)
+    scope = await load_policy_scope(db, int(policy_id), (device.vendor if device else "") or "")
+    return {
+        "rule_name": scope.rule_name,
+        "unknown_tokens": scope.unknown_tokens,
+        "app_default": scope.app_default,
+        "applications": sorted(scope.applications) if scope.applications is not None else None,
+        "zones_checked": scope.from_zones is not None or scope.to_zones is not None,
+    }
+
+
 def _groups_response(groups: list[dict], is_default: bool) -> dict:
     return {"groups": groups, "is_default": is_default}
 
@@ -148,6 +161,8 @@ async def get_project_detail(project_id: int, db: AsyncSession = Depends(get_db)
     running = await _running_task(db, project_id)
     config = await _load_config(db, project_id)
     policy_id = config.get("policy_id")
+    policy_missing = bool(policy_id) and not await _target_policy_alive(db, project, policy_id)
+    target = await _target_info(db, project, policy_id) if policy_id and not policy_missing else None
     return {
         "config": config,
         "csv": csv_info,
@@ -156,7 +171,9 @@ async def get_project_detail(project_id: int, db: AsyncSession = Depends(get_db)
         "running_task_id": running.id if running else None,
         "vendor": device.vendor if device else None,
         "device_name": device.name if device else None,
-        "policy_missing": bool(policy_id) and not await _target_policy_alive(db, project, policy_id),
+        "policy_missing": policy_missing,
+        "target": target,
+        "guess": guess_mapping(header) if header is not None else None,
     }
 
 
@@ -183,8 +200,7 @@ async def set_target(project_id: int, body: TargetIn, db: AsyncSession = Depends
     policy = await db.get(Policy, body.policy_id)
     if policy is None or policy.device_id != project.device_id or not policy.is_active:
         raise HTTPException(status_code=404, detail="이 장비의 정책이 아닙니다.")
-    device = await crud.device.get_device(db=db, device_id=project.device_id)
-    scope = await load_policy_scope(db, policy.id, (device.vendor if device else "") or "")
+    target = await _target_info(db, project, policy.id)
 
     config = await _load_config(db, project_id)
     if config.get("policy_id") != policy.id:
@@ -194,13 +210,7 @@ async def set_target(project_id: int, body: TargetIn, db: AsyncSession = Depends
     config.setdefault("group_options", {})
     await _save_config(db, project_id, config)
     await db.commit()
-    return {
-        "rule_name": scope.rule_name,
-        "unknown_tokens": scope.unknown_tokens,
-        "app_default": scope.app_default,
-        "applications": sorted(scope.applications) if scope.applications is not None else None,
-        "zones_checked": scope.from_zones is not None or scope.to_zones is not None,
-    }
+    return target
 
 
 @router.post("/projects/{project_id}/csv")

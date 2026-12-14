@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { toast } from 'sonner'
 import { CheckCircle2, Copy, Download, Loader2, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { notify } from '@/lib/notify'
+import { copyText } from '@/lib/clipboard'
 import { downloadWidePolicyResult, type WidePolicyResult } from '@/api/widePolicy'
 
 const ipv4 = (v: unknown) => {
@@ -24,15 +24,6 @@ export function ResultStep({ projectId, result }: { projectId: number; result: W
   const [downloading, setDownloading] = useState(false)
   const { missing_count, over, missing_examples } = result.verify
   const ok = missing_count === 0 && over.length === 0
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(result.paste_text)
-      toast.success('붙여넣기 텍스트를 복사했습니다.')
-    } catch {
-      notify('복사 실패', '클립보드에 쓸 수 없습니다. 엑셀 받기를 이용해 주세요.', 'error')
-    }
-  }
 
   const download = async () => {
     setDownloading(true)
@@ -81,7 +72,7 @@ export function ResultStep({ projectId, result }: { projectId: number; result: W
       )}
 
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" onClick={copy} disabled={!result.paste_text}>
+        <Button variant="outline" size="sm" onClick={() => copyText(result.paste_text)} disabled={!result.paste_text}>
           <Copy /> 붙여넣기 텍스트 복사
         </Button>
         <Button variant="outline" size="sm" onClick={download} disabled={downloading}>

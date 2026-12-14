@@ -340,7 +340,7 @@ def test_detail_empty_project():
     body = _run(lambda db: ep.get_project_detail(1, db))
     assert body == {"config": {}, "csv": None, "header": None, "has_result": False,
                     "running_task_id": None, "vendor": "paloalto", "device_name": "FW1",
-                    "policy_missing": False}
+                    "policy_missing": False, "target": None, "guess": None}
 
 
 def test_detail_with_csv_result_and_running_task():
@@ -478,3 +478,34 @@ def test_detail_reports_policy_missing(delete):
         return before, ok, gone
 
     assert _run(scenario) == (False, False, True)
+
+
+def test_detail_returns_target_like_put_target():
+    async def scenario(db):
+        put = await ep.set_target(1, ep.TargetIn(policy_id=2), db)
+        return put, (await ep.get_project_detail(1, db))["target"]
+
+    put, target = _run(scenario)
+    assert target == put
+    assert target["rule_name"] == "wide-app" and target["applications"] == ["ssl", "web-browsing"]
+
+
+@pytest.mark.parametrize("delete", [True, False])
+def test_detail_target_is_none_when_policy_vanished(delete):
+    async def scenario(db):
+        await ep.set_target(1, ep.TargetIn(policy_id=1), db)
+        await _drop_policy(db, 1, delete)
+        return await ep.get_project_detail(1, db)
+
+    body = _run(scenario)
+    assert body["policy_missing"] is True and body["target"] is None
+
+
+def test_detail_returns_guess_from_csv_header():
+    async def scenario(db):
+        up = await ep.upload_csv(1, _upload(CSV), db)
+        return up["guess"], (await ep.get_project_detail(1, db))["guess"]
+
+    up_guess, guess = _run(scenario)
+    assert guess == up_guess
+    assert guess["dst_ip"] == "dest_ip" and guess["protocol"] == "transport"

@@ -9,8 +9,6 @@ interface Props {
   projectId: number
   selected: WidePolicyPolicy | null
   scope: TargetScope | null
-  /** 저장된 대상 정책을 다시 불러오는 중 */
-  restoring: boolean
   policyMissing: boolean
   saving: boolean
   disabled: boolean
@@ -26,7 +24,7 @@ function Warning({ children }: { children: React.ReactNode }) {
   )
 }
 
-export function TargetStep({ projectId, selected, scope, restoring, policyMissing, saving, disabled, onSelect }: Props) {
+export function TargetStep({ projectId, selected, scope, policyMissing, saving, disabled, onSelect }: Props) {
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
@@ -58,7 +56,7 @@ export function TargetStep({ projectId, selected, scope, restoring, policyMissin
             onChange={(e) => { setText(e.target.value); setOpen(true) }}
             onFocus={() => setOpen(true)}
             onBlur={() => setTimeout(() => setOpen(false), 150)}
-            placeholder={selected ? selected.rule_name : '정책 이름으로 검색'}
+            placeholder={selected?.rule_name ?? scope?.rule_name ?? '정책 이름으로 검색'}
             disabled={disabled || saving}
             className="pl-8"
             aria-label="대상 정책 검색"
@@ -88,10 +86,13 @@ export function TargetStep({ projectId, selected, scope, restoring, policyMissin
             </div>
           )}
         </div>
-        {(saving || restoring) && (
+        {saving && (
           <span className="flex items-center gap-1.5 h-8 text-xs text-ds-on-surface-variant">
             <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> 불러오는 중…
           </span>
+        )}
+        {!selected && scope && !saving && (
+          <div className="min-w-0 flex-1 pt-1.5 text-13 font-semibold text-ds-on-surface">{scope.rule_name}</div>
         )}
         {selected && !saving && (
           <div className="min-w-0 flex-1 pt-1.5 text-13 text-ds-on-surface">

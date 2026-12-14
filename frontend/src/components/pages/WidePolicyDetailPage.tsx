@@ -12,7 +12,7 @@ import { getAnalysisTaskDetail } from '@/api/analysis'
 import {
   getWidePolicyProject, getWidePolicyResult, runWidePolicy, searchWidePolicyPolicies, setWidePolicyOptions,
   setWidePolicyTarget, uploadWidePolicyCsv,
-  type ColumnMapping, type GroupOption, type TargetScope, type WidePolicyPolicy, type WidePolicyProject,
+  type ColumnMapping, type GroupOption, type WidePolicyPolicy, type WidePolicyProject,
 } from '@/api/widePolicy'
 import { TargetStep } from './wide-policy/TargetStep'
 import { CsvStep } from './wide-policy/CsvStep'
@@ -72,35 +72,29 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
   const config = wp.config
 
   const [selected, setSelected] = useState<WidePolicyPolicy | null>(null)
-  const [scope, setScope] = useState<TargetScope | null>(null)
   const [savingTarget, setSavingTarget] = useState(false)
-  const [restoring, setRestoring] = useState(!!config.policy_id && !wp.policy_missing)
 
-  const [mapping, setMapping] = useState<ColumnMapping>(() => ({ ...EMPTY_MAPPING, ...config.mapping }))
+  const hideZones = (wp.vendor ?? '').toLowerCase() === 'ngf'
+  // 저장된 매핑이 없으면 CSV 머리줄로 추정한 값으로 채운다
+  const [mapping, setMapping] = useState<ColumnMapping>(() => ({
+    ...EMPTY_MAPPING,
+    ...(config.mapping ?? (wp.guess && { ...wp.guess, ...(hideZones ? { src_zone: null, dst_zone: null } : {}) })),
+  }))
   const [logPeriod, setLogPeriod] = useState(config.log_period ?? '')
   const [groupOptions, setGroupOptions] = useState<Record<string, GroupOption>>(() => config.group_options ?? {})
   const [uploading, setUploading] = useState(false)
   const [starting, setStarting] = useState(false)
   const [taskId, setTaskId] = useState<number | null>(null)
 
-  const hideZones = (wp.vendor ?? '').toLowerCase() === 'ngf'
-
-  // 새로고침 뒤: 저장된 대상 정책의 범위 경고와 표시 정보를 다시 읽는다(같은 정책 재저장은 옵션·결과를 지우지 않는다)
-  useEffect(() => {
-    if (!config.policy_id || wp.policy_missing || !restoring) return
-    let cancelled = false
-    const policyId = config.policy_id
-    setWidePolicyTarget(projectId, policyId)
-      .then(async (sc) => {
-        if (cancelled) return
-        setScope(sc)
-        const found = (await searchWidePolicyPolicies(projectId, sc.rule_name)).find((p) => p.id === policyId)
-        if (!cancelled && found) setSelected(found)
-      })
-      .catch((e: Error) => { if (!cancelled) notify('대상 정책 불러오기 실패', e.message, 'error') })
-      .finally(() => { if (!cancelled) setRestoring(false) })
-    return () => { cancelled = true }
-  }, [projectId, config.policy_id, wp.policy_missing, restoring])
+  // 대상 정책의 표시 정보(순번·출발지 등) — 읽기 전용 검색으로 찾는다
+  const scope = wp.target
+  const { data: found } = useQuery({
+    queryKey: queryKeys.widePolicyPolicies(projectId, scope?.rule_name ?? ''),
+    queryFn: () => searchWidePolicyPolicies(projectId, scope?.rule_name ?? ''),
+    enabled: !!scope && selected?.id !== config.policy_id,
+    select: (list) => list.find((p) => p.id === config.policy_id) ?? null,
+  })
+  const selectedPolicy = selected?.id === config.policy_id ? selected : (found ?? null)
 
   const activeTaskId = taskId ?? wp.running_task_id
   const { data: task } = useQuery({
@@ -145,8 +139,12 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
         qc.removeQueries({ queryKey: queryKeys.widePolicyResult(projectId) })
       }
       setSelected(p)
-      setScope(sc)
-      setRestoring(false)
+      qc.setQueryData<WidePolicyProject>(queryKeys.widePolicyProject(projectId), (old) => old && {
+        ...old,
+        config: { ...old.config, policy_id: p.id },
+        policy_missing: false,
+        target: sc,
+      })
       refreshProject()
     } catch (e) {
       notify('대상 정책 저장 실패', (e as Error).message, 'error')
@@ -210,9 +208,8 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
       <StepCard no="1" title="대상 정책" open done={targetDone}>
         <TargetStep
           projectId={projectId}
-          selected={selected}
+          selected={selectedPolicy}
           scope={scope}
-          restoring={restoring}
           policyMissing={wp.policy_missing}
           saving={savingTarget}
           disabled={running}
@@ -256,7 +253,7 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
             {result && (
               <GroupReview
                 result={result}
-                baseSeq={selected && selected.rule_name === result.scope.rule_name ? selected.seq : null}
+                baseSeq={selectedPolicy && selectedPolicy.rule_name === result.scope.rule_name ? selectedPolicy.seq : null}
                 options={groupOptions}
                 onOptionChange={(key, opt) => setGroupOptions((o) => ({ ...o, [key]: opt }))}
                 dirty={dirty}

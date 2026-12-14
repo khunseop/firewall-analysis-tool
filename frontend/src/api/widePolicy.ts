@@ -33,6 +33,10 @@ export interface WidePolicyProject {
   vendor: string | null
   device_name: string | null
   policy_missing: boolean
+  /** 저장된 대상 정책의 범위 요약(PUT target 응답과 같음). 정책이 없거나 사라졌으면 null */
+  target: TargetScope | null
+  /** CSV 머리줄로 추정한 열 짝짓기. CSV가 없으면 null */
+  guess: ColumnMapping | null
 }
 
 export interface WidePolicyPolicy {
