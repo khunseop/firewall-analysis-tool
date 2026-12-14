@@ -129,3 +129,62 @@ class PolicyScope:
             user=d["user"],
             log_setting=d["log_setting"],
         )
+
+
+@dataclass
+class GroupOption:
+    widen: bool = False
+    target: Optional[int] = None
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "GroupOption":
+        return cls(widen=bool(d.get("widen", False)), target=d.get("target"))
+
+
+@dataclass
+class Candidate:
+    name: str
+    group: str
+    from_zone: str
+    to_zone: str
+    sources: list[str]
+    destinations: list[str]
+    services: list[str]
+    applications: list[str]
+    flow_count: int
+    src_before: int
+    dst_before: int
+    widened: bool
+    base_policy: str
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Candidate":
+        return cls(**{**d, **{k: list(d[k]) for k in ("sources", "destinations", "services", "applications")}})
+
+
+@dataclass
+class VerifyResult:
+    missing: list[Flow] = field(default_factory=list)
+    over: list[tuple[str, str]] = field(default_factory=list)
+    assignments: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {
+            "missing": [f.to_dict() for f in self.missing],
+            "over": [list(o) for o in self.over],
+            "assignments": list(self.assignments),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "VerifyResult":
+        return cls(
+            missing=[Flow.from_dict(f) for f in d["missing"]],
+            over=[(n, r) for n, r in d["over"]],
+            assignments=list(d["assignments"]),
+        )

@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+from typing import Callable
 
 from app.crud import crud_settings
 from app.services.wide_policy.types import Flow
@@ -138,3 +139,26 @@ def group_of(flow: Flow, groups: list[dict], by_application: bool) -> str:
             if proto == flow.protocol and lo <= flow.dst_port <= hi:
                 return g["name"]
     return OTHER_WELL_KNOWN if flow.dst_port <= _WELL_KNOWN_MAX else RANDOM_PORTS
+
+
+def make_classifier(groups: list[dict], by_application: bool) -> Callable[[Flow], str]:
+    """group_of와 같은 결과를 내는 분류 함수. 묶음 표를 미리 사전으로 펼쳐 둔다."""
+    apps: dict[str, str] = {}
+    ports: dict[tuple[str, int], str] = {}
+    for g in groups:
+        for a in g["applications"]:
+            apps.setdefault(a.lower(), g["name"])
+        for lit in g["services"]:
+            proto, lo, hi = _parse_literal(g["name"], lit)
+            for p in range(lo, hi + 1):
+                ports.setdefault((proto, p), g["name"])
+
+    def classify(flow: Flow) -> str:
+        if by_application and flow.application:
+            return apps.get(flow.application.lower(), OTHER_APPS)
+        name = ports.get((flow.protocol, flow.dst_port))
+        if name is not None:
+            return name
+        return OTHER_WELL_KNOWN if flow.dst_port <= _WELL_KNOWN_MAX else RANDOM_PORTS
+
+    return classify

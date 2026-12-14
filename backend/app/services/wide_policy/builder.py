@@ -1,0 +1,120 @@
+"""통신 묶음별 분석(대체) 정책 후보 생성.
+
+입력 통신은 이미 원 정책 범위 안이라고 가정한다(파이프라인이 out_of_scope_reason으로 걸러 냄).
+주소·포트는 항상 원 정책 범위로 잘라 내므로 후보가 원 정책보다 넓어지지 않는다.
+"""
+
+from collections import Counter
+
+from app.services.wide_policy.aggregate import aggregate, port_ranges, widen
+from app.services.wide_policy.grouping import (
+    OTHER_APPS,
+    OTHER_WELL_KNOWN,
+    RANDOM_PORTS,
+    make_classifier,
+)
+from app.services.wide_policy.ipnum import range_to_literal
+from app.services.wide_policy.types import Candidate, Flow, GroupOption, PolicyScope
+
+_TAIL_GROUPS = [OTHER_WELL_KNOWN, OTHER_APPS, RANDOM_PORTS]
+
+
+def group_key(group: str, from_zone: str, to_zone: str) -> str:
+    return f"{group}|{from_zone}|{to_zone}"
+
+
+def _zone(flow_zone: str, scope_zones, vendor: str) -> str:
+    if flow_zone:
+        return flow_zone
+    if scope_zones is not None:
+        return ",".join(sorted(scope_zones))
+    return "" if (vendor or "").lower() == "ngf" else "any"
+
+
+def _sanitize(name: str) -> str:
+    return name.replace(" ", "_").replace("·", "_")
+
+
+def _proto_order(proto: str) -> tuple[int, str]:
+    return ({"tcp": 0, "udp": 1}.get(proto, 2), proto)
+
+
+def _port_literal(proto: str, lo: int, hi: int) -> str:
+    return f"{proto}/{lo}" if lo == hi else f"{proto}/{lo}-{hi}"
+
+
+def _services(group: str, flows: list[Flow], scope: PolicyScope) -> list[str]:
+    if scope.app_default:
+        return ["application-default"]
+    by_proto: dict[str, set[int]] = {}
+    for f in flows:
+        by_proto.setdefault(f.protocol, set()).add(f.dst_port)
+    out = []
+    for proto in sorted(by_proto, key=_proto_order):
+        allowed = [] if scope.service_any else scope.services[proto]
+        for lo, hi in port_ranges(by_proto[proto], allowed, as_range=group == RANDOM_PORTS):
+            out.append(_port_literal(proto, lo, hi))
+    return out
+
+
+def build_candidates(
+    flows: list[Flow],
+    scope: PolicyScope,
+    groups: list[dict],
+    options: dict[str, GroupOption],
+    vendor: str = "paloalto",
+) -> list[Candidate]:
+    classify = make_classifier(groups, scope.app_default)
+    buckets: dict[tuple[str, str, str], list[Flow]] = {}
+    for f in flows:
+        # R7: 서비스 any가 아닌데 해당 프로토콜 허용 범위가 없으면 범위 밖 통신 — verify가 누락으로 알린다
+        if not scope.app_default and not scope.service_any and not scope.services.get(f.protocol):
+            continue
+        key = (
+            classify(f),
+            _zone(f.src_zone, scope.from_zones, vendor),
+            _zone(f.dst_zone, scope.to_zones, vendor),
+        )
+        buckets.setdefault(key, []).append(f)
+
+    order = {name: i for i, name in enumerate([g["name"] for g in groups] + _TAIL_GROUPS)}
+    keys = sorted(buckets, key=lambda k: (order.get(k[0], len(order)), k[1], k[2]))
+
+    candidates = []
+    for group, fz, tz in keys:
+        members = buckets[(group, fz, tz)]
+        src_ips = {f.src_ip for f in members}
+        dst_ips = {f.dst_ip for f in members}
+        opt = options.get(group_key(group, fz, tz)) or GroupOption()
+        if opt.widen:
+            src, dst = widen(src_ips, dst_ips, scope.src, scope.dst, opt.target)
+        else:
+            src, dst = aggregate(src_ips, scope.src, 24), aggregate(dst_ips, scope.dst, 24)
+        if scope.applications is None:
+            apps = ["any"]
+        else:
+            apps = sorted({f.application for f in members if f.application})
+        candidates.append(Candidate(
+            name=_sanitize(f"분석_{scope.rule_name}_{group}"),
+            group=group,
+            from_zone=fz,
+            to_zone=tz,
+            sources=[range_to_literal(a, b) for a, b in src],
+            destinations=[range_to_literal(a, b) for a, b in dst],
+            services=_services(group, members, scope),
+            applications=apps,
+            flow_count=len(members),
+            src_before=len(src_ips),
+            dst_before=len(dst_ips),
+            widened=opt.widen,
+            base_policy=scope.rule_name,
+        ))
+
+    counts = Counter(c.name for c in candidates)
+    seen: Counter = Counter()
+    for c in candidates:
+        if counts[c.name] > 1:
+            base = c.name
+            seen[base] += 1
+            c.name = f"{base}_{seen[base]}"
+    return candidates
