@@ -1,4 +1,4 @@
-import { RotateCcw, Terminal, ShieldCheck, Undo2, X, PanelRightClose, AlertTriangle, Users } from 'lucide-react'
+import { RotateCcw, Terminal, ShieldCheck, Undo2, X, PanelRightClose, AlertTriangle, Users, FileSpreadsheet } from 'lucide-react'
 import { sortCreatesInPasteOrder, isOthersChange, type PendingPolicyChange } from '@/api/policyBuilder'
 import { Button } from '@/components/ui/button'
 import { EditActionMenu } from '@/components/pages/policy-builder/EditActionMenu'
@@ -35,7 +35,7 @@ function describeChange(c: PendingPolicyChange, nameById: Map<number, string>) {
 export function EditChangesPanel({
   deviceName, changes, nameById, counts, selectedCount,
   canUndo, onUndo, onRevertChange, onJumpTo, onClearAll, onClearEveryone, onVerify, onGenerate, verifyLoading, planLoading,
-  loadError, risk, onCollapse, menuProps, othersSummary, onlyMine, onOnlyMineChange,
+  loadError, risk, onCollapse, menuProps, othersSummary, onlyMine, onOnlyMineChange, ngf = false,
 }: {
   deviceName: string
   changes: PendingPolicyChange[]
@@ -61,6 +61,8 @@ export function EditChangesPanel({
   othersSummary: string | null
   onlyMine: boolean
   onOnlyMineChange: (v: boolean) => void
+  /** SECUI NGF: CLI 대신 배치파일·작업 목록, 장비 비교·충돌 검사 없음 */
+  ngf?: boolean
 }) {
   const visible = sortCreatesInPasteOrder(changes).filter((c) => c.change_type !== 'new_object')
   // 붙여넣은 순서를 눈으로 검증할 수 있도록 생성 항목에만 1부터 순번을 붙인다.
@@ -78,7 +80,9 @@ export function EditChangesPanel({
           <div className="min-w-0">
             <div className="text-13 font-semibold text-ds-on-surface">변경 계획 · <span className="font-mono">{deviceName}</span></div>
             <p className="text-11 text-status-draft mt-1 leading-snug">
-              장비에는 반영되지 않습니다. 변경은 CLI 텍스트로만 생성되며, 검토한 뒤 직접 실행합니다.
+              {ngf
+                ? '장비에는 반영되지 않습니다. 새 정책은 NGF 배치파일로, 그 밖의 변경은 작업 목록으로 받아 직접 처리합니다. 존은 INT/EXT/DMZ/ANY로 넣으세요.'
+                : '장비에는 반영되지 않습니다. 변경은 CLI 텍스트로만 생성되며, 검토한 뒤 직접 실행합니다.'}
             </p>
           </div>
           <button type="button" onClick={onCollapse} aria-label="변경 목록 접기" className="p-1 text-ds-on-surface-variant hover:text-ds-on-surface rounded shrink-0">
@@ -105,7 +109,11 @@ export function EditChangesPanel({
           disabled={cliCount === 0 || planLoading}
           className="w-full justify-center"
         >
-          <Terminal className="w-3.5 h-3.5" /> {planLoading ? 'CLI 생성 중…' : `CLI 생성 (${onlyMine ? '내 변경 ' : ''}${cliCount}건)`}
+          {ngf ? (
+            <><FileSpreadsheet className="w-3.5 h-3.5" /> {`NGF 배치파일 받기 (${onlyMine ? '내 변경 ' : ''}${cliCount}건)`}</>
+          ) : (
+            <><Terminal className="w-3.5 h-3.5" /> {planLoading ? 'CLI 생성 중…' : `CLI 생성 (${onlyMine ? '내 변경 ' : ''}${cliCount}건)`}</>
+          )}
         </Button>
         {othersSummary && (
           <div className="rounded-md bg-ds-surface-container-low px-2.5 py-2 text-11 text-ds-on-surface-variant space-y-1.5">
@@ -123,12 +131,12 @@ export function EditChangesPanel({
             </button>
             <label className="flex items-center gap-1.5 cursor-pointer text-ds-on-surface">
               <input type="checkbox" checked={onlyMine} onChange={(e) => onOnlyMineChange(e.target.checked)} className="accent-ds-tertiary" />
-              CLI는 내 변경만으로 생성
+              {ngf ? '배치파일·작업 목록은 내 변경만으로' : 'CLI는 내 변경만으로 생성'}
             </label>
           </div>
         )}
         <div className="flex items-center gap-2">
-          <button
+          {!ngf && <button
             type="button"
             onClick={onVerify}
             disabled={total === 0 || verifyLoading}
@@ -136,7 +144,7 @@ export function EditChangesPanel({
             className="flex items-center justify-center gap-1.5 flex-1 px-3 py-1.5 text-xs font-semibold text-ds-on-surface border border-ds-outline-variant/30 rounded-md disabled:opacity-50 hover:bg-white transition-colors"
           >
             <ShieldCheck className="w-3.5 h-3.5" /> {verifyLoading ? '검증 중…' : '장비와 비교 (읽기 전용)'}
-          </button>
+          </button>}
           <button
             type="button"
             onClick={onClearAll}
@@ -162,7 +170,7 @@ export function EditChangesPanel({
         })}
       </div>
 
-      {total > 0 && (
+      {total > 0 && !ngf && (
         <div className="px-4 pb-2 text-11" aria-live="polite">
           {risk === 'loading' || risk === null ? (
             <span className="text-ds-on-surface-variant">충돌 검사 중…</span>

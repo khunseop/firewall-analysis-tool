@@ -1,14 +1,17 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Copy, Download, Loader2, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { notify } from '@/lib/notify'
 import { copyText } from '@/lib/clipboard'
+import { queryKeys } from '@/api/queryKeys'
 import {
   downloadNgfGroupBatch,
   downloadNgfPolicyBatch,
   downloadNgfPolicyBatchInlineGroups,
   downloadWidePolicyResult,
+  getWidePolicyNgfCheck,
   type WidePolicyResult,
 } from '@/api/widePolicy'
 
@@ -33,6 +36,14 @@ export function ResultStep({ projectId, result }: { projectId: number; result: W
   const ok = missing_count === 0 && over.length === 0
   const ngf = result.ngf
   const [comment, setComment] = useState('')
+  // 결과가 바뀌면(재실행) 다시 점검 — 분석정책 이름 목록을 키로 쓴다
+  const ngfCheck = useQuery({
+    queryKey: queryKeys.widePolicyNgfCheck(projectId, result.candidates.map((c) => c.name).join(',')),
+    queryFn: () => getWidePolicyNgfCheck(projectId),
+    enabled: !!ngf && !ngf.zone_missing,
+  })
+  const ngfErrors = ngfCheck.data?.errors ?? []
+  const ngfWarnings = ngfCheck.data?.warnings ?? []
 
   const download = async (key: string, fn: (id: number) => Promise<void>) => {
     setDownloading(key)
@@ -99,7 +110,7 @@ export function ResultStep({ projectId, result }: { projectId: number; result: W
               variant="outline"
               size="sm"
               onClick={() => download('ngf-policy', (id) => downloadNgfPolicyBatch(id, comment))}
-              disabled={!!downloading || ngf.zone_missing || over.length > 0}
+              disabled={!!downloading || ngf.zone_missing || over.length > 0 || ngfErrors.length > 0}
             >
               {icon('ngf-policy')} NGF 정책 배치파일
             </Button>
@@ -107,7 +118,7 @@ export function ResultStep({ projectId, result }: { projectId: number; result: W
               variant="outline"
               size="sm"
               onClick={() => download('ngf-group', downloadNgfGroupBatch)}
-              disabled={!!downloading || ngf.zone_missing || over.length > 0 || ngf.group_count === 0}
+              disabled={!!downloading || ngf.zone_missing || over.length > 0 || ngfErrors.length > 0 || ngf.group_count === 0}
             >
               {icon('ngf-group')} NGF 그룹 배치파일
             </Button>
@@ -116,7 +127,7 @@ export function ResultStep({ projectId, result }: { projectId: number; result: W
                 variant="outline"
                 size="sm"
                 onClick={() => download('ngf-inline', (id) => downloadNgfPolicyBatchInlineGroups(id, comment))}
-                disabled={!!downloading || ngf.zone_missing || over.length > 0}
+                disabled={!!downloading || ngf.zone_missing || over.length > 0 || ngfErrors.length > 0}
               >
                 {icon('ngf-inline')} NGF 정책 배치파일(그룹 포함)
               </Button>
@@ -145,6 +156,12 @@ export function ResultStep({ projectId, result }: { projectId: number; result: W
               NGF: 그룹 배치파일을 먼저 올린 뒤 정책 배치파일을 올리세요. '그룹 포함'은 그룹 배치파일 없이 정책 배치파일 한 번으로 그룹까지 만들 때 씁니다.{' '}
               {ngf.group_count > 0 ? `그룹객체 ${ngf.group_count}개 (출발지·목적지가 60개를 넘는 쪽)` : '그룹객체가 필요한 정책이 없습니다 (모두 60개 이하).'}
             </p>
+          )}
+          {ngfErrors.length > 0 && (
+            <p className="text-status-danger">NGF 배치파일을 만들 수 없습니다: {ngfErrors.slice(0, 5).join(' / ')}</p>
+          )}
+          {ngfWarnings.length > 0 && (
+            <p className="text-status-draft">기존 객체 이름 충돌 {ngfWarnings.length}건: {ngfWarnings.slice(0, 5).join(' / ')}{ngfWarnings.length > 5 ? ' …' : ''}</p>
           )}
           {ngf.service_over.length > 0 && (
             <p className="text-status-danger">서비스가 60개를 넘는 정책: {ngf.service_over.join(', ')} — 업로드 전에 확인하세요</p>

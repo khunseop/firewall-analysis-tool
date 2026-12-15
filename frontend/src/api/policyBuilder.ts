@@ -1,4 +1,4 @@
-import { apiClient } from './client'
+import { apiClient, downloadBlob } from './client'
 
 export interface NewObjectSpec {
   name: string
@@ -343,3 +343,33 @@ export const comparePolicies = async (
   })
   return data
 }
+
+// ── SECUI NGF: 새 정책 배치파일 + 수동 작업 목록 ─────────────────────────────
+
+export interface NgfBatchCheck {
+  create_count: number
+  /** 장비에서 손으로 할 작업 수(새 정책 위치 포함) */
+  manual_count: number
+  group_count: number
+  service_over: string[]
+  errors: string[]
+  warnings: string[]
+}
+
+const ngfQuery = (params: Record<string, string | boolean>) => {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) if (v) q.set(k, String(v))
+  const s = q.toString()
+  return s ? `?${s}` : ''
+}
+
+export const ngfBatchCheck = async (deviceId: number, onlyMine = false): Promise<NgfBatchCheck> => {
+  const res = await apiClient.get<NgfBatchCheck>(`/policy-builder/${deviceId}/ngf-batch/check${ngfQuery({ only_mine: onlyMine })}`)
+  return res.data
+}
+
+export const downloadNgfBatchPolicies = (deviceId: number, comment: string, onlyMine = false): Promise<void> =>
+  downloadBlob(`/api/v1/policy-builder/${deviceId}/ngf-batch/policies${ngfQuery({ comment: comment.trim(), only_mine: onlyMine })}`, 'NGF_정책.xlsx')
+
+export const downloadNgfBatchWorklist = (deviceId: number, onlyMine = false): Promise<void> =>
+  downloadBlob(`/api/v1/policy-builder/${deviceId}/ngf-batch/worklist${ngfQuery({ only_mine: onlyMine })}`, 'NGF_작업목록.xlsx')

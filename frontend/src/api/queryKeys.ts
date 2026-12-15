@@ -34,6 +34,7 @@ export const queryKeys = {
   // 대시보드 '할 일' — 장비별 변경 계획 건수
   policyBuilderPendingSummary: ['policy-builder-pending-summary'] as const,
   policyBuilderPlanRisk: (deviceId: number | null | undefined, signature: string) => ['policy-builder-plan-risk', deviceId, signature] as const,
+  policyBuilderNgfCheck: (deviceId: number, signature: string, onlyMine: boolean) => ['policy-builder-ngf-check', deviceId, signature, onlyMine] as const,
   policyCompare: (deviceId: number, aId: number, bIds: number[], applyPending: boolean) => ['policy-compare', deviceId, aId, bIds, applyPending] as const,
   policyBuilderObjectGaps: (deviceId: number | null, rows: unknown) => ['policy-builder-object-gaps', deviceId, rows] as const,
 
@@ -62,6 +63,7 @@ export const queryKeys = {
   // 광대역 정책 대체
   widePolicyProject: (projectId: number) => ['wide-policy-project', projectId] as const,
   widePolicyResult: (projectId: number) => ['wide-policy-result', projectId] as const,
+  widePolicyNgfCheck: (projectId: number, resultKey: string) => ['wide-policy-ngf-check', projectId, resultKey] as const,
   widePolicyServiceGroups: ['wide-policy-service-groups'] as const,
   widePolicyPolicies: (projectId: number, q: string) => ['wide-policy-policies', projectId, q] as const,
 

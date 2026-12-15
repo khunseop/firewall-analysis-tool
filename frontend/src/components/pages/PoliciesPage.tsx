@@ -38,6 +38,7 @@ import { usePendingUndo } from '@/components/pages/policy-builder/usePendingUndo
 import { ModifyPolicyModal } from '@/components/pages/policy-builder/ModifyPolicyModal'
 import { MoveExistingDialog } from '@/components/pages/policy-builder/MoveExistingDialog'
 import { PlanResultPanel, VerifyResultPanel } from '@/components/pages/policy-builder/PlanResultPanel'
+import { NgfBatchDialog } from '@/components/pages/policy-builder/NgfBatchDialog'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
@@ -160,7 +161,10 @@ export function PoliciesPage() {
   const editDeviceId = deviceIds.length === 1 ? deviceIds[0] : null
   const { data: devices = [] } = useQuery({ queryKey: queryKeys.devices, queryFn: listDevices })
   const editDevice = devices.find((d) => d.id === editDeviceId)
-  const canEdit = !!editDeviceId && (editDevice?.vendor ?? '').toLowerCase() === 'paloalto'
+  const editVendor = (editDevice?.vendor ?? '').toLowerCase()
+  const isNgfEdit = editVendor === 'ngf'
+  const canEdit = !!editDeviceId && (editVendor === 'paloalto' || isNgfEdit)
+  const [showNgfBatch, setShowNgfBatch] = useState(false)
   const [selectedPolicyIds, setSelectedPolicyIds] = useState<number[]>([])
   // 비교용 — 체크한 순서를 유지한다(처음 체크한 정책이 기본 A). 일반 모드에서도 선택 가능.
   const [selectedRows, setSelectedRows] = useState<EditablePolicyRow[]>([])
@@ -208,7 +212,7 @@ export function PoliciesPage() {
       const plan = await planBulkPolicy(editDeviceId!)
       return { conflicts: plan.conflicts.length, warnings: plan.warnings.length }
     },
-    enabled: editMode && canEdit && pendingChanges.some((c) => c.change_type !== 'new_object'),
+    enabled: editMode && canEdit && !isNgfEdit && pendingChanges.some((c) => c.change_type !== 'new_object'),
     staleTime: 60_000,
   })
 
@@ -763,7 +767,7 @@ export function PoliciesPage() {
 
   const editBlockedReason = deviceIds.length !== 1
     ? '편집모드는 장비를 1개만 선택했을 때 사용할 수 있습니다.'
-    : !canEdit ? '편집모드는 Palo Alto 장비에서만 사용할 수 있습니다.' : null
+    : !canEdit ? '편집모드는 Palo Alto·SECUI NGF 장비에서만 사용할 수 있습니다.' : null
   const pendingLoadError = pendingChangesQuery.error ? (pendingChangesQuery.error as Error).message : null
   const deviceName = editDeviceId ? (deviceNameMap.get(editDeviceId) ?? String(editDeviceId)) : ''
   const pendingTotal = pendingChanges.filter((c) => c.change_type !== 'new_object').length
@@ -922,6 +926,14 @@ export function PoliciesPage() {
           />
         </div>
 
+        {showNgfBatch && editDeviceId && isNgfEdit && (
+          <NgfBatchDialog
+            deviceId={editDeviceId}
+            signature={planSignature}
+            onlyMine={useOnlyMine}
+            onClose={() => setShowNgfBatch(false)}
+          />
+        )}
         {showPanel && editDeviceId && (
           <EditChangesPanel
             deviceName={deviceName}
@@ -936,7 +948,8 @@ export function PoliciesPage() {
             onClearAll={handleClearPending}
             onClearEveryone={handleClearEveryone}
             onVerify={handleVerifyAgainstDevice}
-            onGenerate={() => handleGenerateCli()}
+            onGenerate={() => (isNgfEdit ? setShowNgfBatch(true) : handleGenerateCli())}
+            ngf={isNgfEdit}
             othersSummary={othersChanges.length > 0 ? othersSummary : null}
             onlyMine={useOnlyMine}
             onOnlyMineChange={setOnlyMine}

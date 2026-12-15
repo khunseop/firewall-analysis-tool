@@ -186,6 +186,18 @@ export const downloadNgfPolicyBatch = (id: number, comment = ''): Promise<void> 
 export const downloadNgfPolicyBatchInlineGroups = (id: number, comment = ''): Promise<void> =>
   downloadBlob(ngfPolicyUrl(id, true, comment), 'NGF_정책_그룹포함.xlsx')
 
+export interface WidePolicyNgfCheck {
+  group_count: number
+  zone_missing: boolean
+  service_over: string[]
+  errors: string[]
+  warnings: string[]
+}
+
+/** 장비 기존 객체를 반영한 NGF 배치파일 사전 점검(재활용·이름 충돌) */
+export const getWidePolicyNgfCheck = async (id: number): Promise<WidePolicyNgfCheck> =>
+  (await apiClient.get<WidePolicyNgfCheck>(`${base(id)}/ngf-check`)).data
+
 export const downloadNgfGroupBatch = (id: number): Promise<void> =>
   downloadBlob(`/api/v1${base(id)}/download/ngf-groups`, 'NGF_그룹.xlsx')
 
