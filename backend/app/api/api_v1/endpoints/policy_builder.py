@@ -2,14 +2,17 @@ import json
 from typing import Any, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import crud, schemas
+from app.api.api_v1.endpoints.deletion_workflow import _content_disposition
 from app.core.auth import get_current_user
 from app.db.session import get_db
 from app.models.device import Device
 from app.models.pending_policy_change import PendingPolicyChange
+from app.models.policy import Policy
 from app.models.user import User
 from app.services.policy_builder import object_gap
 from app.services.policy_compare import compare_policies
@@ -31,8 +34,16 @@ from app.services.policy_builder.insertion_analyzer import (
     sort_modify_changes,
     sort_move_changes,
 )
+from app.services.policy_builder.ngf_export import (
+    MANUAL_TYPES,
+    build_worklist_xlsx,
+    create_candidates,
+    worklist_rows,
+)
 from app.services.policy_builder.live_verify import LiveVerifyError, verify_pending_changes_against_candidate
 from app.services.policy_builder.virtual_policy import resolve_virtual_policies, wrap_existing_policy_as_virtual
+from app.services.wide_policy.ngf_batch import build_policy_xlsx, ngf_summary
+from app.services.wide_policy.ngf_objects import load_object_index
 
 router = APIRouter()
 
@@ -43,6 +54,28 @@ async def _get_palo_alto_device(db: AsyncSession, device_id: int):
         raise HTTPException(status_code=404, detail="Device not found")
     if (device.vendor or "").lower() != "paloalto":
         raise HTTPException(status_code=400, detail="이 기능은 Palo Alto 장비에서만 지원됩니다.")
+    return device
+
+
+EDITABLE_VENDORS = ("paloalto", "ngf")
+
+
+async def _get_editable_device(db: AsyncSession, device_id: int):
+    """변경 계획 저장·조회·미리보기는 Palo Alto와 NGF 모두 허용(CLI·장비 비교는 Palo Alto만)."""
+    device = await crud.device.get_device(db, device_id=device_id)
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+    if (device.vendor or "").lower() not in EDITABLE_VENDORS:
+        raise HTTPException(status_code=400, detail="편집모드는 Palo Alto·SECUI NGF 장비에서만 지원됩니다.")
+    return device
+
+
+async def _get_ngf_device(db: AsyncSession, device_id: int):
+    device = await crud.device.get_device(db, device_id=device_id)
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+    if (device.vendor or "").lower() != "ngf":
+        raise HTTPException(status_code=400, detail="이 기능은 SECUI NGF 장비에서만 지원됩니다.")
     return device
 
 
@@ -82,7 +115,7 @@ async def list_pending_changes(
     current_user: User = Depends(get_current_user),
 ) -> Any:
     """Policies 편집모드에서 저장된 대기중 변경사항을 전체 조회합니다(새로고침 후 그리드 복원용)."""
-    await _get_palo_alto_device(db, device_id)
+    await _get_editable_device(db, device_id)
     changes = await crud.pending_policy_change.get_by_device(db, device_id)
     names = await _usernames(db, [c.created_by_user_id for c in changes])
     return [
@@ -102,7 +135,7 @@ async def add_pending_change(
     current_user: User = Depends(get_current_user),
 ) -> Any:
     """편집모드에서의 생성/수정/삭제/이동 액션 1건을 대기중 변경사항으로 저장합니다."""
-    await _get_palo_alto_device(db, device_id)
+    await _get_editable_device(db, device_id)
     return await crud.pending_policy_change.create(db, device_id, request, current_user.id)
 
 
@@ -114,7 +147,7 @@ async def add_pending_changes_bulk(
     current_user: User = Depends(get_current_user),
 ) -> Any:
     """붙여넣은 정책 여러 건을 요청 순서대로 한 번에 저장합니다(건마다 요청하면 수십 건에 수 초가 걸림)."""
-    await _get_palo_alto_device(db, device_id)
+    await _get_editable_device(db, device_id)
     return await crud.pending_policy_change.create_many(db, device_id, requests, current_user.id)
 
 
@@ -127,7 +160,7 @@ async def update_pending_change(
     current_user: User = Depends(get_current_user),
 ) -> Any:
     """기존 대기중 변경사항의 payload를 부분 갱신합니다(예: 신규 생성행의 배치 위치/필드값 변경)."""
-    await _get_palo_alto_device(db, device_id)
+    await _get_editable_device(db, device_id)
     change = await crud.pending_policy_change.get_by_id(db, change_id)
     if not change or change.device_id != device_id:
         raise HTTPException(status_code=404, detail="변경사항을 찾을 수 없습니다.")
@@ -142,7 +175,7 @@ async def remove_pending_change(
     current_user: User = Depends(get_current_user),
 ) -> Any:
     """대기중 변경사항 1건을 취소(삭제)합니다."""
-    await _get_palo_alto_device(db, device_id)
+    await _get_editable_device(db, device_id)
     change = await crud.pending_policy_change.get_by_id(db, change_id)
     if not change or change.device_id != device_id:
         raise HTTPException(status_code=404, detail="변경사항을 찾을 수 없습니다.")
@@ -158,7 +191,7 @@ async def revert_policy_pending_changes(
     current_user: User = Depends(get_current_user),
 ) -> Any:
     """기존 정책 1건에 쌓인 대기중 변경사항(수정/삭제/이동/비활성화)을 모두 취소합니다."""
-    await _get_palo_alto_device(db, device_id)
+    await _get_editable_device(db, device_id)
     await crud.pending_policy_change.delete_by_target_policy(db, device_id, policy_id)
     return {"msg": "해당 정책의 변경사항을 취소했습니다."}
 
@@ -188,7 +221,7 @@ async def preview_order(
     current_user: User = Depends(get_current_user),
 ) -> Any:
     """편집모드 그리드용 — 대기중 변경사항(생성/수정/삭제/이동)을 모두 적용한 최종 정책 순서를 반환합니다."""
-    await _get_palo_alto_device(db, device_id)
+    await _get_editable_device(db, device_id)
     return await build_full_order(db, device_id)
 
 
@@ -216,7 +249,7 @@ async def clear_pending_changes(
     current_user: User = Depends(get_current_user),
 ) -> Any:
     """장비의 대기중 변경사항을 초기화합니다. only_mine이면 요청한 사람이 만든 것만 지웁니다."""
-    await _get_palo_alto_device(db, device_id)
+    await _get_editable_device(db, device_id)
     await crud.pending_policy_change.clear_by_device(db, device_id, current_user.id if only_mine else None)
     return {"msg": "초기화되었습니다."}
 
@@ -520,3 +553,89 @@ async def plan_bulk_policy(
         device_multi_vsys=device.multi_vsys,
         authors=authors,
     )
+
+
+# ── SECUI NGF: 변경 계획 → 정책 배치파일 + 수동 작업 목록 ─────────────────────────────
+
+_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+async def _ngf_plan(db: AsyncSession, device_id: int, user_id: int, only_mine: bool):
+    device = await _get_ngf_device(db, device_id)
+    changes = await crud.pending_policy_change.get_by_device(db, device_id)
+    if only_mine:
+        changes = [c for c in changes if c.created_by_user_id == user_id]
+    cands = create_candidates(sort_create_changes([c for c in changes if c.change_type == "create"]))
+    index = await load_object_index(db, device_id)
+    return device, changes, cands, index
+
+
+def _download(content: bytes, filename: str) -> Response:
+    return Response(content=content, media_type=_XLSX,
+                    headers={"Content-Disposition": _content_disposition(filename)})
+
+
+@router.get("/{device_id}/ngf-batch/check")
+async def ngf_batch_check(
+    device_id: int,
+    only_mine: bool = False,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """NGF 배치 받기 전 점검: 새 정책 수·수동 작업 수·오류(존·없는 객체)·경고(이름 충돌)."""
+    _, changes, cands, index = await _ngf_plan(db, device_id, current_user.id, only_mine)
+    summary = ngf_summary(cands, index) if cands else {
+        "group_count": 0, "zone_missing": False, "service_over": [], "errors": [], "warnings": []}
+    errors = list(summary["errors"])
+    if summary["zone_missing"]:
+        bad = [c["name"] for c in cands if not c["from_zone"] or not c["to_zone"]]
+        errors.insert(0, f"존을 INT/EXT/DMZ/ANY 중 하나로 넣어야 하는 정책: {', '.join(bad[:10]) or '(존 값 확인)'}")
+    return {
+        "create_count": len(cands),
+        "manual_count": sum(1 for c in changes if c.change_type in MANUAL_TYPES)
+        + sum(1 for c in changes if c.change_type == "create"),
+        "group_count": summary["group_count"],
+        "service_over": summary["service_over"],
+        "errors": errors,
+        "warnings": summary["warnings"],
+    }
+
+
+@router.get("/{device_id}/ngf-batch/policies")
+async def ngf_batch_policies(
+    device_id: int,
+    comment: str = "",
+    only_mine: bool = False,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """새 정책만 담은 NGF 정책 배치파일(그룹 포함 형식, 기존 객체 재활용)."""
+    device, _, cands, index = await _ngf_plan(db, device_id, current_user.id, only_mine)
+    if not cands:
+        raise HTTPException(status_code=409, detail="새 정책이 없습니다.")
+    try:
+        content = build_policy_xlsx(cands, inline_groups=True, comment=comment.strip(), index=index)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return _download(content, f"{device.name}_NGF_정책.xlsx")
+
+
+@router.get("/{device_id}/ngf-batch/worklist")
+async def ngf_batch_worklist(
+    device_id: int,
+    only_mine: bool = False,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """장비에서 손으로 할 작업 목록(새 정책 위치·수정·비활성화·삭제·이동)."""
+    device, changes, _, _ = await _ngf_plan(db, device_id, current_user.id, only_mine)
+    ids = {c.target_policy_id for c in changes if c.target_policy_id}
+    ids |= {(c.payload or {}).get("reference_policy_id") for c in changes} - {None}
+    policies = {}
+    if ids:
+        rows = await db.execute(select(Policy).where(Policy.id.in_(list(ids))))
+        policies = {p.id: p for p in rows.scalars()}
+    rows = worklist_rows(changes, policies)
+    if not rows:
+        raise HTTPException(status_code=409, detail="수동으로 할 작업이 없습니다.")
+    return _download(build_worklist_xlsx(rows), f"{device.name}_NGF_작업목록.xlsx")
