@@ -233,12 +233,12 @@ export function QueryBuilder({ tree, onTreeChange, onSubmit }: QueryBuilderProps
                         )}
                         {invalidTokens.length === 0 && showAnyHint && (
                           <div className="text-11 text-ds-on-surface-variant mt-0.5">
-                            {isIpField ? '주소' : '서비스'}가 any인 정책도 함께 나옵니다.{' '}
+                            {cond.field === 'src_ip' ? '출발지' : cond.field === 'dst_ip' ? '목적지' : '서비스'}에 any 객체가 있는 정책도 함께 나옵니다.{' '}
                             <button
                               onClick={() => addExcludeAnyCondition(groupIdx, condIdx)}
                               className="text-ds-tertiary hover:underline font-semibold"
                             >
-                              any 정책 빼기
+                              any 객체 제외
                             </button>
                           </div>
                         )}

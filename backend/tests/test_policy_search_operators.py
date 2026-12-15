@@ -212,6 +212,6 @@ def test_service_covers():
 
 
 def test_exclude_any_condition_removes_any_policies():
-    """화면의 'any 정책 빼기'가 붙이는 조건(같은 방향 객체명 = any, 제외)."""
+    """화면의 'any 객체 제외'가 붙이는 조건(같은 방향 객체명 = any, 제외)."""
     assert _search(L("dst_ip", "covers", "10.1.1.5"), L("dst_name", "equals", "any", negate=True)) == {1, 2}
     assert _search(L("dst_ip", "overlaps", "10.1.1.5"), L("dst_name", "equals", "any", negate=True)) == {1, 2}
