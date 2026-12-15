@@ -97,6 +97,7 @@
 | `ip_start` | `BIGINT` | `NULLABLE` | 숫자형 시작 IP |
 | `ip_end` | `BIGINT` | `NULLABLE` | 숫자형 종료 IP |
 | `description` | `VARCHAR` | `NULLABLE` | 객체 설명 |
+| `zone` | `VARCHAR` | `NULLABLE` | SECUI NGF 객체 존(INT/EXT/DMZ/ANY). 다른 벤더는 NULL |
 | `is_active` | `BOOLEAN` | `NOT NULL` | 현재 활성 상태 여부 |
 | `last_seen_at` | `DATETIME` | `NOT NULL` | 마지막 확인 시간 |
 

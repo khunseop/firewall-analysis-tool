@@ -11,6 +11,7 @@ class NetworkObjectBase(BaseModel):
     ip_version: Optional[int] = None
     ip_start: Optional[int] = None
     ip_end: Optional[int] = None
+    zone: Optional[str] = None
 
 # Schema for creating a new network object
 class NetworkObjectCreate(NetworkObjectBase):

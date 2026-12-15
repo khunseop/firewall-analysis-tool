@@ -17,6 +17,16 @@ requests.packages.urllib3.disable_warnings()
 ZONE_NAMES = {1: "INT", 2: "EXT", 3: "DMZ", 5: "ANY"}
 
 
+def object_zone_name(z):
+    """객체 zone 번호를 이름으로(INT/EXT/DMZ/ANY). 모르는 값은 숫자 문자열, 없으면 None."""
+    if z is None or (isinstance(z, float) and z != z) or str(z).strip() == "":
+        return None
+    try:
+        return ZONE_NAMES.get(int(z), str(z))
+    except (TypeError, ValueError):
+        return str(z)
+
+
 def zone_names(members) -> str:
     """정책 src/dst 멤버의 zone 번호를 이름으로 바꿔 중복 없이 처음 나온 순서로 ','로 잇는다."""
     out: list[str] = []
@@ -370,18 +380,23 @@ class NGFCollector(FirewallInterface):
         with self.client.session():
             # 1. 호스트 객체 수집
             host_df = self.client.export_objects('host', use_session=False)
-            host_df = host_df[['name', 'ip_list']].rename(columns={'name': 'Name', 'ip_list': 'Value'}) if not host_df.empty else pd.DataFrame(columns=['Name', 'Value'])
+            if not host_df.empty:
+                host_df['Zone'] = host_df['zone'].map(object_zone_name) if 'zone' in host_df.columns else None
+                host_df = host_df[['name', 'ip_list', 'Zone']].rename(columns={'name': 'Name', 'ip_list': 'Value'})
+            else:
+                host_df = pd.DataFrame(columns=['Name', 'Value', 'Zone'])
             host_df['Type'] = 'ip-netmask'
 
             # 2. 네트워크 객체 수집 및 마스크/범위 포맷 변환
             network_df = self.client.export_objects('network', use_session=False)
             if not network_df.empty:
-                network_df = network_df[['name', 'ip_list_ip_info1', 'ip_list_ip_info2']].rename(columns={'name': 'Name', 'ip_list_ip_info1': 'ip1', 'ip_list_ip_info2': 'ip2'})
+                network_df['Zone'] = network_df['zone'].map(object_zone_name) if 'zone' in network_df.columns else None
+                network_df = network_df[['name', 'ip_list_ip_info1', 'ip_list_ip_info2', 'Zone']].rename(columns={'name': 'Name', 'ip_list_ip_info1': 'ip1', 'ip_list_ip_info2': 'ip2'})
                 # ip2 값이 넷마스크 형식이면 '/'를, IP 형식이면 '-'를 사용하여 결합
                 network_df['Value'] = network_df.apply(lambda row: f"{row['ip1']}-{row['ip2']}" if '.' in str(row.get('ip2', '')) else f"{row['ip1']}/{row['ip2']}", axis=1)
                 network_df['Type'] = network_df['Value'].apply(lambda x: 'ip-range' if '-' in x else 'ip-netmask')
                 network_df = network_df.drop(columns=['ip1', 'ip2'])
-            else: network_df = pd.DataFrame(columns=['Name', 'Type', 'Value'])
+            else: network_df = pd.DataFrame(columns=['Name', 'Type', 'Value', 'Zone'])
 
             # 3. 도메인(FQDN) 객체 수집
             domain_df = self.client.export_objects('domain', use_session=False)

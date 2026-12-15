@@ -19,6 +19,7 @@ class NetworkObject(Base):
     ip_address = Column(String, nullable=False)
     type = Column(String, nullable=True)  # ip-mask, ip-range, fqdn 등
     description = Column(String, nullable=True)
+    zone = Column(String, nullable=True)  # SECUI NGF 객체 존 이름(INT/EXT/DMZ/ANY), 그 밖의 벤더는 NULL
     
     # 분석 및 검색 고속화를 위한 숫자형 IP 범위 정보
     ip_version = Column(Integer, nullable=True)  # 4 또는 6
