@@ -96,6 +96,9 @@ class PolicyScope:
     rule_name: str = ""
     user: str = ""
     log_setting: str = ""
+    # 원 정책의 존 문자열 그대로(NGF 분석정책 존에 씀; 범위 검사는 from_zones/to_zones)
+    from_zone: str = ""
+    to_zone: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -111,6 +114,8 @@ class PolicyScope:
             "rule_name": self.rule_name,
             "user": self.user,
             "log_setting": self.log_setting,
+            "from_zone": self.from_zone,
+            "to_zone": self.to_zone,
         }
 
     @classmethod
@@ -128,6 +133,8 @@ class PolicyScope:
             rule_name=d["rule_name"],
             user=d["user"],
             log_setting=d["log_setting"],
+            from_zone=d.get("from_zone", ""),
+            to_zone=d.get("to_zone", ""),
         )
 
 

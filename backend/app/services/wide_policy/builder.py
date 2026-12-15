@@ -27,12 +27,15 @@ def group_key(group: str, from_zone: str, to_zone: str) -> str:
     return f"{group}|{from_zone}|{to_zone}"
 
 
-def _zone(flow_zone: str, scope_zones, vendor: str) -> str:
+def _zone(flow_zone: str, scope_zones, vendor: str, policy_zone: str = "") -> str:
+    if (vendor or "").lower() == "ngf":
+        # NGF는 로그 존을 받지 않고 기준정책 존(동기화 때 멤버 존에서 채움)을 그대로 쓴다
+        return policy_zone
     if flow_zone:
         return flow_zone
     if scope_zones is not None:
         return ",".join(sorted(scope_zones))
-    return "" if (vendor or "").lower() == "ngf" else "any"
+    return "any"
 
 
 _NAME_BAD_CHARS = re.compile(r"[^A-Za-z0-9_.-]")
@@ -87,8 +90,8 @@ def build_candidates(
             continue
         key = (
             classify(f),
-            _zone(f.src_zone, scope.from_zones, vendor),
-            _zone(f.dst_zone, scope.to_zones, vendor),
+            _zone(f.src_zone, scope.from_zones, vendor, scope.from_zone),
+            _zone(f.dst_zone, scope.to_zones, vendor, scope.to_zone),
         )
         buckets.setdefault(key, []).append(f)
 

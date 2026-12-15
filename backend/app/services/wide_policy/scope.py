@@ -95,6 +95,8 @@ async def load_policy_scope(db: AsyncSession, policy_id: int, vendor: str) -> Po
         rule_name=policy.rule_name or "",
         user=policy.user or "",
         log_setting=policy.log_setting or "",
+        from_zone=policy.from_zone or "",
+        to_zone=policy.to_zone or "",
     )
 
 

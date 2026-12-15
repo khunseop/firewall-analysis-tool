@@ -167,6 +167,13 @@ def test_ngf_candidate_has_empty_zones():
     assert (c[0].from_zone, c[0].to_zone) == ("", "")
 
 
+def test_ngf_candidate_uses_base_policy_zones():
+    scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="Wide_Rule_A",
+                        from_zone="INT", to_zone="EXT")
+    c = build_candidates([_flow(sz="", dz="")], scope, DEFAULT_SERVICE_GROUPS, Limits(), vendor="ngf")
+    assert (c[0].from_zone, c[0].to_zone) == ("INT", "EXT")
+
+
 # --- 생성 세부 ---
 
 def test_group_key_format():
@@ -421,6 +428,10 @@ def test_random_property_no_missing_no_over():
             rule_name=f"R {trial}",
         )
         vendor = rnd.choice(["paloalto", "ngf"])
+        if vendor == "ngf":
+            # load_policy_scope와 같게: NGF는 존 제한 없음, 원 정책 존 문자열만 가짐
+            scope.from_zones = scope.to_zones = None
+            scope.from_zone, scope.to_zone = "INT", "EXT"
         flows = []
         while len(flows) < 60:
             s = rnd.choice(scope.src)
@@ -433,6 +444,8 @@ def test_random_property_no_missing_no_over():
                 port = rnd.choice([rnd.randint(1, 65535), 443, 53, 22, 3306])
             fz = rnd.choice([""] + sorted(scope.from_zones or zones))
             tz = rnd.choice([""] + sorted(scope.to_zones or zones))
+            if vendor == "ngf":
+                fz = tz = ""  # NGF 프로젝트는 로그 존 열을 받지 않는다
             app = rnd.choice(sorted(apps)) if apps else rnd.choice(["", "ssl", "dns", "zzz"])
             f = Flow(fz, tz, rnd.randint(*s), rnd.randint(*d), proto, port, app)
             assert out_of_scope_reason(f, scope) is None

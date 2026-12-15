@@ -13,6 +13,25 @@ from ..exceptions import FirewallAuthenticationError
 # SSL 인증서 경고 비활성화: 자체 서명된 인증서를 사용하는 방화벽 장비와의 통신을 위함입니다.
 requests.packages.urllib3.disable_warnings()
 
+# NGF 객체 존 번호 → 이름 (존은 정책이 아니라 src/dst 멤버 객체의 속성)
+ZONE_NAMES = {1: "INT", 2: "EXT", 3: "DMZ", 5: "ANY"}
+
+
+def zone_names(members) -> str:
+    """정책 src/dst 멤버의 zone 번호를 이름으로 바꿔 중복 없이 처음 나온 순서로 ','로 잇는다."""
+    out: list[str] = []
+    for m in members or []:
+        if not isinstance(m, dict) or m.get("zone") in (None, ""):
+            continue
+        z = m["zone"]
+        try:
+            name = ZONE_NAMES.get(int(z), str(z))
+        except (TypeError, ValueError):
+            name = str(z)
+        if name not in out:
+            out.append(name)
+    return ",".join(out)
+
 class NGFClient:
     """
     SECUI NGF REST API 연동 클라이언트입니다.
@@ -181,6 +200,8 @@ class NGFClient:
                     "action": "allow" if rule.get("action") == 1 else "deny",
                     # 멤버 리스트에서 'name' 속성만 추출하여 합침
                     "source": self.list_to_string([src.get("name") for src in rule.get("src", [])] or "any"),
+                    "from_zone": zone_names(rule.get("src")),
+                    "to_zone": zone_names(rule.get("dst")),
                     "user": self.list_to_string([list(user.values())[0] for user in rule.get("user", [])] or "any"),
                     "destination": self.list_to_string([dst.get("name") for dst in rule.get("dst", [])] or "any"),
                     "service": self.list_to_string([srv.get("name") for srv in rule.get("srv", [])] or "any"),
