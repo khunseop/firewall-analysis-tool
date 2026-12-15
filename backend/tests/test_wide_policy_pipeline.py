@@ -60,6 +60,21 @@ def test_pipeline_end_to_end_numbers():
     assert xlsx[:2] == b"PK"
 
 
+def test_pipeline_ngf_adds_zones_description_and_summary():
+    from dataclasses import replace
+    scope = replace(SCOPE_FIXTURE, from_zone="INT", to_zone="EXT")
+    result, _ = run_pipeline(DEDUP_FIXTURE, scope, DEFAULT_SERVICE_GROUPS, Limits(), "", "ngf")
+    c = result["candidates"][0]
+    assert (c["from_zone"], c["to_zone"]) == ("INT", "EXT")
+    assert c["description"].startswith("분석정책 / 기준정책: r1")
+    assert result["ngf"] == {"group_count": 0, "zone_missing": False, "service_over": []}
+
+
+def test_pipeline_paloalto_has_no_ngf_summary():
+    result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    assert "ngf" not in result
+
+
 def test_pipeline_summary_and_shapes():
     result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
     s = result["summary"]

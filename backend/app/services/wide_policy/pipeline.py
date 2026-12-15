@@ -1,7 +1,8 @@
 """와이드 정책 분석 전체 실행: 범위 판정 → 후보 생성 → 검증 → 내보내기."""
 
 from app.services.wide_policy.builder import build_candidates, group_key
-from app.services.wide_policy.export import build_excel, paste_rows, paste_text
+from app.services.wide_policy.export import _description, build_excel, paste_rows, paste_text
+from app.services.wide_policy.ngf_batch import ngf_summary
 from app.services.wide_policy.scope import out_of_scope_reason
 from app.services.wide_policy.types import DedupResult, Flow, Limits, PolicyScope
 from app.services.wide_policy.verify import verify
@@ -60,7 +61,9 @@ def run_pipeline(
             "zones_checked": zones_present and (scope.from_zones is not None or scope.to_zones is not None),
         },
         "candidates": [
-            {**c.to_dict(), "key": group_key(c.group, c.from_zone, c.to_zone)} for c in candidates
+            {**c.to_dict(), "key": group_key(c.group, c.from_zone, c.to_zone),
+             "description": _description(c, log_period)}
+            for c in candidates
         ],
         "verify": {
             "missing_count": len(vr.missing),
@@ -72,4 +75,6 @@ def run_pipeline(
         ],
         "paste_text": paste_text(rows),
     }
+    if (vendor or "").lower() == "ngf":
+        result["ngf"] = ngf_summary(result["candidates"])
     return result, xlsx
