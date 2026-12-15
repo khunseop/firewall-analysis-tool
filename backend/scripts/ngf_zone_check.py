@@ -6,8 +6,10 @@ NGF는 존이 정책이 아니라 객체 속성이라 FAT가 존을 수집하지
 경우를 출력한다. 예상 값: 1=INT, 2=EXT, 3=DMZ, 5=ANY.
 
 실행 (프로젝트 루트에서):
-    # 등록된 장비로 (DB의 접속 정보 사용)
-    python backend/scripts/ngf_zone_check.py --device-id 3
+    # 등록된 NGF 장비 목록 보기
+    python backend/scripts/ngf_zone_check.py --list
+    # 등록된 장비로 (DB의 접속 정보 사용, 장비 이름·IP·ID 중 아무거나)
+    python backend/scripts/ngf_zone_check.py --device <장비이름|IP|ID>
     # 직접 지정 (secret은 생략하면 입력 프롬프트)
     python backend/scripts/ngf_zone_check.py --host 10.0.0.1 --client-id myid
     # 옵션: --rule <fw_rule_id> 한 정책만 / --dump 3 원본 JSON 앞 3개 출력 / --json out.json 전체 응답 저장
@@ -27,19 +29,26 @@ from app.services.firewall.vendors.ngf import NGFClient
 ZONE_NAMES = {1: "INT", 2: "EXT", 3: "DMZ", 5: "ANY"}
 
 
-async def _device_credentials(device_id: int) -> tuple[str, str, str]:
-    from sqlalchemy import select
-    from app.core.security import decrypt
+async def _ngf_devices() -> list:
+    from sqlalchemy import func, select
     from app.db.session import SessionLocal
     from app.models import Device
 
     async with SessionLocal() as db:
-        device = (await db.execute(select(Device).where(Device.id == device_id))).scalar_one_or_none()
-    if device is None:
-        sys.exit(f"장비 {device_id} 없음")
-    if (device.vendor or "").lower() != "ngf":
-        sys.exit(f"장비 {device_id}({device.name})는 NGF가 아님: {device.vendor}")
-    return device.ip_address, device.username, decrypt(device.password)
+        rows = await db.execute(select(Device).where(func.lower(Device.vendor) == "ngf").order_by(Device.name))
+        return list(rows.scalars())
+
+
+def _device_credentials(key: str) -> tuple[str, str, str]:
+    from app.core.security import decrypt
+
+    devices = asyncio.run(_ngf_devices())
+    hit = [d for d in devices if key in (str(d.id), d.name, d.ip_address)]
+    if not hit:
+        sys.exit(f"NGF 장비 '{key}' 없음. --list 로 목록 확인")
+    d = hit[0]
+    print(f"장비: {d.name} ({d.ip_address})")
+    return d.ip_address, d.username, decrypt(d.password)
 
 
 def _zone_label(v) -> str:
@@ -51,7 +60,8 @@ def _zone_label(v) -> str:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--device-id", type=int)
+    p.add_argument("--list", action="store_true", help="등록된 NGF 장비 목록")
+    p.add_argument("--device", help="등록된 NGF 장비의 이름·IP·ID")
     p.add_argument("--host")
     p.add_argument("--client-id")
     p.add_argument("--secret", help="생략하면 NGF_SECRET 환경변수 또는 입력 프롬프트")
@@ -60,13 +70,17 @@ def main() -> None:
     p.add_argument("--json", help="전체 응답 JSON 저장 경로")
     a = p.parse_args()
 
-    if a.device_id:
-        host, cid, secret = asyncio.run(_device_credentials(a.device_id))
+    if a.list:
+        for d in asyncio.run(_ngf_devices()):
+            print(f"{d.id}\t{d.name}\t{d.ip_address}")
+        return
+    if a.device:
+        host, cid, secret = _device_credentials(a.device)
     elif a.host and a.client_id:
         host, cid = a.host, a.client_id
         secret = a.secret or os.environ.get("NGF_SECRET") or getpass.getpass("API Client Secret: ")
     else:
-        p.error("--device-id 또는 --host/--client-id 필요")
+        p.error("--list, --device 또는 --host/--client-id 필요")
 
     client = NGFClient(host, cid, secret)
     with client.session():
