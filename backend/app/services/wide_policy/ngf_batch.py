@@ -146,7 +146,7 @@ def build_group_xlsx(cands: list[dict]) -> bytes:
             desc = f"{r.name} {label}"[:GROUP_DESC_MAX]
             for m in members:
                 t = object_type(m)
-                _append(ws, [zone, group, desc, t, f"{m}_{ZONE_INITIAL.get(zone, '')}{t}", None, m, None, None, None])
+                _append(ws, [zone, group, desc, t, f"{m.replace('/', '_')}_{ZONE_INITIAL.get(zone, '')}{t}", None, m, None, None, None])
                 count += 1
     if count == 0:
         raise ValueError("그룹객체가 필요한 정책이 없습니다.")
@@ -206,6 +206,7 @@ def build_policy_xlsx(cands: list[dict]) -> bytes:
                     put(side, "IP, Domain", items[i])
             if i < len(r.services):
                 proto, port = _service(r.services[i])
+                put("Service", "Service OBJ Name", r.services[i].replace("/", "_"))
                 put("Service", "Protocol", proto)
                 put("Service", "Service Port", port)
             _append(ws, row)

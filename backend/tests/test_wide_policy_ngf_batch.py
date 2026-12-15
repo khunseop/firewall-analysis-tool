@@ -62,7 +62,7 @@ def test_group_xlsx_rows():
     body = rows[1:]
     assert len(body) == 61
     assert body[0][:7] == [1, "B_SRC", "B 출발지", "H", "10.0.0.1_IH", None, "10.0.0.1"]
-    assert body[-1][3:7] == ["N", "10.9.0.0/24_IN", None, "10.9.0.0/24"]
+    assert body[-1][3:7] == ["N", "10.9.0.0_24_IN", None, "10.9.0.0/24"]
     assert all(r[0] == 1 and r[1] == "B_SRC" for r in body)
 
 
@@ -92,11 +92,13 @@ def test_policy_xlsx_header_merges_and_rows():
     assert first[col[("From", "IP, Domain")]] == "10.1.1.1"
     assert first[col[("To", "Zone")]] == 2 and first[col[("To", "Type(H/N/D)")]] == "N"
     assert first[col[("Service", "Protocol")]] == "TCP" and first[col[("Service", "Service Port")]] == "443"
+    assert first[col[("Service", "Service OBJ Name")]] == "tcp_443"
     second = p1[1]
     assert second[col[("Rule Name", None)]] is None
     assert second[col[("From", "Type(H/N/D)")]] == "N" and second[col[("From", "IP, Domain")]] == "10.1.1.2-10.1.1.9"
     assert second[col[("To", "Zone")]] is None and second[col[("To", "IP, Domain")]] is None
     assert second[col[("Service", "Protocol")]] == "UDP" and second[col[("Service", "Service Port")]] == "1024-65535"
+    assert second[col[("Service", "Service OBJ Name")]] == "udp_1024-65535"
     g = p2[0]
     assert g[col[("From", "Group OBJ Name")]] == "P2_SRC" and g[col[("From", "IP, Domain")]] is None
     assert g[col[("From", "Zone")]] == 3 and g[col[("To", "Zone")]] == 5
