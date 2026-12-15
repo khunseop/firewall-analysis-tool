@@ -61,6 +61,11 @@ def object_type(literal: str) -> str:
     return "N" if ("/" in literal or "-" in literal) else "H"
 
 
+def member_name(literal: str, zone: Optional[int]) -> str:
+    """장비 자동 생성 규칙을 흉내 낸 객체 이름: <IP(/는 _)>_<존 머리글자><H|N>."""
+    return f"{literal.replace('/', '_')}_{ZONE_INITIAL.get(zone, '')}{object_type(literal)}"
+
+
 def _group_name(base: str, suffix: str, used: set[str]) -> str:
     n = 1
     while True:
@@ -146,7 +151,7 @@ def build_group_xlsx(cands: list[dict]) -> bytes:
             desc = f"{r.name} {label}"[:GROUP_DESC_MAX]
             for m in members:
                 t = object_type(m)
-                _append(ws, [zone, group, desc, t, f"{m.replace('/', '_')}_{ZONE_INITIAL.get(zone, '')}{t}", None, m, None, None, None])
+                _append(ws, [zone, group, desc, t, member_name(m, zone), None, m, None, None, None])
                 count += 1
     if count == 0:
         raise ValueError("그룹객체가 필요한 정책이 없습니다.")
@@ -174,7 +179,9 @@ def _write_policy_header(ws) -> None:
         col = end + 1
 
 
-def build_policy_xlsx(cands: list[dict]) -> bytes:
+def build_policy_xlsx(cands: list[dict], inline_groups: bool = False) -> bytes:
+    """inline_groups=True면 그룹 배치파일 없이 쓰는 버전: 그룹 쪽은 행마다 같은 그룹 이름과
+    멤버 객체(타입·이름·IP)를 적어 정책 등록 때 그룹까지 만들게 한다."""
     rules = plan(cands)
     _require_zones(rules)
     idx = {key: i for i, key in enumerate(POLICY_COLUMNS)}
@@ -182,8 +189,8 @@ def build_policy_xlsx(cands: list[dict]) -> bytes:
     ws = wb.active
     _write_policy_header(ws)
     for r in rules:
-        src = [] if r.src_group else r.sources
-        dst = [] if r.dst_group else r.destinations
+        src = [] if r.src_group and not inline_groups else r.sources
+        dst = [] if r.dst_group and not inline_groups else r.destinations
         for i in range(max(len(src), len(dst), len(r.services), 1)):
             row: list = [None] * len(POLICY_COLUMNS)
 
@@ -197,7 +204,14 @@ def build_policy_xlsx(cands: list[dict]) -> bytes:
                 for k, v in POLICY_FIXED.items():
                     put(k, None, v)
             for side, zone, group, items in (("From", r.src_zone, r.src_group, src), ("To", r.dst_zone, r.dst_group, dst)):
-                if i == 0 and group:
+                if group and inline_groups:
+                    if i < len(items):
+                        put(side, "Zone", zone)
+                        put(side, "Group OBJ Name", group)
+                        put(side, "Type(H/N/D)", object_type(items[i]))
+                        put(side, "Host, Network, Domain OBJ Name", member_name(items[i], zone))
+                        put(side, "IP, Domain", items[i])
+                elif i == 0 and group:
                     put(side, "Zone", zone)
                     put(side, "Group OBJ Name", group)
                 elif i < len(items):
@@ -206,7 +220,7 @@ def build_policy_xlsx(cands: list[dict]) -> bytes:
                     put(side, "IP, Domain", items[i])
             if i < len(r.services):
                 proto, port = _service(r.services[i])
-                put("Service", "Service OBJ Name", r.services[i].replace("/", "_"))
+                put("Service", "Service OBJ Name", f"{proto}_{port}")
                 put("Service", "Protocol", proto)
                 put("Service", "Service Port", port)
             _append(ws, row)

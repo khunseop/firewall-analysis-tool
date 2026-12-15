@@ -423,11 +423,13 @@ async def _ngf_candidates(db: AsyncSession, project_id: int):
 
 
 @router.get("/projects/{project_id}/download/ngf-policies")
-async def download_ngf_policies(project_id: int, db: AsyncSession = Depends(get_db)):
+async def download_ngf_policies(project_id: int, db: AsyncSession = Depends(get_db), inline_groups: bool = False):
+    """inline_groups=true: 그룹 배치파일 없이 정책 배치파일 안에 그룹 멤버까지 적은 버전."""
     project, cands, _ = await _ngf_candidates(db, project_id)
+    suffix = "_그룹포함" if inline_groups else ""
     return Response(
-        content=build_policy_xlsx(cands), media_type=_XLSX,
-        headers={"Content-Disposition": _content_disposition(f"{project.name}_NGF_정책.xlsx")},
+        content=build_policy_xlsx(cands, inline_groups=inline_groups), media_type=_XLSX,
+        headers={"Content-Disposition": _content_disposition(f"{project.name}_NGF_정책{suffix}.xlsx")},
     )
 
 

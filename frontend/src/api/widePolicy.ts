@@ -173,6 +173,10 @@ export const downloadWidePolicyResult = (id: number): Promise<void> =>
 export const downloadNgfPolicyBatch = (id: number): Promise<void> =>
   downloadBlob(`/api/v1${base(id)}/download/ngf-policies`, 'NGF_정책.xlsx')
 
+/** 그룹 배치파일 없이 정책 배치파일 안에 그룹 멤버까지 적은 버전 */
+export const downloadNgfPolicyBatchInlineGroups = (id: number): Promise<void> =>
+  downloadBlob(`/api/v1${base(id)}/download/ngf-policies?inline_groups=true`, 'NGF_정책_그룹포함.xlsx')
+
 export const downloadNgfGroupBatch = (id: number): Promise<void> =>
   downloadBlob(`/api/v1${base(id)}/download/ngf-groups`, 'NGF_그룹.xlsx')
 

@@ -449,9 +449,12 @@ def test_ngf_downloads_policy_and_group_batch():
 
     async def scenario(db):
         await _ngf_project(db, _ngf_result(src=big))
-        return await ep.download_ngf_policies(9, db), await ep.download_ngf_groups(9, db)
+        return (await ep.download_ngf_policies(9, db), await ep.download_ngf_groups(9, db),
+                await ep.download_ngf_policies(9, db, inline_groups=True))
 
-    pol, grp = _run(scenario)
+    pol, grp, inline = _run(scenario)
+    assert inline.body[:2] == b"PK"
+    assert quote("엔지에프_NGF_정책_그룹포함.xlsx", safe="") in inline.headers["content-disposition"]
     assert pol.body[:2] == b"PK" and grp.body[:2] == b"PK"
     assert quote("엔지에프_NGF_정책.xlsx", safe="") in pol.headers["content-disposition"]
     assert quote("엔지에프_NGF_그룹.xlsx", safe="") in grp.headers["content-disposition"]

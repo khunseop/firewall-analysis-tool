@@ -92,13 +92,13 @@ def test_policy_xlsx_header_merges_and_rows():
     assert first[col[("From", "IP, Domain")]] == "10.1.1.1"
     assert first[col[("To", "Zone")]] == 2 and first[col[("To", "Type(H/N/D)")]] == "N"
     assert first[col[("Service", "Protocol")]] == "TCP" and first[col[("Service", "Service Port")]] == "443"
-    assert first[col[("Service", "Service OBJ Name")]] == "tcp_443"
+    assert first[col[("Service", "Service OBJ Name")]] == "TCP_443"
     second = p1[1]
     assert second[col[("Rule Name", None)]] is None
     assert second[col[("From", "Type(H/N/D)")]] == "N" and second[col[("From", "IP, Domain")]] == "10.1.1.2-10.1.1.9"
     assert second[col[("To", "Zone")]] is None and second[col[("To", "IP, Domain")]] is None
     assert second[col[("Service", "Protocol")]] == "UDP" and second[col[("Service", "Service Port")]] == "1024-65535"
-    assert second[col[("Service", "Service OBJ Name")]] == "udp_1024-65535"
+    assert second[col[("Service", "Service OBJ Name")]] == "UDP_1024-65535"
     g = p2[0]
     assert g[col[("From", "Group OBJ Name")]] == "P2_SRC" and g[col[("From", "IP, Domain")]] is None
     assert g[col[("From", "Zone")]] == 3 and g[col[("To", "Zone")]] == 5
@@ -124,3 +124,27 @@ def _header_pairs(top, sub):
 def test_formula_like_text_stays_text():
     ws, rows = _rows(build_policy_xlsx([_cand(name="=HYPERLINK(1)", desc="=1+1")]))
     assert rows[2][2] == "=HYPERLINK(1)" and ws.cell(3, 3).data_type == "s"
+
+
+def test_policy_xlsx_inline_groups_repeat_group_name_with_members():
+    cands = [_cand(name="G", src=_ips(60) + ["10.9.0.0/24"], dst=["30.1.1.1"], fz="INT", tz="EXT")]
+    ws, rows = _rows(build_policy_xlsx(cands, inline_groups=True))
+    col = {k: i for i, k in enumerate(_header_pairs(rows[0], rows[1]))}
+    body = rows[2:]
+    assert len(body) == 61 and all(r[0] == 1 for r in body)
+    assert all(r[col[("From", "Group OBJ Name")]] == "G_SRC" for r in body)
+    assert all(r[col[("From", "Zone")]] == 1 for r in body)
+    first, last = body[0], body[-1]
+    assert [first[col[("From", k)]] for k in ("Type(H/N/D)", "Host, Network, Domain OBJ Name", "IP, Domain")] == [
+        "H", "10.0.0.1_IH", "10.0.0.1"]
+    assert [last[col[("From", k)]] for k in ("Type(H/N/D)", "Host, Network, Domain OBJ Name", "IP, Domain")] == [
+        "N", "10.9.0.0_24_IN", "10.9.0.0/24"]
+    # 그룹이 아닌 목적지는 기존처럼 IP만, 이름은 비움
+    assert first[col[("To", "IP, Domain")]] == "30.1.1.1" and first[col[("To", "Host, Network, Domain OBJ Name")]] is None
+    assert last[col[("To", "IP, Domain")]] is None
+
+
+def test_policy_xlsx_default_keeps_group_name_only_once():
+    cands = [_cand(name="G", src=_ips(61))]
+    _, rows = _rows(build_policy_xlsx(cands))
+    assert len(rows[2:]) == 1

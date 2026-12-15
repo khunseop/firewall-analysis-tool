@@ -6,6 +6,7 @@ import { copyText } from '@/lib/clipboard'
 import {
   downloadNgfGroupBatch,
   downloadNgfPolicyBatch,
+  downloadNgfPolicyBatchInlineGroups,
   downloadWidePolicyResult,
   type WidePolicyResult,
 } from '@/api/widePolicy'
@@ -108,6 +109,16 @@ export function ResultStep({ projectId, result }: { projectId: number; result: W
             >
               {icon('ngf-group')} NGF 그룹 배치파일
             </Button>
+            {ngf.group_count > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => download('ngf-inline', downloadNgfPolicyBatchInlineGroups)}
+                disabled={!!downloading || ngf.zone_missing || over.length > 0}
+              >
+                {icon('ngf-inline')} NGF 정책 배치파일(그룹 포함)
+              </Button>
+            )}
           </>
         )}
         {over.length > 0 && <span className="text-xs text-status-danger">과허용 검증 실패 — 복사할 수 없습니다</span>}
@@ -118,7 +129,7 @@ export function ResultStep({ projectId, result }: { projectId: number; result: W
             <p className="text-status-danger">기준정책 존이 비어 있어 NGF 배치파일을 받을 수 없습니다. 장비를 다시 동기화한 뒤 분석을 다시 실행하세요.</p>
           ) : (
             <p>
-              NGF: 그룹 배치파일을 먼저 올린 뒤 정책 배치파일을 올리세요.{' '}
+              NGF: 그룹 배치파일을 먼저 올린 뒤 정책 배치파일을 올리세요. '그룹 포함'은 그룹 배치파일 없이 정책 배치파일 한 번으로 그룹까지 만들 때 씁니다.{' '}
               {ngf.group_count > 0 ? `그룹객체 ${ngf.group_count}개 (출발지·목적지가 60개를 넘는 쪽)` : '그룹객체가 필요한 정책이 없습니다 (모두 60개 이하).'}
             </p>
           )}
