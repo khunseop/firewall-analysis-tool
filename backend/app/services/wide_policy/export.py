@@ -12,7 +12,6 @@ PASTE_HEADER = [
     "정책명", "액션", "비활성화", "출발지존", "출발지", "사용자", "목적지존", "목적지",
     "서비스", "애플리케이션", "설명", "log_end", "log_setting",
 ]
-CHUNK = 500
 MAX_SHEET_ROWS = 1_048_000
 
 
@@ -27,22 +26,24 @@ def _stage(prefix: int) -> str:
 
 
 def paste_rows(candidates: list[Candidate], scope: PolicyScope, log_period: str) -> list[list[str]]:
+    """정책마다 첫 행에 정책 정보를 쓰고, 출발지·목적지·서비스·애플리케이션은 한 행에 하나씩 쓴다.
+
+    한 칸에 값이 몰려 엑셀에서 잘리거나 빠지는 일을 막는다. 둘째 행부터는 정책명이 비어 있어
+    편집모드 붙여넣기가 앞 정책에 이어 붙인다.
+    """
     rows: list[list[str]] = []
     for c in candidates:
-        def chunks(values: list[str]) -> list[str]:
-            return [",".join(values[i:i + CHUNK]) for i in range(0, len(values), CHUNK)] or [""]
-
-        src, dst, svc = chunks(c.sources), chunks(c.destinations), chunks(c.services)
-        for i in range(max(len(src), len(dst), len(svc))):
-            pick = lambda ch: ch[i] if i < len(ch) else ""  # noqa: E731
+        src, dst, svc, app = c.sources, c.destinations, c.services, c.applications
+        for i in range(max(len(src), len(dst), len(svc), len(app), 1)):
+            pick = lambda vs: vs[i] if i < len(vs) else ""  # noqa: E731
             if i == 0:
                 rows.append([
                     c.name, "allow", "", c.from_zone, pick(src), scope.user, c.to_zone,
-                    pick(dst), pick(svc), ",".join(c.applications), _description(c, log_period),
+                    pick(dst), pick(svc), pick(app), _description(c, log_period),
                     "yes", scope.log_setting,
                 ])
             else:
-                rows.append(["", "", "", "", pick(src), "", "", pick(dst), pick(svc), "", "", "", ""])
+                rows.append(["", "", "", "", pick(src), "", "", pick(dst), pick(svc), pick(app), "", "", ""])
     return rows
 
 

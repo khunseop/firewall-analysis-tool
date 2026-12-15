@@ -33,7 +33,7 @@ from app.services.wide_policy.types import ColumnMapping, Limits
 router = APIRouter()
 
 MODULE_TYPE = "wide_policy_replacement"
-MAX_CSV_BYTES = 200 * 1024 * 1024
+MAX_CSV_BYTES = 300 * 1024 * 1024
 _CHUNK = 1024 * 1024
 _HEAD_BYTES = 64 * 1024
 _POLICY_SEARCH_LIMIT = 50
@@ -123,7 +123,7 @@ def _trim_partial_line(head: bytes) -> bytes:
 
 
 def _preview_head(head: bytes, complete: bool) -> tuple[list[str], list[list[str]]]:
-    """파일 앞부분만으로 헤더·미리보기 행을 읽는다 (200MB 전체를 디코딩하지 않도록)."""
+    """파일 앞부분만으로 헤더·미리보기 행을 읽는다 (300MB 전체를 디코딩하지 않도록)."""
     return preview(head if complete else _trim_partial_line(head))
 
 
@@ -235,7 +235,7 @@ async def set_target(project_id: int, body: TargetIn, db: AsyncSession = Depends
 
 @router.post("/projects/{project_id}/csv")
 async def upload_csv(project_id: int, file: UploadFile = File(...), db: AsyncSession = Depends(get_db)):
-    """로그 CSV 저장(200MB까지). 중복 제거 캐시와 이전 결과를 지운다."""
+    """로그 CSV 저장(300MB까지). 중복 제거 캐시와 이전 결과를 지운다."""
     project = await _get_project(db, project_id)
     await _ensure_not_running(db, project_id)
     buf = bytearray()
@@ -245,7 +245,7 @@ async def upload_csv(project_id: int, file: UploadFile = File(...), db: AsyncSes
             break
         buf += chunk
         if len(buf) > MAX_CSV_BYTES:
-            raise HTTPException(status_code=413, detail="200MB 이하 파일만 올릴 수 있습니다.")
+            raise HTTPException(status_code=413, detail="300MB 이하 파일만 올릴 수 있습니다.")
     if not buf:
         raise HTTPException(status_code=422, detail="비어 있는 파일입니다.")
     data = bytes(buf)

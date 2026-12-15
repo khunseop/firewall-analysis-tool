@@ -190,11 +190,15 @@ def test_csv_upload_returns_header_rows_guess_and_clears_cache_and_results():
     assert slots == {(1, "input_csv")}
 
 
+def test_csv_limit_is_300mb():
+    assert ep.MAX_CSV_BYTES == 300 * 1024 * 1024
+
+
 def test_csv_over_limit_is_413(monkeypatch):
     monkeypatch.setattr(ep, "MAX_CSV_BYTES", 10)
     monkeypatch.setattr(ep, "_CHUNK", 4)
     exc = _run(_http_error(lambda db: ep.upload_csv(1, _upload(CSV), db)))
-    assert exc.status_code == 413 and exc.detail == "200MB 이하 파일만 올릴 수 있습니다."
+    assert exc.status_code == 413 and exc.detail == "300MB 이하 파일만 올릴 수 있습니다."
 
 
 def test_empty_or_headerless_csv_is_422():

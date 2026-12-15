@@ -43,35 +43,38 @@ def test_header_matches_edit_mode_parser():
 def test_first_row_columns():
     r = paste_rows([C1], SCOPE, "")[0]
     assert r == [
-        "분석_웹_1", "allow", "", "in", "10.0.0.1,10.0.0.2", "any", "out", "20.0.0.1",
-        "tcp/80,tcp/443", "web-browsing,ssl", "분석정책 / 기준정책: Wide_Rule_A / 서비스: 웹 / 통신 7건",
+        "분석_웹_1", "allow", "", "in", "10.0.0.1", "any", "out", "20.0.0.1",
+        "tcp/80", "web-browsing", "분석정책 / 기준정책: Wide_Rule_A / 서비스: 웹 / 통신 7건",
         "yes", "default",
     ]
 
 
 def test_paste_text_no_trailing_newline():
     t = paste_text(paste_rows([C1], SCOPE, ""))
-    assert not t.endswith("\n") and len(t.split("\n")) == 2
+    assert not t.endswith("\n") and len(t.split("\n")) == 3  # 헤더 + 객체 2행
 
 
-def test_long_source_list_split_into_continuation_rows():
-    c = replace(C1, sources=[f"10.0.{i // 256}.{i % 256}" for i in range(1200)])
+def test_one_object_per_row():
+    c = replace(C1, sources=["10.0.0.1", "10.0.0.2", "10.0.0.3"], destinations=["20.0.0.1"],
+                services=["tcp/80", "tcp/443"], applications=["ssl", "web-browsing"])
     rows = paste_rows([c], SCOPE, "")
     assert [r[0] for r in rows] == [c.name, "", ""]
-    assert all(len(r[4]) < 32767 for r in rows)
-    assert sum(len(r[4].split(",")) for r in rows) == 1200
-
-
-def test_continuation_rows_only_fill_src_dst_service():
-    c = replace(C1, services=[f"tcp/{i}" for i in range(1, 1202)])
-    rows = paste_rows([c], SCOPE, "")
-    assert [r[0] for r in rows] == [c.name, "", ""]
-    assert sum(len(r[8].split(",")) for r in rows) == 1201
+    assert [r[4] for r in rows] == ["10.0.0.1", "10.0.0.2", "10.0.0.3"]
+    assert [r[7] for r in rows] == ["20.0.0.1", "", ""]
+    assert [r[8] for r in rows] == ["tcp/80", "tcp/443", ""]
+    assert [r[9] for r in rows] == ["ssl", "web-browsing", ""]
     for r in rows[1:]:
         assert len(r) == 13
-        for i in (0, 1, 2, 3, 5, 6, 9, 10, 11, 12):
+        for i in (0, 1, 2, 3, 5, 6, 10, 11, 12):
             assert r[i] == ""
-        assert r[4] == "" and r[7] == ""  # 출발지·목적지는 500개 이하라 첫 행에만
+    assert all("," not in r[i] for r in rows for i in (4, 7, 8, 9))
+
+
+def test_long_source_list_has_row_per_object():
+    c = replace(C1, sources=[f"10.0.{i // 256}.{i % 256}" for i in range(1200)])
+    rows = paste_rows([c], SCOPE, "")
+    assert len(rows) == 1200 and rows[0][0] == c.name
+    assert [r[4] for r in rows] == c.sources
 
 
 def test_description_includes_base_policy_service_period_count():

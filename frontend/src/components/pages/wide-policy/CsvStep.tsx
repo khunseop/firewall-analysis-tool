@@ -69,7 +69,7 @@ export function CsvStep({
             {csv.filename} <span className="text-xs text-ds-on-surface-variant">({formatSize(csv.size)})</span>
           </span>
         ) : (
-          <span className="text-xs text-ds-on-surface-variant">200MB까지 올릴 수 있습니다.</span>
+          <span className="text-xs text-ds-on-surface-variant">300MB까지 올릴 수 있습니다.</span>
         )}
       </div>
 
