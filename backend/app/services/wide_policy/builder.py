@@ -44,10 +44,10 @@ def sanitize_rule_name(name: str) -> str:
 
 
 def policy_base_name(rule_name: str, code: str, reserve: int = 0) -> str:
-    """`Analysis_<룰>_<코드>`. 이름이 길면 룰 부분만 잘라 코드와 뒤 접미사(reserve자)가 남게 한다."""
-    head, tail = "Analysis_", f"_{code}"
-    room = max(MAX_NAME_LEN - len(head) - len(tail) - reserve, 1)
-    return f"{head}{sanitize_rule_name(rule_name)[:room]}{tail}"
+    """`<룰>_Analysis_<코드>`. 이름이 길면 룰 부분만 잘라 코드와 뒤 접미사(reserve자)가 남게 한다."""
+    tail = f"_Analysis_{code}"
+    room = max(MAX_NAME_LEN - len(tail) - reserve, 1)
+    return f"{sanitize_rule_name(rule_name)[:room]}{tail}"
 
 
 def _proto_order(proto: str) -> tuple[int, str]:

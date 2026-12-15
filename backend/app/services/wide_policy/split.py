@@ -1,7 +1,7 @@
 """묶음 하나를 객체 한도에 맞게 축약·분할한다 (spec §9.1).
 
 단계: 단일 IP(prefix 32) → /24 → (auto_widen이면) /23 … /16. 단계마다 출발지 /24 덩어리를 IP 순서로
-탐욕적으로 담아 정책 1개에서 최대 max_split개까지 나눠 보고, 처음 맞는 단계에서 멈춘다.
+탐욕적으로 담아 필요한 정책 수(최대 max_split)를 구하고, 정책 수가 가장 적은 단계를 고른다(같으면 좁은 단계).
 끝까지 안 맞으면 마지막 단계 결과를 max_split개로 거의 고르게 나누고 한도 초과를 표시한다.
 같은 /24 출발지는 항상 같은 정책에 들어가고, 각 정책의 주소는 그 정책 통신에서만 만든다.
 """
@@ -158,10 +158,17 @@ def plan_bucket(flows: list[Flow], scope: PolicyScope, limits: Limits) -> list[P
     if not units:
         return []
     levels = [SINGLE_IP, 24] + (WIDEN_PREFIXES if limits.auto_widen else [])
+    # 정책 수가 가장 적은 단계를 고르고, 같으면 더 좁은(앞) 단계를 쓴다. 1개로 맞으면 더 볼 필요 없다.
+    best: Optional[tuple[int, list[list[_Unit]]]] = None
     for prefix in levels:
         groups = _greedy(units, scope, limits, prefix)
-        if groups is not None:
-            return [_make_part(g, scope, prefix, limits.max_objects) for g in groups]
+        if groups is not None and (best is None or len(groups) < len(best[1])):
+            best = (prefix, groups)
+            if len(groups) == 1:
+                break
+    if best is not None:
+        prefix, groups = best
+        return [_make_part(g, scope, prefix, limits.max_objects) for g in groups]
     last = levels[-1]
     chunks = _even_chunks(units, min(limits.max_split, len(units)))
     return [_make_part(c, scope, last, limits.max_objects) for c in chunks]

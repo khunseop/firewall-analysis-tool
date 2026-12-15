@@ -76,7 +76,7 @@ MANY_WEB_FLOWS = [
 
 def test_one_candidate_per_group_and_zone_pair():
     c = build_candidates(FLOWS, SCOPE, DEFAULT_SERVICE_GROUPS, Limits())
-    assert [x.name for x in c] == ["Analysis_Wide_Rule_A_Web_1", "Analysis_Wide_Rule_A_Web_2", "Analysis_Wide_Rule_A_DB"]
+    assert [x.name for x in c] == ["Wide_Rule_A_Analysis_Web_1", "Wide_Rule_A_Analysis_Web_2", "Wide_Rule_A_Analysis_DB"]
     assert [(x.from_zone, x.to_zone) for x in c] == [("dmz", "untrust"), ("trust", "untrust"), ("trust", "untrust")]
     assert all(x.base_policy == "Wide_Rule_A" for x in c)
 
@@ -107,8 +107,8 @@ def test_split_candidates_names_and_fields():
     scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="R")
     flows = [_flow(src="10.1.1.1", dst="20.0.0.1", port=443), _flow(src="10.1.2.1", dst="20.0.1.1", port=80),
              _flow(src="10.1.3.1", dst="20.0.2.1", port=443)]
-    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits(max_objects=4))
-    assert [x.name for x in c] == ["Analysis_R_Web_1", "Analysis_R_Web_2"]
+    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits(max_objects=4, auto_widen=False))
+    assert [x.name for x in c] == ["R_Analysis_Web_1", "R_Analysis_Web_2"]
     assert [(x.part, x.parts, x.prefix, x.over_limit, x.widened) for x in c] == [
         (1, 2, 32, False, False), (2, 2, 32, False, False)]
     assert c[0].sources == ["10.1.1.1", "10.1.2.1"] and c[0].destinations == ["20.0.0.1", "20.0.1.1"]
@@ -121,7 +121,7 @@ def test_split_candidates_names_and_fields():
 
 def test_no_split_has_no_suffix_and_single_part():
     c = build_candidates([_flow(port=443)], SCOPE_ANY, DEFAULT_SERVICE_GROUPS, Limits())
-    assert c[0].name == "Analysis_Wide_Rule_A_Web"
+    assert c[0].name == "Wide_Rule_A_Analysis_Web"
     assert (c[0].part, c[0].parts, c[0].prefix, c[0].over_limit) == (1, 1, 32, False)
 
 
@@ -137,9 +137,9 @@ def test_widened_and_over_limit_flags():
 def test_split_long_rule_name_keeps_part_suffix():
     scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="R" * 80)
     flows = [_flow(src="10.1.1.1", dst="20.0.0.1"), _flow(src="10.1.3.1", dst="20.0.2.1")]
-    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits(max_objects=2))
+    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits(max_objects=2, auto_widen=False))
     assert [x.name[-2:] for x in c] == ["_1", "_2"]
-    assert all(len(x.name) <= 63 and "_Web_" in x.name for x in c)
+    assert all(len(x.name) <= 63 and "_Analysis_Web_" in x.name for x in c)
     assert len({x.name for x in c}) == 2
 
 
@@ -149,7 +149,7 @@ def test_long_rule_name_keeps_code_and_part_suffix_unique():
                         from_zones={"a", "b"}, to_zones={"c"})
     flows = [_flow(sz=z, dz="c", src=f"10.1.{i}.1", dst=f"20.0.{i}.1")
              for z in ("a", "b") for i in (1, 3, 5)]
-    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits(max_objects=2))
+    c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits(max_objects=2, auto_widen=False))
     assert len(c) > 2
     assert all(len(x.name) <= 63 and "_Web" in x.name for x in c)
     assert len({x.name for x in c}) == len(c)
@@ -184,29 +184,29 @@ def test_rule_name_sanitized():
     scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="광대역 정책#1")
     for flow in (_flow(port=443), _flow(port=873), _flow(port=40000)):
         name = build_candidates([flow], scope, DEFAULT_SERVICE_GROUPS, Limits())[0].name
-        assert name.startswith("Analysis_")
+        assert "_Analysis_" in name
         assert re.fullmatch(r"[A-Za-z0-9_.-]+", name) and len(name) <= 63
 
 
 def test_name_helpers():
     assert sanitize_rule_name("Wide Rule#A.1-x") == "Wide_Rule-A.1-x"
-    assert policy_base_name("Wide Rule", "Web") == "Analysis_Wide_Rule_Web"
+    assert policy_base_name("Wide Rule", "Web") == "Wide_Rule_Analysis_Web"
 
 
 def test_candidate_name_english_for_tail_groups():
     scope = PolicyScope(src=[FULL], dst=[FULL], app_default=True, rule_name="R")
     flows = [_flow(app="ssl", port=443), _flow(app="x-app", port=873), _flow(app="", port=40000)]
     names = [x.name for x in build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits())]
-    assert names == ["Analysis_R_Web", "Analysis_R_OtherApps", "Analysis_R_RandomPorts"]
+    assert names == ["R_Analysis_Web", "R_Analysis_OtherApps", "R_Analysis_RandomPorts"]
 
 
 def test_name_sanitizes_space_and_middle_dot():
     scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="Wide Rule A")
     c = build_candidates([_flow(port=389)], scope, DEFAULT_SERVICE_GROUPS, Limits())
-    assert c[0].name == "Analysis_Wide_Rule_A_Auth"
+    assert c[0].name == "Wide_Rule_A_Analysis_Auth"
     assert c[0].group == "인증·디렉터리"
     c = build_candidates([_flow(port=873)], scope, DEFAULT_SERVICE_GROUPS, Limits())
-    assert c[0].name == "Analysis_Wide_Rule_A_OtherWellKnown"
+    assert c[0].name == "Wide_Rule_A_Analysis_OtherWellKnown"
 
 
 def test_order_groups_then_other_well_known_other_apps_random():
@@ -271,7 +271,7 @@ def test_name_suffix_for_three_zone_pairs_in_zone_order():
     flows = [_flow(sz="z3"), _flow(sz="z1"), _flow(sz="z2")]
     c = build_candidates(flows, SCOPE_ANY, DEFAULT_SERVICE_GROUPS, Limits())
     assert [(x.name, x.from_zone) for x in c] == [
-        ("Analysis_Wide_Rule_A_Web_1", "z1"), ("Analysis_Wide_Rule_A_Web_2", "z2"), ("Analysis_Wide_Rule_A_Web_3", "z3")]
+        ("Wide_Rule_A_Analysis_Web_1", "z1"), ("Wide_Rule_A_Analysis_Web_2", "z2"), ("Wide_Rule_A_Analysis_Web_3", "z3")]
 
 
 def test_empty_flows_give_no_candidates():
@@ -458,7 +458,7 @@ def test_suffixed_names_never_collide_with_existing_names():
     c = build_candidates(flows, scope, groups, Limits())
     names = [x.name for x in c]
     assert len(set(names)) == len(names) == 3
-    assert names == ["Analysis_R_Web_2", "Analysis_R_Web_3", "Analysis_R_Web_1"]
+    assert names == ["R_Analysis_Web_2", "R_Analysis_Web_3", "R_Analysis_Web_1"]
     v = verify(c, flows, scope)
     assert v.missing == [] and v.over == []
 
@@ -479,7 +479,7 @@ def test_long_rule_name_is_truncated_to_63_chars_and_stays_unique():
     names = [x.name for x in c]
     assert all(len(n) <= 63 for n in names), [len(n) for n in names]
     assert len(set(names)) == len(names) == 14
-    assert names[0].startswith("Analysis_RRR") and names[0].endswith("_1")
+    assert names[0].startswith("RRR") and "_Analysis_Web" in names[0] and names[0].endswith("_1")
     assert any(n.endswith("_12") for n in names)
     v = verify(c, flows, scope)
     assert v.missing == [] and v.over == []
@@ -487,4 +487,4 @@ def test_long_rule_name_is_truncated_to_63_chars_and_stays_unique():
 
 def test_short_names_are_unchanged_by_truncation():
     c = build_candidates([_flow(port=443)], SCOPE_ANY, DEFAULT_SERVICE_GROUPS, Limits())
-    assert c[0].name == "Analysis_Wide_Rule_A_Web"
+    assert c[0].name == "Wide_Rule_A_Analysis_Web"

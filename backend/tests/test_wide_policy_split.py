@@ -59,22 +59,39 @@ def test_small_bucket_stays_single_ips():
     assert sorted(p.flows) == sorted(flows)
 
 
-def test_splits_by_source_before_aggregating():
+def test_prefers_one_wider_policy_over_split_single_ips():
+    # 단일 IP로는 2개로 나뉘지만 /23이면 1개(4객체)에 들어간다 → 정책 수가 적은 /23 1개
     flows = [_flow("10.1.1.1", "20.0.0.1"), _flow("10.1.2.1", "20.0.1.1"), _flow("10.1.3.1", "20.0.2.1")]
     parts = plan_bucket(flows, SCOPE_ANY, Limits(max_objects=4))
+    assert len(parts) == 1 and parts[0].prefix == 23 and not parts[0].over_limit
+
+
+def test_prefers_24_single_policy_over_splitting_single_ips():
+    # 출발지가 띄엄띄엄 600개(/24 5개) → 단일 IP면 나눠야 하지만 /24면 1개 정책
+    flows = [_flow(f"10.1.{1 + i // 120}.{1 + 2 * (i % 120)}", "20.0.0.1") for i in range(600)]
+    parts = plan_bucket(flows, SCOPE_ANY, Limits())
+    assert len(parts) == 1 and parts[0].prefix == 24
+
+
+def test_splits_single_ips_when_wider_does_not_help():
+    # 멀리 떨어진 IP라 넓혀도 객체 수가 줄지 않음 → 같은 정책 수면 가장 좁은 단일 IP로 나눈다
+    flows = [_flow("10.1.0.1", "20.1.0.1"), _flow("10.50.0.1", "20.50.0.1"), _flow("10.99.0.1", "20.99.0.1")]
+    parts = plan_bucket(flows, SCOPE_ANY, Limits(max_objects=4))
     assert [p.prefix for p in parts] == [32, 32]
-    assert [p.over_limit for p in parts] == [False, False]
-    assert parts[0].sources == [(ip("10.1.1.1"),) * 2, (ip("10.1.2.1"),) * 2]
-    assert parts[0].destinations == [(ip("20.0.0.1"),) * 2, (ip("20.0.1.1"),) * 2]
-    assert parts[1].sources == [(ip("10.1.3.1"),) * 2]
-    assert parts[1].destinations == [(ip("20.0.2.1"),) * 2]
     assert parts[0].flows == flows[:2] and parts[1].flows == flows[2:]
+    assert parts[1].destinations == [(ip("20.99.0.1"),) * 2]
+
+
+def test_no_widen_when_disabled_still_prefers_fewer_parts():
+    flows = [_flow("10.1.1.1", "20.0.0.1"), _flow("10.1.2.1", "20.0.1.1"), _flow("10.1.3.1", "20.0.2.1")]
+    parts = plan_bucket(flows, SCOPE_ANY, Limits(max_objects=4, auto_widen=False))
+    assert all(p.prefix in (32, 24) for p in parts)
 
 
 def test_same_source_24_stays_in_one_part():
     # 10.1.1.x 두 개는 한 덩어리 — 한도 3이면 (2+1)로 한 Part, 다음 /24는 다른 Part
     flows = [_flow("10.1.1.1", "20.0.0.1"), _flow("10.1.1.200", "20.0.0.1"), _flow("10.1.2.1", "20.0.9.1")]
-    parts = plan_bucket(flows, SCOPE_ANY, Limits(max_objects=3))
+    parts = plan_bucket(flows, SCOPE_ANY, Limits(max_objects=3, auto_widen=False))
     assert parts[0].prefix == 32
     srcs_by_part = [{f.src_ip >> 8 for f in p.flows} for p in parts]
     assert all(len(s) == 1 for s in srcs_by_part)
