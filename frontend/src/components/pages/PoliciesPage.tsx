@@ -480,6 +480,28 @@ export function PoliciesPage() {
     }
   }
 
+  // 장비 작업이 끝난 뒤 정리용: 다른 사람의 변경까지 이 장비의 대기 변경을 모두 지운다
+  const handleClearEveryone = async () => {
+    if (!editDeviceId) return
+    const total = pendingChanges.filter((c) => c.change_type !== 'new_object').length
+    const ok = await confirm({
+      title: `다른 사람 것까지 변경 계획 ${total}건을 모두 취소할까요?`,
+      description: `다른 사람의 변경(${othersSummary})도 함께 삭제되며 되돌릴 수 없습니다. 장비 작업이 끝났거나 더 이상 필요 없을 때만 쓰세요. 장비에는 영향이 없습니다.`,
+      confirmLabel: '전체 취소', variant: 'destructive',
+    })
+    if (!ok) return
+    setApplyingChanges(true)
+    try {
+      await clearPendingChanges(editDeviceId, false)
+      toast.success('다른 사람 것을 포함해 변경 계획을 모두 취소했습니다.')
+      await refetchPendingChanges()
+    } catch (e) {
+      toast.error(errorMessage(e, '변경 계획을 초기화하지 못했습니다. 다시 시도하세요.'))
+    } finally {
+      setApplyingChanges(false)
+    }
+  }
+
   // 편집모드 그리드는 백엔드가 계산한 "대기중 변경사항을 모두 적용한 최종 순서"(previewOrderQuery)를
   // 그대로 표시한다 — 이동/생성이 실제로 그 위치에 반영된 것처럼 보이고, CLI 생성(/plan) 결과와도
   // 항상 일치한다(같은 위치 계산 로직을 백엔드에서 공유).
@@ -912,6 +934,7 @@ export function PoliciesPage() {
             onRevertChange={revertSingleChange}
             onJumpTo={jumpToRow}
             onClearAll={handleClearPending}
+            onClearEveryone={handleClearEveryone}
             onVerify={handleVerifyAgainstDevice}
             onGenerate={() => handleGenerateCli()}
             othersSummary={othersChanges.length > 0 ? othersSummary : null}

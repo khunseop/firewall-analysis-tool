@@ -48,6 +48,14 @@ def test_clear_only_mine_keeps_other_users_changes():
     assert _with_db(fn) == [2, 2]
 
 
+def test_clear_everyone_removes_other_users_changes_too():
+    """장비 작업이 끝난 뒤 '다른 사람 것까지 전체 취소'는 작성자와 관계없이 모두 지운다."""
+    async def fn(db, me, other):
+        await ep.clear_pending_changes(1, only_mine=False, db=db, current_user=me)
+        return await crud.pending_policy_change.get_by_device(db, 1)
+    assert _with_db(fn) == []
+
+
 def _plan(monkeypatch, request, user_id):
     policies = [SimpleNamespace(id=1, rule_name="r1", vsys=None), SimpleNamespace(id=2, rule_name="r2", vsys=None)]
     changes = [

@@ -34,7 +34,7 @@ function describeChange(c: PendingPolicyChange, nameById: Map<number, string>) {
 
 export function EditChangesPanel({
   deviceName, changes, nameById, counts, selectedCount,
-  canUndo, onUndo, onRevertChange, onJumpTo, onClearAll, onVerify, onGenerate, verifyLoading, planLoading,
+  canUndo, onUndo, onRevertChange, onJumpTo, onClearAll, onClearEveryone, onVerify, onGenerate, verifyLoading, planLoading,
   loadError, risk, onCollapse, menuProps, othersSummary, onlyMine, onOnlyMineChange,
 }: {
   deviceName: string
@@ -47,6 +47,8 @@ export function EditChangesPanel({
   onRevertChange: (change: PendingPolicyChange) => void
   onJumpTo: (policyId: number) => void
   onClearAll: () => void
+  /** 다른 사람 것까지 이 장비의 대기 변경을 모두 취소 */
+  onClearEveryone: () => void
   onVerify: () => void
   onGenerate: () => void
   verifyLoading: boolean
@@ -111,6 +113,14 @@ export function EditChangesPanel({
               <Users className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden="true" />
               <span>이 장비에는 다른 사람의 변경도 있습니다: <span className="font-semibold text-ds-on-surface">{othersSummary}</span></span>
             </p>
+            <button
+              type="button"
+              onClick={onClearEveryone}
+              title="장비 작업이 끝났을 때 다른 사람의 변경까지 모두 지웁니다. 장비는 바뀌지 않습니다."
+              className="flex items-center gap-1.5 font-medium text-ds-error hover:underline"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" /> 다른 사람 것까지 전체 취소
+            </button>
             <label className="flex items-center gap-1.5 cursor-pointer text-ds-on-surface">
               <input type="checkbox" checked={onlyMine} onChange={(e) => onOnlyMineChange(e.target.checked)} className="accent-ds-tertiary" />
               CLI는 내 변경만으로 생성
