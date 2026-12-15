@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CheckCircle2, Copy, Download, Loader2, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { notify } from '@/lib/notify'
 import { copyText } from '@/lib/clipboard'
 import {
@@ -31,6 +32,7 @@ export function ResultStep({ projectId, result }: { projectId: number; result: W
   const { missing_count, over, missing_examples } = result.verify
   const ok = missing_count === 0 && over.length === 0
   const ngf = result.ngf
+  const [comment, setComment] = useState('')
 
   const download = async (key: string, fn: (id: number) => Promise<void>) => {
     setDownloading(key)
@@ -96,7 +98,7 @@ export function ResultStep({ projectId, result }: { projectId: number; result: W
             <Button
               variant="outline"
               size="sm"
-              onClick={() => download('ngf-policy', downloadNgfPolicyBatch)}
+              onClick={() => download('ngf-policy', (id) => downloadNgfPolicyBatch(id, comment))}
               disabled={!!downloading || ngf.zone_missing || over.length > 0}
             >
               {icon('ngf-policy')} NGF 정책 배치파일
@@ -113,7 +115,7 @@ export function ResultStep({ projectId, result }: { projectId: number; result: W
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => download('ngf-inline', downloadNgfPolicyBatchInlineGroups)}
+                onClick={() => download('ngf-inline', (id) => downloadNgfPolicyBatchInlineGroups(id, comment))}
                 disabled={!!downloading || ngf.zone_missing || over.length > 0}
               >
                 {icon('ngf-inline')} NGF 정책 배치파일(그룹 포함)
@@ -123,6 +125,17 @@ export function ResultStep({ projectId, result }: { projectId: number; result: W
         )}
         {over.length > 0 && <span className="text-xs text-status-danger">과허용 검증 실패 — 복사할 수 없습니다</span>}
       </div>
+      {ngf && (
+        <label className="flex items-center gap-2 text-xs text-ds-on-surface-variant">
+          NGF 정책 Comment
+          <Input
+            className="w-80"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder="비우면 빈칸 — 모든 분석정책에 같은 값"
+          />
+        </label>
+      )}
       {ngf && (
         <div className="space-y-0.5 text-xs text-ds-on-surface-variant">
           {ngf.zone_missing ? (

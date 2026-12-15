@@ -179,9 +179,10 @@ def _write_policy_header(ws) -> None:
         col = end + 1
 
 
-def build_policy_xlsx(cands: list[dict], inline_groups: bool = False) -> bytes:
+def build_policy_xlsx(cands: list[dict], inline_groups: bool = False, comment: str = "") -> bytes:
     """inline_groups=True면 그룹 배치파일 없이 쓰는 버전: 그룹 쪽은 행마다 같은 그룹 이름과
-    멤버 객체(타입·이름·IP)를 적어 정책 등록 때 그룹까지 만들게 한다."""
+    멤버 객체(타입·이름·IP)를 적어 정책 등록 때 그룹까지 만들게 한다.
+    comment는 사용자가 입력한 값을 모든 정책 첫 행에 그대로 쓴다(자동 설명은 넣지 않음)."""
     rules = plan(cands)
     _require_zones(rules)
     idx = {key: i for i, key in enumerate(POLICY_COLUMNS)}
@@ -200,7 +201,7 @@ def build_policy_xlsx(cands: list[dict], inline_groups: bool = False) -> bytes:
             put("Rule Number", None, r.number)
             if i == 0:
                 put("Rule Name", None, r.name)
-                put("Comment", None, r.description)
+                put("Comment", None, comment or None)
                 for k, v in POLICY_FIXED.items():
                     put(k, None, v)
             for side, zone, group, items in (("From", r.src_zone, r.src_group, src), ("To", r.dst_zone, r.dst_group, dst)):

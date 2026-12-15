@@ -450,7 +450,7 @@ def test_ngf_downloads_policy_and_group_batch():
     async def scenario(db):
         await _ngf_project(db, _ngf_result(src=big))
         return (await ep.download_ngf_policies(9, db), await ep.download_ngf_groups(9, db),
-                await ep.download_ngf_policies(9, db, inline_groups=True))
+                await ep.download_ngf_policies(9, db, inline_groups=True, comment="CHG-1"))
 
     pol, grp, inline = _run(scenario)
     assert inline.body[:2] == b"PK"

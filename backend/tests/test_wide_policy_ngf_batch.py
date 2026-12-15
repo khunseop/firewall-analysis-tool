@@ -76,7 +76,7 @@ def test_policy_xlsx_header_merges_and_rows():
         _cand(name="P1", src=["10.1.1.1", "10.1.1.2-10.1.1.9"], dst=["20.1.1.0/24"], svc=["tcp/443", "udp/1024-65535"]),
         _cand(name="P2", src=_ips(61), dst=["30.1.1.1"], fz="DMZ", tz="ANY"),
     ]
-    ws, rows = _rows(build_policy_xlsx(cands))
+    ws, rows = _rows(build_policy_xlsx(cands, comment="CHG-123"))
     top, sub = rows[0], rows[1]
     assert top[0] == "Rule Number" and top[5] == "From" and sub[5] == "Zone"
     merged = {str(m) for m in ws.merged_cells.ranges}
@@ -87,7 +87,7 @@ def test_policy_xlsx_header_merges_and_rows():
     assert len(p1) == 2 and len(p2) == 1
     first = p1[0]
     assert [first[col[(k, None)]] for k in ("Rule Group", "Rule Name", "Enable", "Action")] == ["default", "P1", 1, "ALLOW"]
-    assert [first[col[(k, None)]] for k in ("Comment", "Bidirection", "Log", "TCP Flag")] == ["설명", 0, 1, 0]
+    assert [first[col[(k, None)]] for k in ("Comment", "Bidirection", "Log", "TCP Flag")] == ["CHG-123", 0, 1, 0]
     assert first[col[("From", "Zone")]] == 1 and first[col[("From", "Type(H/N/D)")]] == "H"
     assert first[col[("From", "IP, Domain")]] == "10.1.1.1"
     assert first[col[("To", "Zone")]] == 2 and first[col[("To", "Type(H/N/D)")]] == "N"
@@ -122,7 +122,7 @@ def _header_pairs(top, sub):
 
 
 def test_formula_like_text_stays_text():
-    ws, rows = _rows(build_policy_xlsx([_cand(name="=HYPERLINK(1)", desc="=1+1")]))
+    ws, rows = _rows(build_policy_xlsx([_cand(name="=HYPERLINK(1)")], comment="=1+1"))
     assert rows[2][2] == "=HYPERLINK(1)" and ws.cell(3, 3).data_type == "s"
 
 
@@ -148,3 +148,9 @@ def test_policy_xlsx_default_keeps_group_name_only_once():
     cands = [_cand(name="G", src=_ips(61))]
     _, rows = _rows(build_policy_xlsx(cands))
     assert len(rows[2:]) == 1
+
+
+def test_policy_xlsx_comment_not_auto_filled():
+    _, rows = _rows(build_policy_xlsx([_cand(desc="자동 설명")]))
+    comment_col = rows[0].index("Comment")
+    assert rows[2][comment_col] is None
