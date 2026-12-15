@@ -14,10 +14,11 @@ type FieldType = 'text' | 'date' | 'select'
 /**
  * 연산자는 모든 필드에서 같은 뜻이다. '아님'은 연산자가 아니라 조건의 제외(negate) 토글로 표현한다.
  * - 텍스트: equals(전체 일치) / contains(글자 포함). 목록 필드(객체명·애플리케이션·사용자)는 항목 단위
- * - IP·서비스: overlaps(겹침, 기본) / equals(범위 정확히 같음) / within(범위 안 항목 있음) / only_within(모든 항목이 범위 안)
+ * - IP·서비스: overlaps(겹침, 기본) / equals(범위 정확히 같음) / covers(입력값을 감싸는 항목 있음) /
+ *   within(입력값 범위 안 항목 있음) / only_within(모든 항목이 입력값 범위 안)
  * - 마지막 매칭: gte(이후) / lte(이전) / is_empty(기록 없음)
  */
-export type OperatorKey = 'equals' | 'contains' | 'overlaps' | 'within' | 'only_within' | 'gte' | 'lte' | 'is_empty'
+export type OperatorKey = 'equals' | 'contains' | 'overlaps' | 'covers' | 'within' | 'only_within' | 'gte' | 'lte' | 'is_empty'
 
 interface FieldOption { value: string; label: string }
 
@@ -33,7 +34,7 @@ interface FieldDef {
 }
 
 const TEXT_OPS: OperatorKey[] = ['contains', 'equals']
-const RANGE_OPS: OperatorKey[] = ['overlaps', 'equals', 'within', 'only_within']
+const RANGE_OPS: OperatorKey[] = ['overlaps', 'equals', 'covers', 'within', 'only_within']
 
 export const QB_FIELDS: FieldDef[] = [
   { key: 'rule_name',     label: '정책명',          type: 'text',   operators: TEXT_OPS, negatable: true, placeholder: 'web-policy, http-rule' },
@@ -58,8 +59,9 @@ export const OP_LABELS: Record<OperatorKey, string> = {
   equals:      '=',
   contains:    '포함',
   overlaps:    '겹침',
-  within:      '안에 있음',
-  only_within: '안에만',
+  covers:      '검색값 포함',
+  within:      '검색값 안',
+  only_within: '검색값 안에만',
   gte:         '이후 (≥)',
   lte:         '이전 (≤)',
   is_empty:    '기록 없음',
@@ -70,6 +72,7 @@ export const OP_DESCRIPTIONS: Partial<Record<OperatorKey, string>> = {
   equals:      '입력값과 똑같은 항목이 있는 정책 (다른 항목이 함께 있어도 나옴)',
   contains:    '입력값 글자가 들어 있는 정책',
   overlaps:    '입력값과 범위가 조금이라도 겹치는 항목이 있는 정책 — 넓은 대역·any 포함',
+  covers:      '입력값을 통째로 감싸는 항목이 있는 정책 — 예: 1.1.1.1 → 1.1.1.1-1.1.1.3·1.1.1.0/24·any 정책',
   within:      '입력값 범위 안에 들어가는 항목이 하나라도 있는 정책 — any·넓은 대역만 있는 정책은 제외',
   only_within: '모든 항목이 입력값 범위 안에 들어가는 정책 — 범위 밖 항목이 있으면 제외',
   is_empty:    '사용된 기록이 아예 없는 정책',

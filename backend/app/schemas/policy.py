@@ -10,7 +10,7 @@ class FilterLeafNode(BaseModel):
     field: str
     # 같은 연산자는 모든 필드에서 같은 뜻 — crud_policy._evaluate_leaf 참고.
     # not_equals/not_contains는 이전 버전 화면 호환용(= negate=True)
-    operator: Literal['contains', 'equals', 'within', 'overlaps', 'only_within', 'gte', 'lte', 'is_empty',
+    operator: Literal['contains', 'equals', 'within', 'overlaps', 'only_within', 'covers', 'gte', 'lte', 'is_empty',
                       'not_equals', 'not_contains']
     value: str = ''
     negate: bool = False

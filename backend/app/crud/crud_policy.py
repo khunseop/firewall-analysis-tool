@@ -245,12 +245,15 @@ async def _svc_policy_ids(db: AsyncSession, device_ids: List[int], token_list: l
 def _range_cond(lo_col, hi_col, start: int, end: int, mode: str) -> ClauseElement:
     """멤버 범위 [lo_col, hi_col]과 입력 범위 [start, end]의 관계 조건.
 
-    equals: 정확히 같음 / within: 멤버가 입력 범위 안 / overlaps: 겹침(입력을 감싸는 넓은 범위 포함)
+    equals: 정확히 같음 / within: 멤버가 입력 범위 안 / covers: 멤버가 입력 범위를 통째로 감쌈 /
+    overlaps: 겹침(입력을 감싸는 넓은 범위 포함)
     """
     if mode == 'equals':
         return and_(lo_col == start, hi_col == end)
     if mode == 'within':
         return and_(lo_col >= start, hi_col <= end)
+    if mode == 'covers':
+        return and_(lo_col <= start, hi_col >= end)
     return and_(lo_col <= end, hi_col >= start)
 
 
@@ -276,8 +279,8 @@ def _svc_member_cond(proto: Optional[str], start: int, end: int, mode: str) -> C
     port = _range_cond(M.port_start, M.port_end, start, end, mode)
     if proto == 'any':                       # 'any' 서비스 자체를 찾음
         return and_(mproto == 'any', port) if mode == 'equals' else port
-    if mode == 'overlaps':
-        # 서비스가 any인 정책도 그 프로토콜/포트를 허용하므로 겹침에 포함한다
+    if mode in ('overlaps', 'covers'):
+        # 서비스가 any인 정책도 그 프로토콜/포트를 허용하므로 겹침·포함에 넣는다
         allowed = [proto, 'any'] if proto else ['tcp', 'udp', 'any']
     else:
         allowed = [proto] if proto else ['tcp', 'udp']
@@ -350,7 +353,7 @@ async def _evaluate_leaf(
 
     - 텍스트: equals(전체 일치, 대소문자 무시) / contains(글자 포함)
       목록 필드(객체명·애플리케이션·사용자)의 equals는 항목 하나가 정확히 같음
-    - IP·서비스: equals / within / overlaps / only_within (_range_cond 참고)
+    - IP·서비스: equals / within / covers / overlaps / only_within (_range_cond 참고)
     - negate는 값이 비어 있는(NULL) 정책을 빼지 않는다
     """
     field, op, value = node.field, node.operator, node.value.strip()
@@ -409,19 +412,19 @@ async def _evaluate_leaf(
 
     # ─── 인덱스 기반 필드 ─────────────────────────────────────────────────────
     mode = {'contains': 'overlaps'}.get(op, op)   # 이전 버전 IP '포함'은 겹침이었다
-    if mode not in ('equals', 'within', 'overlaps', 'only_within'):
+    if mode not in ('equals', 'within', 'overlaps', 'only_within', 'covers'):
         return None
     if field in ('src_ip', 'dst_ip'):
         ids_q = _addr_ids_query(device_ids, 'source' if field == 'src_ip' else 'destination', vals, mode)
         if ids_q is None:      # 해석되는 IP가 없으면 맞는 정책이 없다 — 부정이면 모두 맞음
             return true() if negate else false()
         # 주소 any는 인덱스에 행이 없다(인덱서 규칙) — 전체 범위(0.0.0.0/0)로 보고 판정한다.
-        # 겹침은 늘 해당, =·안에 있음·안에만은 입력도 전체 범위일 때만 해당(안에만은 그 밖엔 제외).
+        # 겹침·포함은 늘 해당(any는 모든 주소를 감쌈), =·안·안에만은 입력도 전체 범위일 때만 해당(안에만은 그 밖엔 제외).
         full = any(parse_ipv4_numeric(v)[1:] == (0, IPV4_MAX) for v in vals)
         clause = Policy.id.in_(ids_q)
         has_any = _name_list_exact_clause(
             func.coalesce(Policy.source if field == 'src_ip' else Policy.destination, ''), ['any'])
-        if mode == 'overlaps' or full:
+        if mode in ('overlaps', 'covers') or full:
             clause = or_(clause, has_any)
         elif mode == 'only_within':
             clause = and_(clause, ~has_any)   # any 항목은 범위 밖 — '안에만'에서 뺀다

@@ -192,3 +192,20 @@ def test_only_within_excludes_policy_that_also_has_any():
         assert 4 in _search(L("dst_ip", "only_within", "0.0.0.0/0"))
     finally:
         del DST[4], SVC[4], POLICIES[4]
+
+
+def test_ip_covers_finds_objects_that_contain_the_input():
+    """검색값 포함: 정책 항목이 검색값을 통째로 감싸면 나온다 (1.1.1.1 → 1.1.1.1-1.1.1.3 정책)."""
+    assert _search(L("dst_ip", "covers", "10.1.1.5")) == {1, 2, 3}          # /32·/24·any 모두 감쌈
+    assert _search(L("dst_ip", "covers", "10.1.1.0/25")) == {2, 3}         # 1(/32)은 더 좁음
+    assert _search(L("dst_ip", "covers", "10.1.1.4-10.1.1.6")) == {2, 3}
+    assert _search(L("dst_ip", "covers", "192.168.0.1")) == {2, 3}
+    assert _search(L("dst_ip", "covers", "172.16.0.1, 192.168.0.1")) == {2, 3}   # 여러 값은 하나라도
+    assert _search(L("dst_ip", "covers", "10.1.1.0/25", negate=True)) == {1}
+
+
+def test_service_covers():
+    assert _search(L("service", "covers", "tcp/443")) == {1, 2, 3}
+    assert _search(L("service", "covers", "tcp/450")) == {2, 3}
+    assert _search(L("service", "covers", "tcp/1-1024")) == {3}            # any 서비스만 감쌈
+    assert _search(L("service", "covers", "udp/53")) == {2, 3}
