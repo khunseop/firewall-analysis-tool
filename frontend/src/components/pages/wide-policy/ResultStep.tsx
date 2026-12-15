@@ -3,7 +3,12 @@ import { CheckCircle2, Copy, Download, Loader2, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { notify } from '@/lib/notify'
 import { copyText } from '@/lib/clipboard'
-import { downloadWidePolicyResult, type WidePolicyResult } from '@/api/widePolicy'
+import {
+  downloadNgfGroupBatch,
+  downloadNgfPolicyBatch,
+  downloadWidePolicyResult,
+  type WidePolicyResult,
+} from '@/api/widePolicy'
 
 const ipv4 = (v: unknown) => {
   const x = Number(v)
@@ -21,20 +26,22 @@ function Check({ ok, label }: { ok: boolean; label: string }) {
 }
 
 export function ResultStep({ projectId, result }: { projectId: number; result: WidePolicyResult }) {
-  const [downloading, setDownloading] = useState(false)
+  const [downloading, setDownloading] = useState<string | null>(null)
   const { missing_count, over, missing_examples } = result.verify
   const ok = missing_count === 0 && over.length === 0
+  const ngf = result.ngf
 
-  const download = async () => {
-    setDownloading(true)
+  const download = async (key: string, fn: (id: number) => Promise<void>) => {
+    setDownloading(key)
     try {
-      await downloadWidePolicyResult(projectId)
+      await fn(projectId)
     } catch (e) {
       notify('엑셀 받기 실패', (e as Error).message, 'error')
     } finally {
-      setDownloading(false)
+      setDownloading(null)
     }
   }
+  const icon = (key: string) => (downloading === key ? <Loader2 className="animate-spin" /> : <Download />)
 
   return (
     <div className="space-y-3">
@@ -80,14 +87,49 @@ export function ResultStep({ projectId, result }: { projectId: number; result: W
         >
           <Copy /> 붙여넣기 텍스트 복사
         </Button>
-        <Button variant="outline" size="sm" onClick={download} disabled={downloading}>
-          {downloading ? <Loader2 className="animate-spin" /> : <Download />} 엑셀 받기
+        <Button variant="outline" size="sm" onClick={() => download('xlsx', downloadWidePolicyResult)} disabled={!!downloading}>
+          {icon('xlsx')} 엑셀 받기
         </Button>
+        {ngf && (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => download('ngf-policy', downloadNgfPolicyBatch)}
+              disabled={!!downloading || ngf.zone_missing || over.length > 0}
+            >
+              {icon('ngf-policy')} NGF 정책 배치파일
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => download('ngf-group', downloadNgfGroupBatch)}
+              disabled={!!downloading || ngf.zone_missing || over.length > 0 || ngf.group_count === 0}
+            >
+              {icon('ngf-group')} NGF 그룹 배치파일
+            </Button>
+          </>
+        )}
         {over.length > 0 && <span className="text-xs text-status-danger">과허용 검증 실패 — 복사할 수 없습니다</span>}
       </div>
-      <p className="text-xs text-ds-on-surface-variant">
+      {ngf && (
+        <div className="space-y-0.5 text-xs text-ds-on-surface-variant">
+          {ngf.zone_missing ? (
+            <p className="text-status-danger">기준정책 존이 비어 있어 NGF 배치파일을 받을 수 없습니다. 장비를 다시 동기화한 뒤 분석을 다시 실행하세요.</p>
+          ) : (
+            <p>
+              NGF: 그룹 배치파일을 먼저 올린 뒤 정책 배치파일을 올리세요.{' '}
+              {ngf.group_count > 0 ? `그룹객체 ${ngf.group_count}개 (출발지·목적지가 60개를 넘는 쪽)` : '그룹객체가 필요한 정책이 없습니다 (모두 60개 이하).'}
+            </p>
+          )}
+          {ngf.service_over.length > 0 && (
+            <p className="text-status-danger">서비스가 60개를 넘는 정책: {ngf.service_over.join(', ')} — 업로드 전에 확인하세요</p>
+          )}
+        </div>
+      )}
+      {!ngf && <p className="text-xs text-ds-on-surface-variant">
         편집모드에서 '새 정책 붙여넣기'에 넣고, 배치 위치를 <span className="font-semibold text-ds-on-surface">{result.scope.rule_name}</span> 바로 위로 지정하세요
-      </p>
+      </p>}
     </div>
   )
 }

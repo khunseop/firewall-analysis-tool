@@ -116,6 +116,12 @@ export interface WidePolicyResult {
   }
   out_of_scope_examples: [Record<string, string | number>, string][]
   paste_text: string
+  /** NGF 장비 프로젝트에만 있음: 배치파일 요약 */
+  ngf?: {
+    group_count: number
+    zone_missing: boolean
+    service_over: string[]
+  }
 }
 
 export interface ServiceGroup {
@@ -163,6 +169,12 @@ export const getWidePolicyResult = async (id: number): Promise<WidePolicyResult>
 
 export const downloadWidePolicyResult = (id: number): Promise<void> =>
   downloadBlob(`/api/v1${base(id)}/download`, '분석정책.xlsx')
+
+export const downloadNgfPolicyBatch = (id: number): Promise<void> =>
+  downloadBlob(`/api/v1${base(id)}/download/ngf-policies`, 'NGF_정책.xlsx')
+
+export const downloadNgfGroupBatch = (id: number): Promise<void> =>
+  downloadBlob(`/api/v1${base(id)}/download/ngf-groups`, 'NGF_그룹.xlsx')
 
 export const getServiceGroups = async (): Promise<ServiceGroupsResponse> =>
   (await apiClient.get<ServiceGroupsResponse>('/wide-policy/service-groups')).data

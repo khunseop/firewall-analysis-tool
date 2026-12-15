@@ -430,6 +430,55 @@ def test_result_returns_stored_json_and_download_uses_project_name():
     assert quote("광대역_분석정책.xlsx", safe="") in resp.headers["content-disposition"]
 
 
+def _ngf_result(fz="INT", src=None):
+    c = {"name": "W_Analysis_Web", "from_zone": fz, "to_zone": "EXT",
+         "sources": src or ["10.1.1.1"], "destinations": ["20.1.1.1"], "services": ["tcp/443"],
+         "description": "d"}
+    return json.dumps({"candidates": [c]}).encode()
+
+
+async def _ngf_project(db, result: bytes):
+    db.add(Device(id=9, name="NGF1", ip_address="10.0.0.9", vendor="ngf", username="u", password="p"))
+    db.add(AnalysisProject(id=9, module_type="wide_policy_replacement", device_id=9, name="엔지에프", status="draft"))
+    await db.flush()
+    await _put_file(db, 3, "result_json", result, project_id=9)
+
+
+def test_ngf_downloads_policy_and_group_batch():
+    big = [f"10.1.{i // 200}.{i % 200 + 1}" for i in range(61)]
+
+    async def scenario(db):
+        await _ngf_project(db, _ngf_result(src=big))
+        return await ep.download_ngf_policies(9, db), await ep.download_ngf_groups(9, db)
+
+    pol, grp = _run(scenario)
+    assert pol.body[:2] == b"PK" and grp.body[:2] == b"PK"
+    assert quote("엔지에프_NGF_정책.xlsx", safe="") in pol.headers["content-disposition"]
+    assert quote("엔지에프_NGF_그룹.xlsx", safe="") in grp.headers["content-disposition"]
+
+
+def test_ngf_download_errors():
+    async def no_zone(db):
+        await _ngf_project(db, _ngf_result(fz=""))
+        return await ep.download_ngf_policies(9, db)
+
+    async def no_group(db):
+        await _ngf_project(db, _ngf_result())
+        return await ep.download_ngf_groups(9, db)
+
+    assert _run(_http_error(no_zone)).status_code == 409
+    assert _run(_http_error(no_group)).status_code == 409
+    assert _run(_http_error(lambda db: ep.download_ngf_policies(9, db))).status_code == 404
+
+
+def test_ngf_download_rejects_paloalto_project():
+    async def scenario(db):
+        await _put_file(db, 3, "result_json", _ngf_result())
+        return await ep.download_ngf_policies(1, db)
+
+    assert _run(_http_error(scenario)).status_code == 400
+
+
 # ── 서비스 묶음 ─────────────────────────────
 
 def test_service_groups_default():

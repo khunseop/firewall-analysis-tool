@@ -26,6 +26,7 @@ from app.schemas.analysis import AnalysisTaskCreate
 from app.services.audit_log import log_activity
 from app.services.wide_policy.csv_reader import guess_mapping, preview
 from app.services.wide_policy.grouping import DEFAULT_SERVICE_GROUPS, SETTING_KEY, load_groups, validate_groups
+from app.services.wide_policy.ngf_batch import build_group_xlsx, build_policy_xlsx, ngf_summary
 from app.services.wide_policy.scope import load_policy_scope
 from app.services.wide_policy.tasks import MSG_NO_CSV, MSG_NO_POLICY, run_wide_policy_task
 from app.services.wide_policy.types import ColumnMapping, Limits
@@ -397,6 +398,47 @@ async def download_result(project_id: int, db: AsyncSession = Depends(get_db)):
         content=f.file_data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": _content_disposition(f"{project.name}_분석정책.xlsx")},
+    )
+
+
+MSG_NGF_ONLY = "NGF 장비 프로젝트에서만 받을 수 있습니다."
+MSG_NGF_NO_ZONE = "기준정책 존이 비어 있습니다. 장비를 다시 동기화한 뒤 분석을 다시 실행하세요."
+MSG_NGF_NO_GROUP = "그룹객체가 필요한 정책이 없습니다(모든 정책의 출발지·목적지가 60개 이하)."
+_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+async def _ngf_candidates(db: AsyncSession, project_id: int):
+    project = await _get_project(db, project_id)
+    device = await crud.device.get_device(db=db, device_id=project.device_id)
+    if not device or (device.vendor or "").lower() != "ngf":
+        raise HTTPException(status_code=400, detail=MSG_NGF_ONLY)
+    f = await pcrud.get_file(db, project_id, 3, "result_json")
+    if f is None:
+        raise HTTPException(status_code=404, detail="분석 결과가 없습니다.")
+    cands = json.loads(f.file_data).get("candidates") or []
+    summary = ngf_summary(cands)
+    if summary["zone_missing"]:
+        raise HTTPException(status_code=409, detail=MSG_NGF_NO_ZONE)
+    return project, cands, summary
+
+
+@router.get("/projects/{project_id}/download/ngf-policies")
+async def download_ngf_policies(project_id: int, db: AsyncSession = Depends(get_db)):
+    project, cands, _ = await _ngf_candidates(db, project_id)
+    return Response(
+        content=build_policy_xlsx(cands), media_type=_XLSX,
+        headers={"Content-Disposition": _content_disposition(f"{project.name}_NGF_정책.xlsx")},
+    )
+
+
+@router.get("/projects/{project_id}/download/ngf-groups")
+async def download_ngf_groups(project_id: int, db: AsyncSession = Depends(get_db)):
+    project, cands, summary = await _ngf_candidates(db, project_id)
+    if summary["group_count"] == 0:
+        raise HTTPException(status_code=409, detail=MSG_NGF_NO_GROUP)
+    return Response(
+        content=build_group_xlsx(cands), media_type=_XLSX,
+        headers={"Content-Disposition": _content_disposition(f"{project.name}_NGF_그룹.xlsx")},
     )
 
 
