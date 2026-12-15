@@ -474,6 +474,23 @@ def test_ngf_download_errors():
     assert _run(_http_error(lambda db: ep.download_ngf_policies(9, db))).status_code == 404
 
 
+def test_ngf_download_reuses_existing_object_and_check_reports():
+    from openpyxl import load_workbook
+    from app.models.network_object import NetworkObject
+
+    async def scenario(db):
+        await _ngf_project(db, _ngf_result())
+        db.add(NetworkObject(device_id=9, name="web01", ip_address="10.1.1.1", zone="INT",
+                             ip_version=4, ip_start=167837953, ip_end=167837953))
+        await db.commit()
+        return await ep.download_ngf_policies(9, db), await ep.ngf_check(9, db)
+
+    resp, check = _run(scenario)
+    ws = load_workbook(io.BytesIO(resp.body)).active
+    assert "web01" in [c.value for c in ws[3]]
+    assert check["errors"] == [] and check["zone_missing"] is False
+
+
 def test_ngf_download_rejects_paloalto_project():
     async def scenario(db):
         await _put_file(db, 3, "result_json", _ngf_result())

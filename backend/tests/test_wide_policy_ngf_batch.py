@@ -53,7 +53,7 @@ def test_long_group_names_cut_to_48_and_stay_unique():
 
 def test_summary_counts_groups_zone_and_service_over():
     s = ngf_summary([_cand(src=_ips(61)), _cand(name="Z", fz=""), _cand(name="S", svc=[f"tcp/{p}" for p in range(1, 62)])])
-    assert s == {"group_count": 1, "zone_missing": True, "service_over": ["S"]}
+    assert s == {"group_count": 1, "zone_missing": True, "service_over": ["S"], "errors": [], "warnings": []}
 
 
 def test_group_xlsx_rows():
@@ -154,3 +154,80 @@ def test_policy_xlsx_comment_not_auto_filled():
     _, rows = _rows(build_policy_xlsx([_cand(desc="자동 설명")]))
     comment_col = rows[0].index("Comment")
     assert rows[2][comment_col] is None
+
+
+# ── 기존 객체 재활용 ─────────────────────────────
+
+from app.services.wide_policy.ipnum import ip_to_int  # noqa: E402
+from app.services.wide_policy.ngf_objects import ObjectIndex  # noqa: E402
+
+
+def _index():
+    idx = ObjectIndex()
+    one = ip_to_int("10.1.1.1")
+    idx.add_address("srv_web", "10.1.1.1", "INT", one, one)
+    idx.add_address("a_web", "10.1.1.1", "INT", one, one)          # 같은 값 여럿 → 이름순 첫 번째
+    idx.add_address("ext_web", "10.1.1.1", "EXT", one, one)        # 다른 존
+    two = ip_to_int("10.1.1.2")
+    idx.add_address("nozone", "10.1.1.2", None, two, two)          # 존 없음 → 재활용 안 함
+    idx.add_address("net20", "20.1.1.0/24", "EXT", ip_to_int("20.1.1.0"), ip_to_int("20.1.1.255"))
+    idx.add_address("10.1.1.3_IH", "10.9.9.9", "INT", ip_to_int("10.9.9.9"), ip_to_int("10.9.9.9"))  # 이름 충돌
+    idx.groups = {"G_SRC", "grp_ops"}
+    idx.add_service("https", "tcp", "443", 443, 443)
+    idx.service_groups = {"svc_web"}
+    return idx
+
+
+def _col(rows):
+    return {k: i for i, k in enumerate(_header_pairs(rows[0], rows[1]))}
+
+
+def test_reuse_same_value_same_zone_first_name():
+    c = _cand(name="R", src=["10.1.1.1", "10.1.1.2"], dst=["20.1.1.0/24"], svc=["tcp/443", "tcp/8443"])
+    _, rows = _rows(build_policy_xlsx([c], index=_index()))
+    col, body = _col(rows), rows[2:]
+    assert [r[col[("From", "Host, Network, Domain OBJ Name")]] for r in body] == ["a_web", None]
+    assert body[0][col[("To", "Host, Network, Domain OBJ Name")]] == "net20"
+    assert [r[col[("Service", "Service OBJ Name")]] for r in body] == ["https", "TCP_8443"]
+
+
+def test_reuse_in_new_group_members_and_group_name_avoids_existing():
+    c = _cand(name="G", src=["10.1.1.1"] + _ips(60), fz="INT")
+    idx = _index()
+    _, rows = _rows(build_group_xlsx([c], index=idx))
+    body = rows[1:]
+    assert {r[1] for r in body} == {"G_2_SRC"}
+    assert body[0][4] == "a_web"
+
+
+def test_existing_object_and_group_names_as_tokens():
+    c = _cand(name="T", src=["srv_web", "grp_ops", "10.5.5.5"], svc=["https", "svc_web"])
+    _, rows = _rows(build_policy_xlsx([c], index=_index()))
+    col, body = _col(rows), rows[2:]
+    src = [(r[col[("From", "Group OBJ Name")]], r[col[("From", "Host, Network, Domain OBJ Name")]],
+            r[col[("From", "IP, Domain")]]) for r in body]
+    assert ("grp_ops", None, None) in src and (None, "srv_web", "10.1.1.1") in src
+    assert (None, None, "10.5.5.5") in src
+    svc = [(r[col[("Service", "Group OBJ Name")]], r[col[("Service", "Service OBJ Name")]]) for r in body]
+    assert ("svc_web", None) in svc and (None, "https") in svc
+
+
+def test_unknown_name_is_error_and_build_refuses():
+    c = _cand(name="U", src=["no_such_obj"])
+    s = ngf_summary([c], index=_index())
+    assert any("no_such_obj" in e for e in s["errors"])
+    with pytest.raises(ValueError):
+        build_policy_xlsx([c], index=_index())
+
+
+def test_new_name_clash_with_different_value_warns():
+    c = _cand(name="W", src=["10.1.1.3"])
+    s = ngf_summary([c], index=_index())
+    assert any("10.1.1.3_IH" in w for w in s["warnings"])
+
+
+def test_action_and_disabled_from_candidate():
+    c = {**_cand(name="D"), "action": "deny", "disabled": True}
+    _, rows = _rows(build_policy_xlsx([c]))
+    col = _col(rows)
+    assert rows[2][col[("Action", None)]] == "DENY" and rows[2][col[("Enable", None)]] == 0

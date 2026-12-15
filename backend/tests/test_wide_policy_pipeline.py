@@ -67,7 +67,7 @@ def test_pipeline_ngf_adds_zones_description_and_summary():
     c = result["candidates"][0]
     assert (c["from_zone"], c["to_zone"]) == ("INT", "EXT")
     assert c["description"].startswith("분석정책 / 기준정책: r1")
-    assert result["ngf"] == {"group_count": 0, "zone_missing": False, "service_over": []}
+    assert result["ngf"] == {"group_count": 0, "zone_missing": False, "service_over": [], "errors": [], "warnings": []}
 
 
 def test_pipeline_paloalto_has_no_ngf_summary():

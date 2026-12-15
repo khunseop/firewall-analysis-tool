@@ -27,6 +27,7 @@ from app.services.audit_log import log_activity
 from app.services.wide_policy.csv_reader import guess_mapping, preview
 from app.services.wide_policy.grouping import DEFAULT_SERVICE_GROUPS, SETTING_KEY, load_groups, validate_groups
 from app.services.wide_policy.ngf_batch import build_group_xlsx, build_policy_xlsx, ngf_summary
+from app.services.wide_policy.ngf_objects import load_object_index
 from app.services.wide_policy.scope import load_policy_scope
 from app.services.wide_policy.tasks import MSG_NO_CSV, MSG_NO_POLICY, run_wide_policy_task
 from app.services.wide_policy.types import ColumnMapping, Limits
@@ -416,10 +417,25 @@ async def _ngf_candidates(db: AsyncSession, project_id: int):
     if f is None:
         raise HTTPException(status_code=404, detail="분석 결과가 없습니다.")
     cands = json.loads(f.file_data).get("candidates") or []
-    summary = ngf_summary(cands)
+    index = await load_object_index(db, project.device_id)
+    summary = ngf_summary(cands, index)
+    return project, cands, summary, index
+
+
+async def _ngf_ready(db: AsyncSession, project_id: int):
+    project, cands, summary, index = await _ngf_candidates(db, project_id)
     if summary["zone_missing"]:
         raise HTTPException(status_code=409, detail=MSG_NGF_NO_ZONE)
-    return project, cands, summary
+    if summary["errors"]:
+        raise HTTPException(status_code=409, detail="; ".join(summary["errors"][:5]))
+    return project, cands, summary, index
+
+
+@router.get("/projects/{project_id}/ngf-check")
+async def ngf_check(project_id: int, db: AsyncSession = Depends(get_db)):
+    """NGF 배치파일 사전 점검: 새 그룹 수, 존 누락, 서비스 초과, 오류, 기존 객체 이름 충돌 경고(재활용 반영)."""
+    _, _, summary, _ = await _ngf_candidates(db, project_id)
+    return summary
 
 
 @router.get("/projects/{project_id}/download/ngf-policies")
@@ -427,21 +443,22 @@ async def download_ngf_policies(
     project_id: int, db: AsyncSession = Depends(get_db), inline_groups: bool = False, comment: str = "",
 ):
     """inline_groups=true: 그룹 배치파일 없이 정책 배치파일 안에 그룹 멤버까지 적은 버전."""
-    project, cands, _ = await _ngf_candidates(db, project_id)
+    project, cands, _, index = await _ngf_ready(db, project_id)
     suffix = "_그룹포함" if inline_groups else ""
     return Response(
-        content=build_policy_xlsx(cands, inline_groups=inline_groups, comment=comment.strip()), media_type=_XLSX,
+        content=build_policy_xlsx(cands, inline_groups=inline_groups, comment=comment.strip(), index=index),
+        media_type=_XLSX,
         headers={"Content-Disposition": _content_disposition(f"{project.name}_NGF_정책{suffix}.xlsx")},
     )
 
 
 @router.get("/projects/{project_id}/download/ngf-groups")
 async def download_ngf_groups(project_id: int, db: AsyncSession = Depends(get_db)):
-    project, cands, summary = await _ngf_candidates(db, project_id)
+    project, cands, summary, index = await _ngf_ready(db, project_id)
     if summary["group_count"] == 0:
         raise HTTPException(status_code=409, detail=MSG_NGF_NO_GROUP)
     return Response(
-        content=build_group_xlsx(cands), media_type=_XLSX,
+        content=build_group_xlsx(cands, index=index), media_type=_XLSX,
         headers={"Content-Disposition": _content_disposition(f"{project.name}_NGF_그룹.xlsx")},
     )
 
