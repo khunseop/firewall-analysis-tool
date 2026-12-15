@@ -55,6 +55,13 @@ export const QB_FIELDS: FieldDef[] = [
   { key: 'last_hit',      label: '마지막 매칭',      type: 'date',   operators: ['gte', 'lte', 'is_empty'], negatable: false },
 ]
 
+/** IP·서비스 필드 → 'any' 여부를 볼 객체명 필드 (any 정책 빼기에 쓴다) */
+export const ANY_NAME_FIELD: Record<string, string> = {
+  src_ip: 'src_name',
+  dst_ip: 'dst_name',
+  service: 'service_name',
+}
+
 export const OP_LABELS: Record<OperatorKey, string> = {
   equals:      '=',
   contains:    '포함',

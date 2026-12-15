@@ -1,7 +1,7 @@
 import { Plus, X } from 'lucide-react'
 import {
   QB_FIELDS, OP_LABELS, OP_DESCRIPTIONS, generateId, getFieldDef, findInvalidIpTokens, findInvalidServiceTokens,
-  newCondition, groupInnerJoin, treeOuterJoin, operatorNeedsValue,
+  newCondition, groupInnerJoin, treeOuterJoin, operatorNeedsValue, ANY_NAME_FIELD,
   type FilterTree, type ConditionWithJoin, type OperatorKey,
 } from './queryBuilderModel'
 
@@ -72,6 +72,18 @@ export function QueryBuilder({ tree, onTreeChange, onSubmit }: QueryBuilderProps
     }))
   }
 
+  // IP·서비스 조건에서 any 정책을 빼는 조건: 같은 방향의 객체명이 'any'인 정책 제외
+  const addExcludeAnyCondition = (groupIdx: number, condIdx: number) => {
+    onTreeChange(tree.map((g, i) => {
+      if (i !== groupIdx) return g
+      const field = ANY_NAME_FIELD[g.conditions[condIdx].field]
+      const anyCond: ConditionWithJoin = { field, operator: 'equals', value: 'any', negate: true, joinOperator: 'AND' }
+      const conditions: ConditionWithJoin[] = g.conditions.map(c => ({ ...c, joinOperator: 'AND' }))
+      conditions.splice(condIdx + 1, 0, anyCond)
+      return { ...g, conditions }
+    }))
+  }
+
   // 한 그룹 안의 연결은 모두 같다 — 하나를 바꾸면 그룹 전체가 바뀐다
   const toggleGroupInnerJoin = (groupIdx: number) => {
     onTreeChange(tree.map((g, i) => {
@@ -126,6 +138,11 @@ export function QueryBuilder({ tree, onTreeChange, onSubmit }: QueryBuilderProps
                   : isServiceField ? findInvalidServiceTokens(cond.value) : []
                 const showExactHint = (isIpField || isServiceField) && cond.operator === 'equals' && !cond.negate
                   && cond.value.trim() !== '' && (group.conditions.length === 1 || groupInnerJoin(group) === 'AND')
+                const showAnyHint = (isIpField || isServiceField) && (cond.operator === 'overlaps' || cond.operator === 'covers')
+                  && !cond.negate && cond.value.trim() !== ''
+                  && (group.conditions.length === 1 || groupInnerJoin(group) === 'AND')
+                  && !group.conditions.some(c => c.field === ANY_NAME_FIELD[cond.field] && c.operator === 'equals'
+                    && c.negate && c.value.trim().toLowerCase() === 'any')
                 const needsValue = operatorNeedsValue(cond.operator)
                 return (
                   <div key={condIdx}>
@@ -211,6 +228,17 @@ export function QueryBuilder({ tree, onTreeChange, onSubmit }: QueryBuilderProps
                               className="text-ds-tertiary hover:underline font-semibold"
                             >
                               정확히 이것만 쓰는 정책 보기
+                            </button>
+                          </div>
+                        )}
+                        {invalidTokens.length === 0 && showAnyHint && (
+                          <div className="text-11 text-ds-on-surface-variant mt-0.5">
+                            {isIpField ? '주소' : '서비스'}가 any인 정책도 함께 나옵니다.{' '}
+                            <button
+                              onClick={() => addExcludeAnyCondition(groupIdx, condIdx)}
+                              className="text-ds-tertiary hover:underline font-semibold"
+                            >
+                              any 정책 빼기
                             </button>
                           </div>
                         )}
