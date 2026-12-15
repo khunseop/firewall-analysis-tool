@@ -12,6 +12,8 @@ NGF는 존이 정책이 아니라 객체 속성이라 FAT가 존을 수집하지
     python backend/scripts/ngf_zone_check.py --device <장비이름|IP|ID>
     # 직접 지정 (secret은 생략하면 입력 프롬프트)
     python backend/scripts/ngf_zone_check.py --host 10.0.0.1 --client-id myid
+    # 객체(host/network/group/service) 응답에 zone 키가 있는지 확인
+    python backend/scripts/ngf_zone_check.py --device <장비> --objects
     # 옵션: --rule <fw_rule_id> 한 정책만 / --dump 3 원본 JSON 앞 3개 출력 / --json out.json 전체 응답 저장
 """
 import argparse
@@ -58,6 +60,33 @@ def _zone_label(v) -> str:
         return f"{v!r}(?)"
 
 
+def _check_objects(client: NGFClient, dump: int, json_path) -> None:
+    getters = {
+        "host": client.get_host_objects, "network": client.get_network_objects,
+        "group": client.get_group_objects, "service": client.get_service_objects,
+    }
+    raw = {}
+    for kind, get in getters.items():
+        data = get() or {}
+        items = data.get("result", []) or []
+        raw[kind] = data
+        keys, zones = Counter(), Counter()
+        for o in items:
+            if isinstance(o, dict):
+                keys.update(o.keys())
+                if "zone" in o:
+                    zones[_zone_label(o["zone"])] += 1
+        print(f"\n== {kind} 객체 {len(items)}개 ==")
+        print("키 빈도:", dict(keys.most_common()))
+        print("zone 값 분포:", dict(zones.most_common()) or "(zone 키 없음)")
+        for o in items[:dump or 1]:
+            print("예시:", json.dumps(o, ensure_ascii=False)[:1500])
+    if json_path:
+        with open(json_path, "w", encoding="utf-8") as f:
+            json.dump(raw, f, ensure_ascii=False, indent=2)
+        print(f"\n전체 응답 저장: {json_path}")
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--list", action="store_true", help="등록된 NGF 장비 목록")
@@ -68,6 +97,7 @@ def main() -> None:
     p.add_argument("--rule", help="이 fw_rule_id 정책만 출력")
     p.add_argument("--dump", type=int, default=0, help="원본 정책 JSON 앞 N개 출력")
     p.add_argument("--json", help="전체 응답 JSON 저장 경로")
+    p.add_argument("--objects", action="store_true", help="정책 대신 객체 API 응답의 키·zone 분포 확인")
     a = p.parse_args()
 
     if a.list:
@@ -86,6 +116,9 @@ def main() -> None:
     with client.session():
         if not client.token:
             sys.exit("로그인 실패")
+        if a.objects:
+            _check_objects(client, a.dump, a.json)
+            return
         data = client.get_fw4_rules()
     if not data:
         sys.exit("정책 조회 실패")
