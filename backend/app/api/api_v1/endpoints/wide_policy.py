@@ -287,9 +287,9 @@ def _validate_mapping(raw: Dict[str, Any], header: list[str]) -> dict:
 
 
 # (키, 최소, 최대) — spec §9.1
-_LIMIT_BOUNDS = (("max_objects", 2, 100000), ("max_split", 1, 20))
+_LIMIT_BOUNDS = (("max_objects", 2, 100000), ("max_split", 1, 20), ("max_services", 1, 1000))
 MSG_BAD_LIMITS = ("객체 한도 옵션이 올바르지 않습니다. 정책당 객체 한도는 2~100000, "
-                  "최대 분할 수는 1~20의 정수, 더 넓게는 예/아니오여야 합니다.")
+                  "최대 분할 수는 1~20, 정책당 서비스 한도는 1~1000의 정수, 더 넓게는 예/아니오여야 합니다.")
 
 
 def _validate_limits(raw: Dict[str, Any]) -> dict:

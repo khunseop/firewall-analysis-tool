@@ -507,3 +507,47 @@ def test_long_rule_name_is_truncated_to_63_chars_and_stays_unique():
 def test_short_names_are_unchanged_by_truncation():
     c = build_candidates([_flow(port=443)], SCOPE_ANY, DEFAULT_SERVICE_GROUPS, Limits())
     assert c[0].name == "Wide_Rule_A_Analysis_Web"
+
+
+def test_services_over_limit_collapse_to_min_max_range_per_protocol():
+    flows = [_flow(port=p) for p in (80, 443, 873, 3389)] + [_flow(proto="udp", port=53)]
+    c = build_candidates(flows, SCOPE_ANY, [], Limits(max_services=3))
+    assert len(c) == 1 and c[0].services == ["tcp/80-3389", "udp/53"]
+    assert c[0].services_widened is True
+    assert verify(c, flows, SCOPE_ANY).over == []
+
+
+def test_services_under_limit_untouched():
+    flows = [_flow(port=p) for p in (80, 443)]
+    c = build_candidates(flows, SCOPE_ANY, [], Limits(max_services=2))
+    assert c[0].services == ["tcp/80", "tcp/443"] and c[0].services_widened is False
+
+
+def test_services_still_over_after_range_use_base_policy_service_names():
+    allowed = [(10 * i, 10 * i + 1) for i in range(1, 6)]   # tcp/10-11, 20-21, ... 50-51
+    scope = PolicyScope(src=[FULL], dst=[FULL], services={"tcp": allowed}, rule_name="R",
+                        service_tokens=["svc-grp-A"])
+    flows = [_flow(port=p) for p in (10, 20, 30, 40, 50)]
+    c = build_candidates(flows, scope, [], Limits(max_services=3))
+    assert c[0].services == ["svc-grp-A"] and c[0].services_widened is True
+    v = verify(c, flows, scope)
+    assert v.missing == [] and v.over == []
+
+
+def test_services_still_over_without_fewer_base_names_keeps_ranges():
+    allowed = [(10 * i, 10 * i + 1) for i in range(1, 6)]
+    scope = PolicyScope(src=[FULL], dst=[FULL], services={"tcp": allowed}, rule_name="R",
+                        service_tokens=[f"tcp-{i}" for i in range(5)])
+    flows = [_flow(port=p) for p in (10, 20, 30, 40, 50)]
+    c = build_candidates(flows, scope, [], Limits(max_services=3))
+    assert c[0].services == ["tcp/10-11", "tcp/20-21", "tcp/30-31", "tcp/40-41", "tcp/50"]
+    assert c[0].services_widened is True
+
+
+def test_services_over_limit_with_base_any_uses_any():
+    scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="R", service_tokens=["any"])
+    flows = [_flow(port=80), _flow(proto="udp", port=53)]
+    c = build_candidates(flows, scope, [], Limits(max_services=1))
+    assert c[0].services == ["any"]
+    v = verify(c, flows, scope)
+    assert v.missing == [] and v.over == []

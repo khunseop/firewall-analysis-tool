@@ -99,6 +99,8 @@ class PolicyScope:
     # 원 정책의 존 문자열 그대로(NGF 분석정책 존에 씀; 범위 검사는 from_zones/to_zones)
     from_zone: str = ""
     to_zone: str = ""
+    # 원 정책 서비스 칸에 적힌 이름 그대로(서비스 한도를 넘을 때 통째로 씀)
+    service_tokens: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -116,6 +118,7 @@ class PolicyScope:
             "log_setting": self.log_setting,
             "from_zone": self.from_zone,
             "to_zone": self.to_zone,
+            "service_tokens": list(self.service_tokens),
         }
 
     @classmethod
@@ -135,6 +138,7 @@ class PolicyScope:
             log_setting=d["log_setting"],
             from_zone=d.get("from_zone", ""),
             to_zone=d.get("to_zone", ""),
+            service_tokens=list(d.get("service_tokens", [])),
         )
 
 
@@ -144,6 +148,7 @@ class Limits:
     max_objects: int = 500
     max_split: int = 5
     auto_widen: bool = True
+    max_services: int = 60  # 정책 1개의 서비스 리터럴 개수 한도(NGF 칸 한도와 같음)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -160,6 +165,7 @@ class Limits:
             max_objects=_int("max_objects", 2, 100000, base.max_objects),
             max_split=_int("max_split", 1, 20, base.max_split),
             auto_widen=a if isinstance(a, bool) else base.auto_widen,
+            max_services=_int("max_services", 1, 1000, base.max_services),
         )
 
 
@@ -182,6 +188,7 @@ class Candidate:
     part: int = 1
     parts: int = 1
     over_limit: bool = False
+    services_widened: bool = False  # 서비스 한도를 넘어 범위·원 정책 서비스로 넓힘
 
     def to_dict(self) -> dict:
         return asdict(self)

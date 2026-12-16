@@ -61,14 +61,33 @@ def _port_literal(proto: str, lo: int, hi: int) -> str:
     return f"{proto}/{lo}" if lo == hi else f"{proto}/{lo}-{hi}"
 
 
-def _services(group: str, flows: list[Flow], scope: PolicyScope) -> list[str]:
+def _services(group: str, flows: list[Flow], scope: PolicyScope, max_services: int) -> tuple[list[str], bool]:
+    """서비스 리터럴과 넓힘 여부. 한도를 넘으면 프로토콜별 최솟값~최댓값 범위로,
+    그래도 넘으면 원 정책 서비스 칸의 이름 그대로(더 적을 때만) 연다."""
     if scope.app_default:
-        return ["application-default"]
+        return ["application-default"], False
     by_proto: dict[str, set[int]] = {}
     for f in flows:
         by_proto.setdefault(f.protocol, set()).add(f.dst_port)
+    protos = sorted(by_proto, key=_proto_order)
+    out = _exact_services(group, by_proto, protos, scope)
+    if len(out) <= max_services:
+        return out, False
+    ranged = [
+        _port_literal(proto, lo, hi)
+        for proto in protos
+        for lo, hi in port_ranges(by_proto[proto], [] if scope.service_any else scope.services[proto], as_range=True)
+    ]
+    if len(ranged) <= max_services:
+        return ranged, True
+    # 원 정책 서비스 이름(서비스 그룹 등) 그대로가 더 적으면 통째로 연다
+    base = list(scope.service_tokens)
+    return (base if base and len(base) < len(ranged) else ranged), True
+
+
+def _exact_services(group: str, by_proto: dict[str, set[int]], protos: list[str], scope: PolicyScope) -> list[str]:
     out = []
-    for proto in sorted(by_proto, key=_proto_order):
+    for proto in protos:
         allowed = [] if scope.service_any else scope.services[proto]
         ports = by_proto[proto]
         if group == OTHER_SERVICES:
@@ -113,6 +132,7 @@ def build_candidates(
         for i, part in enumerate(parts, 1):
             suffix = f"_{i}" if len(parts) > 1 else ""
             members = part.flows
+            services, services_widened = _services(group, members, scope, limits.max_services)
             if scope.applications is None:
                 apps = ["any"]
             else:
@@ -124,7 +144,8 @@ def build_candidates(
                 to_zone=tz,
                 sources=[range_to_literal(a, b) for a, b in part.sources],
                 destinations=[range_to_literal(a, b) for a, b in part.destinations],
-                services=_services(group, members, scope),
+                services=services,
+                services_widened=services_widened,
                 applications=apps,
                 flow_count=len(members),
                 src_before=len({f.src_ip for f in members}),

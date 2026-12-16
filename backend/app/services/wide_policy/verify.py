@@ -49,6 +49,7 @@ class _Compiled:
     src: list[Range]
     dst: list[Range]
     ports: dict[str, list[Range]]
+    ports_any: bool
     app_default: bool
     from_any: bool
     from_zones: set[str]
@@ -68,9 +69,16 @@ def _addr_ranges(literals: list[str]) -> list[Range]:
     return merge_ranges(out)
 
 
-def _compile(c: Candidate) -> _Compiled:
+def _compile(c: Candidate, scope: PolicyScope) -> _Compiled:
     ports: dict[str, list[Range]] = {}
+    ports_any = False
+    base_tokens = set(scope.service_tokens)
     for lit in c.services:
+        if lit in base_tokens:  # 원 정책 서비스 이름 그대로 → 원 정책 서비스 범위 전체
+            ports_any = ports_any or scope.service_any
+            for proto, rs in scope.services.items():
+                ports.setdefault(proto, []).extend(rs)
+            continue
         parsed = _parse_service(lit)
         if parsed:
             ports.setdefault(parsed[0], []).append(parsed[1])
@@ -81,6 +89,7 @@ def _compile(c: Candidate) -> _Compiled:
         src=_addr_ranges(c.sources),
         dst=_addr_ranges(c.destinations),
         ports={p: merge_ranges(r) for p, r in ports.items()},
+        ports_any=ports_any,
         app_default=any(s.strip().lower() == _APP_DEFAULT for s in c.services),
         from_any=_zone_is_any(fz),
         from_zones=set(fz),
@@ -96,7 +105,7 @@ def _matches(c: _Compiled, f: Flow) -> bool:
         return False
     app = f.application.lower()
     app_ok = c.apps_any or app in c.apps
-    svc_ok = (c.app_default and app_ok) or _contains(c.ports.get(f.protocol.lower(), []), f.dst_port)
+    svc_ok = c.ports_any or (c.app_default and app_ok) or _contains(c.ports.get(f.protocol.lower(), []), f.dst_port)
     if not (svc_ok and app_ok):
         return False
     if f.src_zone and not c.from_any and f.src_zone not in c.from_zones:
@@ -124,6 +133,8 @@ def _over_reasons(c: Candidate, scope: PolicyScope) -> list[str]:
     if not c.services:
         reasons.append("서비스가 비어 있음")
     for lit in c.services:
+        if lit in scope.service_tokens:
+            continue  # 원 정책 서비스 그대로라 넓어지지 않는다
         if lit.strip().lower() == _APP_DEFAULT:
             if not scope.app_default:
                 reasons.append(f"서비스 {lit} 이(가) 원 정책 범위 밖")
@@ -154,7 +165,7 @@ def _over_reasons(c: Candidate, scope: PolicyScope) -> list[str]:
 
 
 def verify(candidates: list[Candidate], flows: list[Flow], scope: PolicyScope) -> VerifyResult:
-    compiled = [_compile(c) for c in candidates]
+    compiled = [_compile(c, scope) for c in candidates]
     missing: list[Flow] = []
     assignments: list[str] = []
     for f in flows:

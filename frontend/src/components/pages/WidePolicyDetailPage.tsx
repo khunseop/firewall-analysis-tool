@@ -28,12 +28,12 @@ const EMPTY_MAPPING: ColumnMapping = {
   src_zone: null, dst_zone: null, application: null, time: null,
 }
 const MAPPING_KEYS = Object.keys(EMPTY_MAPPING) as (keyof ColumnMapping)[]
-const REQUIRED_KEYS: (keyof ColumnMapping)[] = ['src_ip', 'dst_ip', 'protocol', 'dst_port']
+const REQUIRED_KEYS: (keyof ColumnMapping)[] = ['src_ip', 'dst_ip', 'protocol', 'dst_port', 'application']
 
 /** 한도 입력값은 문자열로 들고, 서버와 같은 범위를 클라이언트에서도 확인한다 */
 const toDraft = (l: Partial<Limits> | undefined): LimitsDraft => {
   const v = { ...DEFAULT_LIMITS, ...l }
-  return { max_objects: String(v.max_objects), max_split: String(v.max_split), auto_widen: v.auto_widen }
+  return { max_objects: String(v.max_objects), max_split: String(v.max_split), auto_widen: v.auto_widen, max_services: String(v.max_services) }
 }
 
 const parseIntIn = (s: string, lo: number, hi: number): number | null => {
@@ -176,16 +176,17 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
   const sendMapping: ColumnMapping = hideZones ? { ...mapping, src_zone: null, dst_zone: null } : mapping
   const maxObjects = parseIntIn(limits.max_objects, 2, 100000)
   const maxSplit = parseIntIn(limits.max_split, 1, 20)
+  const maxServices = parseIntIn(limits.max_services, 1, 1000)
   const blockReason = (() => {
     if (REQUIRED_KEYS.some((k) => !sendMapping[k])) return '필수 열을 모두 지정해 주세요.'
     if (!!sendMapping.src_zone !== !!sendMapping.dst_zone) return '출발지존과 목적지존 열은 함께 지정해 주세요.'
-    if (scope?.applications != null && !sendMapping.application) return '애플리케이션 열을 지정해 주세요.'
     return null
   })()
   // 한도 입력 오류는 ③ 다시 계산만 막는다. ② 분석 실행은 저장된 한도를 쓴다.
   const limitsBlockReason =
     maxObjects === null ? '정책당 객체 한도는 2~100000 사이 정수여야 합니다.'
     : maxSplit === null ? '최대 분할은 1~20 사이 정수여야 합니다.'
+    : maxServices === null ? '정책당 서비스 한도는 1~1000 사이 정수여야 합니다.'
     : null
   const recalcBlockReason = blockReason ?? limitsBlockReason
 
@@ -204,7 +205,7 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
         log_period: logPeriod.trim(),
         limits: limitsBlockReason
           ? { ...DEFAULT_LIMITS, ...config.limits }
-          : { max_objects: maxObjects as number, max_split: maxSplit as number, auto_widen: limits.auto_widen },
+          : { max_objects: maxObjects as number, max_split: maxSplit as number, auto_widen: limits.auto_widen, max_services: maxServices as number },
       })
       const { analysis_task_id } = await runWidePolicy(projectId)
       setTaskId(analysis_task_id)

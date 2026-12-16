@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import type { WidePolicyCandidate, WidePolicyResult } from '@/api/widePolicy'
 
 /** 입력 중인 한도 값 — 숫자 칸은 문자열로 들고 있다가 부모가 범위를 확인한다 */
-export interface LimitsDraft { max_objects: string; max_split: string; auto_widen: boolean }
+export interface LimitsDraft { max_objects: string; max_split: string; auto_widen: boolean; max_services: string }
 
 interface Props {
   result: WidePolicyResult
@@ -83,6 +83,16 @@ export function GroupReview({ result, baseSeq, limits, onLimitsChange, dirty, re
           />
           {!rangeOk(limits.max_split, 1, 20) && <span className="block text-xs text-status-warn">1~20 사이 정수</span>}
         </label>
+        <label className="space-y-1">
+          <span className="block text-xs text-ds-on-surface-variant">정책당 서비스 한도</span>
+          <Input
+            type="number" min={1} max={1000} step={1} inputMode="numeric" className="w-24"
+            value={limits.max_services}
+            aria-invalid={!rangeOk(limits.max_services, 1, 1000)}
+            onChange={(e) => onLimitsChange({ ...limits, max_services: e.target.value })}
+          />
+          {!rangeOk(limits.max_services, 1, 1000) && <span className="block text-xs text-status-warn">1~1000 사이 정수</span>}
+        </label>
         <div className="space-y-1">
           <span className="block text-xs text-ds-on-surface-variant">필요하면 더 넓게</span>
           <div className="flex h-8 items-center">
@@ -125,6 +135,7 @@ export function GroupReview({ result, baseSeq, limits, onLimitsChange, dirty, re
                     <td className="px-3 py-1.5">
                       {stageLabel(c)}
                       {(c.over_limit ?? false) && <span className="ml-2 text-xs text-status-warn">객체 한도 초과</span>}
+                      {(c.services_widened ?? false) && <span className="ml-2 text-xs text-status-warn">서비스 넓힘</span>}
                     </td>
                     <td className="px-3 py-1.5 tabular-nums">{(c.parts ?? 1) > 1 ? `${c.part ?? 1}/${c.parts}` : '-'}</td>
                   </tr>

@@ -87,6 +87,7 @@ async def load_policy_scope(db: AsyncSession, policy_id: int, vendor: str) -> Po
         dst=merge_ranges(addr["destination"]),
         services={p: merge_ranges(r) for p, r in services.items()},
         service_any=service_any,
+        service_tokens=[t for t in raw_svc if t.lower() != "application-default"],
         app_default="application-default" in svc_tokens,
         applications=_csv_set(policy.application, lower=True),
         from_zones=None if ngf else _csv_set(policy.from_zone),
