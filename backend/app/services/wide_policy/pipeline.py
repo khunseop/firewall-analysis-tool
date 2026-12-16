@@ -2,7 +2,7 @@
 
 from app.services.wide_policy.builder import build_candidates, group_key
 from app.services.wide_policy.export import _description, build_excel, paste_rows, paste_text
-from app.services.wide_policy.grouping import RANDOM_PORTS, make_classifier
+from app.services.wide_policy.grouping import OTHER_SERVICES, WELL_KNOWN_MAX, make_classifier
 from app.services.wide_policy.ngf_batch import ngf_summary
 from app.services.wide_policy.scope import SERVICE_OUT_OF_SCOPE, out_of_scope_reason
 from app.services.wide_policy.types import DedupResult, Flow, Limits, PolicyScope
@@ -14,14 +14,14 @@ FTP_DATA_REASON = "FTP 데이터 통신(제외)"
 
 
 def _ftp_data_check(scope: PolicyScope, groups: list[dict]):
-    """원 정책 서비스에 tcp/21이 열려 있으면, 앱이 ftp인 랜덤 포트 통신(FTP 데이터 채널)을 가려내는 함수."""
+    """원 정책 서비스에 tcp/21이 열려 있으면, 앱이 ftp인 기타 서비스 1024 초과 포트 통신(FTP 데이터 채널)을 가려내는 함수."""
     if scope.app_default:
         return None  # 앱 기준으로 묶으므로 해당 없음
     if not (scope.service_any or any(lo <= 21 <= hi for lo, hi in scope.services.get("tcp", []))):
         return None
     classify = make_classifier(groups, False)
     return lambda f: ((f.application or "").lower() == "ftp" and f.protocol == "tcp"
-                      and classify(f) == RANDOM_PORTS)
+                      and f.dst_port > WELL_KNOWN_MAX and classify(f) == OTHER_SERVICES)
 
 
 def run_pipeline(

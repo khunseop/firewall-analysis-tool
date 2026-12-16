@@ -12,10 +12,8 @@ from app.services.wide_policy.grouping import (
     DEFAULT_SERVICE_GROUPS,
     OTHER_APPS,
     OTHER_APPS_CODE,
-    OTHER_WELL_KNOWN,
-    OTHER_WELL_KNOWN_CODE,
-    RANDOM_PORTS,
-    RANDOM_PORTS_CODE,
+    OTHER_SERVICES,
+    OTHER_SERVICES_CODE,
     SETTING_KEY,
     code_of,
     group_of,
@@ -38,17 +36,11 @@ def test_known_port_goes_to_its_group():
     assert group_of(_flow(port=443), DEFAULT_SERVICE_GROUPS, False) == "웹"
 
 
-def test_unlisted_low_port_is_other_well_known():
-    assert group_of(_flow(port=873), DEFAULT_SERVICE_GROUPS, False) == OTHER_WELL_KNOWN == "기타 잘 알려진 포트"
-
-
-def test_boundary_1024_and_1025():
-    assert group_of(_flow(port=1024), DEFAULT_SERVICE_GROUPS, False) == OTHER_WELL_KNOWN
-    assert group_of(_flow(port=1025), DEFAULT_SERVICE_GROUPS, False) == RANDOM_PORTS
-
-
-def test_high_unlisted_port_is_random():
-    assert group_of(_flow(port=40000), DEFAULT_SERVICE_GROUPS, False) == "랜덤 포트"
+def test_unlisted_ports_low_and_high_are_other_services():
+    assert group_of(_flow(port=873), DEFAULT_SERVICE_GROUPS, False) == OTHER_SERVICES == "기타 서비스"
+    assert group_of(_flow(port=1024), DEFAULT_SERVICE_GROUPS, False) == OTHER_SERVICES
+    assert group_of(_flow(port=1025), DEFAULT_SERVICE_GROUPS, False) == OTHER_SERVICES
+    assert group_of(_flow(port=40000), DEFAULT_SERVICE_GROUPS, False) == OTHER_SERVICES
 
 
 def test_listed_high_port_stays_in_group():
@@ -57,7 +49,7 @@ def test_listed_high_port_stays_in_group():
 
 def test_protocol_matters():
     assert group_of(_flow(proto="udp", port=53), DEFAULT_SERVICE_GROUPS, False) == "DNS"
-    assert group_of(_flow(proto="udp", port=80), DEFAULT_SERVICE_GROUPS, False) == OTHER_WELL_KNOWN
+    assert group_of(_flow(proto="udp", port=80), DEFAULT_SERVICE_GROUPS, False) == OTHER_SERVICES
 
 
 def test_by_application():
@@ -68,7 +60,7 @@ def test_by_application():
 
 def test_by_application_empty_app_falls_back_to_port():
     assert group_of(_flow(port=443, app=""), DEFAULT_SERVICE_GROUPS, True) == "웹"
-    assert group_of(_flow(port=40000, app=""), DEFAULT_SERVICE_GROUPS, True) == RANDOM_PORTS
+    assert group_of(_flow(port=40000, app=""), DEFAULT_SERVICE_GROUPS, True) == OTHER_SERVICES
 
 
 def test_range_service_matches():
@@ -140,7 +132,7 @@ def test_validate_groups_rejects_duplicate_code_case_insensitive():
         validate_groups([_g("A", ["tcp/80"], code="web"), _g("B", ["tcp/81"], code="Web")])
 
 
-@pytest.mark.parametrize("code", ["RandomPorts", "OtherWellKnown", "OtherApps"])
+@pytest.mark.parametrize("code", ["OtherServices", "OtherApps"])
 def test_validate_groups_rejects_reserved_code(code):
     with pytest.raises(ValueError, match="예약된 코드"):
         validate_groups([_g("A", ["tcp/80"], code=code)])
@@ -149,8 +141,7 @@ def test_validate_groups_rejects_reserved_code(code):
 def test_code_of_groups_and_tails():
     groups = [_g("A", ["tcp/80"], code="Aaa")]
     assert code_of("A", groups) == "Aaa"
-    assert code_of(OTHER_WELL_KNOWN, groups) == OTHER_WELL_KNOWN_CODE == "OtherWellKnown"
-    assert code_of(RANDOM_PORTS, groups) == RANDOM_PORTS_CODE == "RandomPorts"
+    assert code_of(OTHER_SERVICES, groups) == OTHER_SERVICES_CODE == "OtherServices"
     assert code_of(OTHER_APPS, groups) == OTHER_APPS_CODE == "OtherApps"
 
 
@@ -195,7 +186,7 @@ def test_load_invalid_groups_returns_default():
     assert _load(json.dumps(bad)) == DEFAULT_SERVICE_GROUPS
 
 
-@pytest.mark.parametrize("name", ["기타 잘 알려진 포트", "랜덤 포트", " 기타 애플리케이션 "])
+@pytest.mark.parametrize("name", ["기타 서비스", " 기타 애플리케이션 "])
 def test_validate_rejects_reserved_group_names(name):
     with pytest.raises(ValueError, match="예약된 이름"):
         validate_groups([_g(name, ["tcp/80"])])

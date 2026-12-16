@@ -10,8 +10,8 @@ from collections import Counter
 from app.services.wide_policy.aggregate import port_ranges
 from app.services.wide_policy.grouping import (
     OTHER_APPS,
-    OTHER_WELL_KNOWN,
-    RANDOM_PORTS,
+    OTHER_SERVICES,
+    WELL_KNOWN_MAX,
     code_of,
     make_classifier,
 )
@@ -19,7 +19,7 @@ from app.services.wide_policy.ipnum import range_to_literal
 from app.services.wide_policy.split import plan_bucket
 from app.services.wide_policy.types import Candidate, Flow, Limits, PolicyScope
 
-_TAIL_GROUPS = [OTHER_WELL_KNOWN, OTHER_APPS, RANDOM_PORTS]
+_TAIL_GROUPS = [OTHER_APPS, OTHER_SERVICES]
 MAX_NAME_LEN = 63  # PAN-OS 보안 정책명 최대 길이
 
 
@@ -70,8 +70,14 @@ def _services(group: str, flows: list[Flow], scope: PolicyScope) -> list[str]:
     out = []
     for proto in sorted(by_proto, key=_proto_order):
         allowed = [] if scope.service_any else scope.services[proto]
-        for lo, hi in port_ranges(by_proto[proto], allowed, as_range=group == RANDOM_PORTS):
-            out.append(_port_literal(proto, lo, hi))
+        ports = by_proto[proto]
+        if group == OTHER_SERVICES:
+            # 1024 이하는 찍힌 포트만, 넘는 포트는 최솟값~최댓값 범위로
+            ranges = (port_ranges({p for p in ports if p <= WELL_KNOWN_MAX}, allowed, as_range=False)
+                      + port_ranges({p for p in ports if p > WELL_KNOWN_MAX}, allowed, as_range=True))
+        else:
+            ranges = port_ranges(ports, allowed, as_range=False)
+        out.extend(_port_literal(proto, lo, hi) for lo, hi in ranges)
     return out
 
 

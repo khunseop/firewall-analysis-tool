@@ -314,7 +314,7 @@ def test_ftp_data_reason_replaces_service_out_of_scope_for_tcp20_100():
 def test_ftp_random_port_kept_when_policy_lacks_tcp21_or_not_ftp():
     flows = [
         _flow("10.1.1.1", "20.1.1.1", "tcp", 50100, "web-browsing"),  # ftp 앱 아님
-        _flow("10.1.1.1", "20.1.1.1", "tcp", 1000, "ftp"),            # 랜덤 포트 아님
+        _flow("10.1.1.1", "20.1.1.1", "tcp", 1000, "ftp"),            # 1024 이하
         _flow("10.1.1.1", "20.1.1.1", "tcp", 50000, "ftp"),           # 묶음표(DB) 포트
     ]
     result, _ = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")

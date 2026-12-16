@@ -11,8 +11,7 @@ from app.services.wide_policy.builder import (
 from app.services.wide_policy.grouping import (
     DEFAULT_SERVICE_GROUPS,
     OTHER_APPS,
-    OTHER_WELL_KNOWN,
-    RANDOM_PORTS,
+    OTHER_SERVICES,
     group_of,
     make_classifier,
 )
@@ -204,7 +203,7 @@ def test_candidate_name_english_for_tail_groups():
     scope = PolicyScope(src=[FULL], dst=[FULL], app_default=True, rule_name="R")
     flows = [_flow(app="ssl", port=443), _flow(app="x-app", port=873), _flow(app="", port=40000)]
     names = [x.name for x in build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits())]
-    assert names == ["R_Analysis_Web", "R_Analysis_OtherApps", "R_Analysis_RandomPorts"]
+    assert names == ["R_Analysis_Web", "R_Analysis_OtherApps", "R_Analysis_OtherServices"]
 
 
 def test_name_sanitizes_space_and_middle_dot():
@@ -213,20 +212,20 @@ def test_name_sanitizes_space_and_middle_dot():
     assert c[0].name == "Wide_Rule_A_Analysis_Auth"
     assert c[0].group == "인증·디렉터리"
     c = build_candidates([_flow(port=873)], scope, DEFAULT_SERVICE_GROUPS, Limits())
-    assert c[0].name == "Wide_Rule_A_Analysis_OtherWellKnown"
+    assert c[0].name == "Wide_Rule_A_Analysis_OtherServices"
 
 
-def test_order_groups_then_other_well_known_other_apps_random():
+def test_order_groups_then_other_apps_then_other_services():
     scope = PolicyScope(src=[FULL], dst=[FULL], app_default=True, rule_name="R")
     flows = [
-        _flow(port=40000, app=""),          # 랜덤 포트 (앱 없음 → 포트 기준)
-        _flow(port=873, app=""),            # 기타 잘 알려진 포트
+        _flow(port=40000, app=""),          # 기타 서비스 (앱 없음 → 포트 기준)
+        _flow(port=873, app=""),            # 기타 서비스
         _flow(port=5555, app="weird-app"),  # 기타 애플리케이션
         _flow(port=22, app="ssh"),          # 원격접속
         _flow(port=443, app="ssl"),         # 웹
     ]
     c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits())
-    assert [x.group for x in c] == ["웹", "원격접속", OTHER_WELL_KNOWN, OTHER_APPS, RANDOM_PORTS]
+    assert [x.group for x in c] == ["웹", "원격접속", OTHER_APPS, OTHER_SERVICES]
 
 
 def test_services_tcp_before_udp_and_random_as_range():
@@ -235,8 +234,15 @@ def test_services_tcp_before_udp_and_random_as_range():
     c = build_candidates(flows, SCOPE_ANY, DEFAULT_SERVICE_GROUPS, Limits())
     dns = next(x for x in c if x.group == "DNS")
     assert dns.services == ["tcp/53", "udp/53"]
-    rnd = next(x for x in c if x.group == RANDOM_PORTS)
+    rnd = next(x for x in c if x.group == OTHER_SERVICES)
     assert rnd.services == ["tcp/40000-51000"]
+
+
+def test_other_services_low_ports_single_high_ports_range_in_one_policy():
+    flows = [_flow(port=873), _flow(port=900), _flow(port=40000), _flow(port=51000), _flow(proto="udp", port=5000)]
+    c = build_candidates(flows, SCOPE_ANY, DEFAULT_SERVICE_GROUPS, Limits())
+    assert [x.group for x in c] == [OTHER_SERVICES]
+    assert c[0].services == ["tcp/873", "tcp/900", "tcp/40000-51000", "udp/5000"]
 
 
 def test_random_range_clipped_to_scope_services():
@@ -491,7 +497,7 @@ def test_long_rule_name_is_truncated_to_63_chars_and_stays_unique():
     c = build_candidates(flows, scope, groups, Limits())
     names = [x.name for x in c]
     assert all(len(n) <= 63 for n in names), [len(n) for n in names]
-    assert len(set(names)) == len(names) == 14
+    assert len(set(names)) == len(names) == 13  # 873·40000은 기타 서비스 한 정책
     assert names[0].startswith("RRR") and "_Analysis_Web" in names[0] and names[0].endswith("_1")
     assert any(n.endswith("_12") for n in names)
     v = verify(c, flows, scope)

@@ -11,22 +11,19 @@ from app.services.wide_policy.types import Flow
 logger = logging.getLogger(__name__)
 
 SETTING_KEY = "wide_policy_service_groups"
-OTHER_WELL_KNOWN = "기타 잘 알려진 포트"
-RANDOM_PORTS = "랜덤 포트"
+OTHER_SERVICES = "기타 서비스"
 OTHER_APPS = "기타 애플리케이션"
-RESERVED_NAMES = frozenset({OTHER_WELL_KNOWN, RANDOM_PORTS, OTHER_APPS})
-OTHER_WELL_KNOWN_CODE = "OtherWellKnown"
-RANDOM_PORTS_CODE = "RandomPorts"
+RESERVED_NAMES = frozenset({OTHER_SERVICES, OTHER_APPS})
+OTHER_SERVICES_CODE = "OtherServices"
 OTHER_APPS_CODE = "OtherApps"
-RESERVED_CODES = frozenset({OTHER_WELL_KNOWN_CODE, RANDOM_PORTS_CODE, OTHER_APPS_CODE})
+RESERVED_CODES = frozenset({OTHER_SERVICES_CODE, OTHER_APPS_CODE})
 _TAIL_CODES = {
-    OTHER_WELL_KNOWN: OTHER_WELL_KNOWN_CODE,
-    RANDOM_PORTS: RANDOM_PORTS_CODE,
+    OTHER_SERVICES: OTHER_SERVICES_CODE,
     OTHER_APPS: OTHER_APPS_CODE,
 }
 _CODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,30}$")
 
-_WELL_KNOWN_MAX = 1024
+WELL_KNOWN_MAX = 1024  # 기타 서비스에서 이 포트까지는 하나씩, 넘으면 범위로 연다
 _LITERAL_RE = re.compile(r"^(tcp|udp)/(\d+)(?:-(\d+))?$")
 
 
@@ -158,7 +155,7 @@ def _fill_missing_codes(raw) -> object:
 
 
 def code_of(group_name: str, groups: list[dict]) -> str:
-    """묶음 이름의 영어 코드. 꼬리 묶음(기타/랜덤/기타 앱)은 예약 코드."""
+    """묶음 이름의 영어 코드. 꼬리 묶음(기타 서비스/기타 앱)은 예약 코드."""
     if group_name in _TAIL_CODES:
         return _TAIL_CODES[group_name]
     for g in groups:
@@ -192,7 +189,7 @@ def group_of(flow: Flow, groups: list[dict], by_application: bool) -> str:
             proto, lo, hi = _parse_literal(g["name"], lit)
             if proto == flow.protocol and lo <= flow.dst_port <= hi:
                 return g["name"]
-    return OTHER_WELL_KNOWN if flow.dst_port <= _WELL_KNOWN_MAX else RANDOM_PORTS
+    return OTHER_SERVICES
 
 
 def make_classifier(groups: list[dict], by_application: bool) -> Callable[[Flow], str]:
@@ -213,6 +210,6 @@ def make_classifier(groups: list[dict], by_application: bool) -> Callable[[Flow]
         name = ports.get((flow.protocol, flow.dst_port))
         if name is not None:
             return name
-        return OTHER_WELL_KNOWN if flow.dst_port <= _WELL_KNOWN_MAX else RANDOM_PORTS
+        return OTHER_SERVICES
 
     return classify
