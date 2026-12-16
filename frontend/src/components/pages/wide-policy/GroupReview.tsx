@@ -57,6 +57,7 @@ export function GroupReview({ result, baseSeq, limits, onLimitsChange, dirty, re
           {baseSeq !== null && ` (rule 순번 ${baseSeq})`}
           {period && ` · 로그 시간 ${period}`}
           {s.bad_rows > 0 && ` · 읽지 못한 줄 ${n(s.bad_rows)}`}
+          {(s.ftp_data_excluded ?? 0) > 0 && ` · FTP 데이터 통신 제외 ${n(s.ftp_data_excluded ?? 0)}`}
           {s.other_protocol > 0 && ` · TCP/UDP 외 통신 ${n(s.other_protocol)}`}
         </p>
       </div>

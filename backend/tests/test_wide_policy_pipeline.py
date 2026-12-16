@@ -276,3 +276,35 @@ def test_task_failure_resets_project_status_to_draft(monkeypatch):
     task, project, _ = _run(monkeypatch, csv=None, inspect=_state)
     assert task.task_status == AnalysisTaskStatus.FAILURE
     assert project.status == "draft"
+
+
+def _ftp_dedup(flows):
+    return DedupResult(flows=flows, other_protocol=[], total_rows=len(flows), bad_rows=0,
+                       bad_examples=[], time_min=None, time_max=None)
+
+
+def test_ftp_data_random_port_excluded_when_tcp21_on_same_pair():
+    flows = [
+        _flow("10.1.1.1", "20.1.1.1", "tcp", 21, "ftp"),
+        _flow("10.1.1.1", "20.1.1.1", "tcp", 50100, "ftp"),
+        _flow("10.1.1.1", "20.1.1.1", "tcp", 50001, "FTP"),
+    ]
+    result, _ = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    services = {s for c in result["candidates"] for s in c["services"]}
+    assert not any(s.endswith("50100") or s.endswith("50001") for s in services)
+    assert result["summary"]["ftp_data_excluded"] == 2
+    assert result["verify"]["missing_count"] == 0
+    reasons = [r for _, r in result["out_of_scope_examples"]]
+    assert reasons.count("FTP 데이터 통신(제외)") == 2
+
+
+def test_ftp_random_port_kept_without_tcp21_or_non_ftp_app():
+    flows = [
+        _flow("10.1.1.1", "20.1.1.1", "tcp", 50100, "ftp"),   # 같은 쌍에 tcp/21 없음
+        _flow("10.1.1.2", "20.1.1.2", "tcp", 21, "ftp"),
+        _flow("10.1.1.2", "20.1.1.2", "tcp", 50002, "web-browsing"),  # ftp 앱 아님
+        _flow("10.1.1.2", "20.1.1.2", "tcp", 1000, "ftp"),    # 랜덤 포트 아님
+    ]
+    result, _ = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    assert result["summary"]["ftp_data_excluded"] == 0
+    assert result["summary"]["out_of_scope"] == 0

@@ -39,7 +39,7 @@ MAX_CSV_BYTES = 300 * 1024 * 1024
 _CHUNK = 1024 * 1024
 _HEAD_BYTES = 64 * 1024
 _POLICY_SEARCH_LIMIT = 50
-_REQUIRED_COLUMNS = ("src_ip", "dst_ip", "protocol", "dst_port")
+_REQUIRED_COLUMNS = ("src_ip", "dst_ip", "protocol", "dst_port", "application")
 _MAPPING_KEYS = tuple(ColumnMapping.__dataclass_fields__)
 _RESULT_SLOTS = ((3, "result_json"), (3, "result_xlsx"))
 _RUNNING = (AnalysisTaskStatus.PENDING, AnalysisTaskStatus.IN_PROGRESS)
@@ -330,11 +330,6 @@ async def set_options(project_id: int, body: OptionsIn, db: AsyncSession = Depen
         raise HTTPException(status_code=409, detail=MSG_NO_POLICY)
     if not await _target_policy_alive(db, project, config["policy_id"]):
         raise HTTPException(status_code=409, detail=MSG_RESELECT_TARGET)
-    device = await crud.device.get_device(db=db, device_id=project.device_id)
-    scope = await load_policy_scope(db, int(config["policy_id"]), (device.vendor if device else "") or "")
-    if scope.applications is not None and not mapping["application"]:
-        raise HTTPException(status_code=422, detail="원 정책에 애플리케이션이 지정돼 있어 애플리케이션 열이 필요합니다.")
-
     config.update(
         mapping=mapping,
         log_period=(body.log_period or "").strip(),

@@ -99,6 +99,7 @@ export interface WidePolicyResult {
     in_scope: number
     out_of_scope: number
     other_protocol: number
+    ftp_data_excluded?: number
     bad_rows: number
     time_min: string | null
     time_max: string | null

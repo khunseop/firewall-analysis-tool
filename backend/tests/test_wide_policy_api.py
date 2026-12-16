@@ -26,7 +26,8 @@ CSV = (
     "src_ip,dest_ip,transport,dest_port,app,from_zone,to_zone,_time\n"
     "10.1.1.1,20.1.1.1,tcp,443,ssl,trust,untrust,2026-12-01\n"
 ).encode()
-MAPPING = {"src_ip": "src_ip", "dst_ip": "dest_ip", "protocol": "transport", "dst_port": "dest_port"}
+MAPPING = {"src_ip": "src_ip", "dst_ip": "dest_ip", "protocol": "transport", "dst_port": "dest_port",
+           "application": "app"}
 
 
 def _run(scenario, setup=True):
@@ -239,7 +240,7 @@ def test_options_save_merges_into_config_and_coerces_limits():
 
     body, config = _run(scenario)
     assert config["policy_id"] == 1 and config["log_period"] == "1개월"
-    assert config["mapping"] == {**MAPPING, "src_zone": None, "dst_zone": None, "application": None, "time": "_time"}
+    assert config["mapping"] == {**MAPPING, "src_zone": None, "dst_zone": None, "time": "_time"}
     assert config["limits"] == {"max_objects": 300, "max_split": 3, "auto_widen": True}
     assert "group_options" not in config
     assert body == config
@@ -248,6 +249,7 @@ def test_options_save_merges_into_config_and_coerces_limits():
 @pytest.mark.parametrize("mapping, detail", [
     ({**MAPPING, "dst_port": ""}, "필수 열을 모두 지정해 주세요."),
     ({k: v for k, v in MAPPING.items() if k != "protocol"}, "필수 열을 모두 지정해 주세요."),
+    ({**MAPPING, "application": ""}, "필수 열을 모두 지정해 주세요."),
     ({**MAPPING, "dst_port": "port"}, "CSV에 없는 열입니다: port"),
     ({**MAPPING, "time": "when"}, "CSV에 없는 열입니다: when"),
     ({**MAPPING, "src_zone": "from_zone"}, "출발지존과 목적지존 열은 함께 지정해 주세요."),
@@ -259,20 +261,6 @@ def test_options_mapping_errors_are_422(mapping, detail):
 
     exc = _run(_http_error(scenario))
     assert exc.status_code == 422 and exc.detail == detail
-
-
-def test_options_require_application_column_when_policy_has_applications():
-    async def scenario(db):
-        await _ready(db, policy_id=2)
-        with pytest.raises(HTTPException) as exc:
-            await ep.set_options(1, _options(), db)
-        ok = await ep.set_options(1, _options(mapping={**MAPPING, "application": "app"}), db)
-        return exc.value, ok
-
-    exc, ok = _run(scenario)
-    assert exc.status_code == 422
-    assert exc.detail == "원 정책에 애플리케이션이 지정돼 있어 애플리케이션 열이 필요합니다."
-    assert ok["mapping"]["application"] == "app"
 
 
 @pytest.mark.parametrize("limits", [

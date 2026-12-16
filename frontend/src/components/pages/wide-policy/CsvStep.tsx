@@ -14,7 +14,7 @@ const MAPPING_FIELDS: { key: keyof ColumnMapping; label: string; required?: bool
   { key: 'dst_port', label: '목적지 포트', required: true },
   { key: 'src_zone', label: '출발지존', zone: true },
   { key: 'dst_zone', label: '목적지존', zone: true },
-  { key: 'application', label: '애플리케이션' },
+  { key: 'application', label: '애플리케이션', required: true },
   { key: 'time', label: '시간' },
 ]
 
