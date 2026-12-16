@@ -4,7 +4,7 @@ from app.services.wide_policy.builder import build_candidates, group_key
 from app.services.wide_policy.export import _description, build_excel, paste_rows, paste_text
 from app.services.wide_policy.grouping import RANDOM_PORTS, make_classifier
 from app.services.wide_policy.ngf_batch import ngf_summary
-from app.services.wide_policy.scope import out_of_scope_reason
+from app.services.wide_policy.scope import SERVICE_OUT_OF_SCOPE, out_of_scope_reason
 from app.services.wide_policy.types import DedupResult, Flow, Limits, PolicyScope
 from app.services.wide_policy.verify import verify
 
@@ -13,21 +13,15 @@ MAX_OUT_OF_SCOPE_EXAMPLES = 200
 FTP_DATA_REASON = "FTP 데이터 통신(제외)"
 
 
-def _split_ftp_data(flows: list[Flow], groups: list[dict]) -> tuple[list[Flow], list[Flow]]:
-    """같은 출발지→목적지에 tcp/21이 있으면, 앱이 ftp인 랜덤 포트 통신(FTP 데이터 채널)을 뺀다."""
-    ftp_pairs = {(f.src_ip, f.dst_ip) for f in flows if f.protocol == "tcp" and f.dst_port == 21}
-    if not ftp_pairs:
-        return flows, []
+def _ftp_data_check(scope: PolicyScope, groups: list[dict]):
+    """원 정책 서비스에 tcp/21이 열려 있으면, 앱이 ftp인 랜덤 포트 통신(FTP 데이터 채널)을 가려내는 함수."""
+    if scope.app_default:
+        return None  # 앱 기준으로 묶으므로 해당 없음
+    if not (scope.service_any or any(lo <= 21 <= hi for lo, hi in scope.services.get("tcp", []))):
+        return None
     classify = make_classifier(groups, False)
-    kept: list[Flow] = []
-    dropped: list[Flow] = []
-    for f in flows:
-        if ((f.application or "").lower() == "ftp" and f.protocol == "tcp"
-                and (f.src_ip, f.dst_ip) in ftp_pairs and classify(f) == RANDOM_PORTS):
-            dropped.append(f)
-        else:
-            kept.append(f)
-    return kept, dropped
+    return lambda f: ((f.application or "").lower() == "ftp" and f.protocol == "tcp"
+                      and classify(f) == RANDOM_PORTS)
 
 
 def run_pipeline(
@@ -41,16 +35,17 @@ def run_pipeline(
     """화면용 결과 JSON과 엑셀 bytes를 돌려준다."""
     in_scope: list[Flow] = []
     out_of_scope: list[tuple[Flow, str]] = []
+    is_ftp_data = _ftp_data_check(scope, groups)
+    ftp_data = 0
     for f in dedup.flows:
         reason = out_of_scope_reason(f, scope)
+        if is_ftp_data and reason in (None, SERVICE_OUT_OF_SCOPE) and is_ftp_data(f):
+            reason = FTP_DATA_REASON
+            ftp_data += 1
         if reason is None:
             in_scope.append(f)
         else:
             out_of_scope.append((f, reason))
-    ftp_data: list[Flow] = []
-    if not scope.app_default:
-        in_scope, ftp_data = _split_ftp_data(in_scope, groups)
-        out_of_scope.extend((f, FTP_DATA_REASON) for f in ftp_data)
 
     if not log_period and dedup.time_min:
         log_period = f"{dedup.time_min[:10]}~{(dedup.time_max or dedup.time_min)[:10]}"
@@ -67,7 +62,7 @@ def run_pipeline(
             "unique_flows": len(dedup.flows),
             "in_scope": len(in_scope),
             "out_of_scope": len(out_of_scope),
-            "ftp_data_excluded": len(ftp_data),
+            "ftp_data_excluded": ftp_data,
             "other_protocol": len(dedup.other_protocol),
             "bad_rows": dedup.bad_rows,
             "time_min": dedup.time_min,

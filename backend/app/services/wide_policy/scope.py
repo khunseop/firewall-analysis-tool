@@ -100,6 +100,9 @@ async def load_policy_scope(db: AsyncSession, policy_id: int, vendor: str) -> Po
     )
 
 
+SERVICE_OUT_OF_SCOPE = "서비스 범위 밖"
+
+
 def out_of_scope_reason(flow: Flow, scope: PolicyScope) -> Optional[str]:
     if not _contains(scope.src, flow.src_ip):
         return "출발지 범위 밖"
@@ -107,7 +110,7 @@ def out_of_scope_reason(flow: Flow, scope: PolicyScope) -> Optional[str]:
         return "목적지 범위 밖"
     if not scope.app_default and not scope.service_any:
         if not _contains(scope.services.get(flow.protocol.lower(), []), flow.dst_port):
-            return "서비스 범위 밖"
+            return SERVICE_OUT_OF_SCOPE
     if scope.from_zones is not None and flow.src_zone and flow.src_zone not in scope.from_zones:
         return "존 범위 밖"
     if scope.to_zones is not None and flow.dst_zone and flow.dst_zone not in scope.to_zones:

@@ -283,28 +283,42 @@ def _ftp_dedup(flows):
                        bad_examples=[], time_min=None, time_max=None)
 
 
-def test_ftp_data_random_port_excluded_when_tcp21_on_same_pair():
+def _scope(tcp):
+    return PolicyScope(src=[SRC], dst=[DST], services={"tcp": tcp}, rule_name="r1")
+
+
+def test_ftp_data_random_port_excluded_when_policy_opens_tcp21():
     flows = [
-        _flow("10.1.1.1", "20.1.1.1", "tcp", 21, "ftp"),
-        _flow("10.1.1.1", "20.1.1.1", "tcp", 50100, "ftp"),
-        _flow("10.1.1.1", "20.1.1.1", "tcp", 50001, "FTP"),
+        _flow("10.1.1.1", "20.1.1.1", "tcp", 50100, "ftp"),   # 로그에 tcp/21이 없어도 제외
+        _flow("10.1.1.2", "20.1.1.2", "tcp", 50001, "FTP"),
+        _flow("10.1.1.2", "20.1.1.2", "tcp", 443, "ssl"),
     ]
     result, _ = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
     services = {s for c in result["candidates"] for s in c["services"]}
-    assert not any(s.endswith("50100") or s.endswith("50001") for s in services)
+    assert services == {"tcp/443"}
     assert result["summary"]["ftp_data_excluded"] == 2
     assert result["verify"]["missing_count"] == 0
     reasons = [r for _, r in result["out_of_scope_examples"]]
-    assert reasons.count("FTP 데이터 통신(제외)") == 2
+    assert reasons == ["FTP 데이터 통신(제외)"] * 2
 
 
-def test_ftp_random_port_kept_without_tcp21_or_non_ftp_app():
+def test_ftp_data_reason_replaces_service_out_of_scope_for_tcp20_100():
+    flows = [_flow("10.1.1.1", "20.1.1.1", "tcp", 50100, "ftp"),
+             _flow("192.168.1.1", "20.1.1.1", "tcp", 50100, "ftp")]
+    result, _ = run_pipeline(_ftp_dedup(flows), _scope([(20, 100)]), DEFAULT_SERVICE_GROUPS, Limits(), "")
+    reasons = [r for _, r in result["out_of_scope_examples"]]
+    assert reasons == ["FTP 데이터 통신(제외)", "출발지 범위 밖"]
+    assert result["summary"]["ftp_data_excluded"] == 1
+
+
+def test_ftp_random_port_kept_when_policy_lacks_tcp21_or_not_ftp():
     flows = [
-        _flow("10.1.1.1", "20.1.1.1", "tcp", 50100, "ftp"),   # 같은 쌍에 tcp/21 없음
-        _flow("10.1.1.2", "20.1.1.2", "tcp", 21, "ftp"),
-        _flow("10.1.1.2", "20.1.1.2", "tcp", 50002, "web-browsing"),  # ftp 앱 아님
-        _flow("10.1.1.2", "20.1.1.2", "tcp", 1000, "ftp"),    # 랜덤 포트 아님
+        _flow("10.1.1.1", "20.1.1.1", "tcp", 50100, "web-browsing"),  # ftp 앱 아님
+        _flow("10.1.1.1", "20.1.1.1", "tcp", 1000, "ftp"),            # 랜덤 포트 아님
+        _flow("10.1.1.1", "20.1.1.1", "tcp", 50000, "ftp"),           # 묶음표(DB) 포트
     ]
     result, _ = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
-    assert result["summary"]["ftp_data_excluded"] == 0
-    assert result["summary"]["out_of_scope"] == 0
+    assert result["summary"]["ftp_data_excluded"] == 0 and result["summary"]["out_of_scope"] == 0
+    no21 = [_flow("10.1.1.1", "20.1.1.1", "tcp", 50100, "ftp")]
+    result, _ = run_pipeline(_ftp_dedup(no21), _scope([(1000, 65535)]), DEFAULT_SERVICE_GROUPS, Limits(), "")
+    assert result["summary"]["ftp_data_excluded"] == 0 and result["summary"]["in_scope"] == 1
