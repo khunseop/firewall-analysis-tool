@@ -113,6 +113,8 @@ export interface WidePolicyResult {
     object_count_after: number
     opened_pairs?: number
     log_pairs?: number
+    /** 기존 광대역 정책이 여는 출발지×목적지 쌍 */
+    base_pairs?: number
   }
   scope: TargetScope
   candidates: WidePolicyCandidate[]

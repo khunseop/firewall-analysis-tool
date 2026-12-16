@@ -164,3 +164,21 @@ def test_excel_text_cells_are_never_formulas():
     app = wb["통신-정책 대응"].cell(row=2, column=5)
     assert (user.value, user.data_type) == ("@SUM(A1)", "s")
     assert (app.value, app.data_type) == ("=1+1", "s")
+
+
+def test_excel_report_sheet_first_when_report_given():
+    report = {
+        "base": {"rule_name": "Wide_Rule_A", "src_hosts": 256, "dst_hosts": 256, "pairs": 65536, "services": "any"},
+        "after": {"policies": 1, "src_hosts": 2, "dst_hosts": 1, "pairs": 2, "services": 2},
+        "facts": [["고유 통신", 7], ["누락", 0]],
+    }
+    wb = excel(report=report)
+    assert wb.sheetnames[0] == "결과 요약" and len(wb.sheetnames) == 5
+    rows = [[c for c in r if c is not None] for r in wb["결과 요약"].iter_rows(values_only=True)]
+    assert ["항목", "기존 광대역 정책", "분석정책", "기존 대비"] in rows
+    assert ["열리는 출발지×목적지 쌍", 65536, 2, "0.003%"] in rows
+    assert export._pct(1, 2**48) == "1/281.5조" and export._pct(0, 10) == "0%" and export._pct(5, 0) == ""
+    assert ["고유 통신", 7] in rows
+    header = ["분석정책명", "서비스구분", "출발지", "목적지", "서비스", "열리는 쌍", "기존 대비", "축약", "분할"]
+    assert header in rows
+    assert rows[rows.index(header) + 1][:2] == ["분석_웹_1", "웹"]

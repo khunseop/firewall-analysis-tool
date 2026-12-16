@@ -1,9 +1,9 @@
 """와이드 정책 분석 전체 실행: 범위 판정 → 후보 생성 → 검증 → 내보내기."""
 
 from app.services.wide_policy.builder import build_candidates, group_key
-from app.services.wide_policy.export import _description, build_excel, paste_rows, paste_text
+from app.services.wide_policy.export import _description, build_excel, opened_pairs, paste_rows, paste_text
 from app.services.wide_policy.grouping import OTHER_SERVICES, WELL_KNOWN_MAX, make_classifier
-from app.services.wide_policy.ipnum import literal_to_ranges
+from app.services.wide_policy.ipnum import literal_to_ranges, merge_ranges
 from app.services.wide_policy.ngf_batch import ngf_summary
 from app.services.wide_policy.scope import SERVICE_OUT_OF_SCOPE, out_of_scope_reason
 from app.services.wide_policy.types import DedupResult, Flow, Limits, PolicyScope
@@ -16,13 +16,18 @@ FTP_DATA_GUESS_REASON = "FTP 데이터 추정(미식별 앱, 제외)"
 UNIDENTIFIED_APPS = frozenset({"unknown-tcp", "insufficient-data", "incomplete"})
 
 
-def _host_count(literals: list[str]) -> int:
-    return sum(b - a + 1 for lit in literals for a, b in literal_to_ranges(lit))
+def _hosts(ranges) -> int:
+    return sum(b - a + 1 for a, b in ranges)
 
 
-def _opened_pairs(c) -> int:
-    """정책이 여는 출발지×목적지 IP 쌍 수(포트 제외)."""
-    return _host_count(c.sources) * _host_count(c.destinations)
+def _union_hosts(literals: list[str]) -> int:
+    return _hosts(merge_ranges([r for lit in literals for r in literal_to_ranges(lit)]))
+
+
+def _base_services(scope: PolicyScope) -> str:
+    if scope.service_tokens:
+        return ", ".join(scope.service_tokens)
+    return "application-default" if scope.app_default else ("any" if scope.service_any else "")
 
 
 def _ftp_data_check(scope: PolicyScope, groups: list[dict], flows: list[Flow]):
@@ -84,9 +89,8 @@ def run_pipeline(
     candidates = build_candidates(in_scope, scope, groups, limits, vendor)
     vr = verify(candidates, in_scope, scope)
     rows = paste_rows(candidates, scope, log_period)
-    xlsx = build_excel(rows, candidates, in_scope, vr.assignments, out_of_scope, dedup.other_protocol, vr)
-
-    pairs = [_opened_pairs(c) for c in candidates]
+    pairs = [opened_pairs(c) for c in candidates]
+    base_src, base_dst = _hosts(scope.src), _hosts(scope.dst)
     zones_present = any(f.src_zone or f.dst_zone for f in dedup.flows)
     result = {
         "summary": {
@@ -106,6 +110,7 @@ def run_pipeline(
             # 정책별 출발지×목적지 쌍의 합(정책끼리 겹침은 빼지 않음) / 로그에 찍힌 쌍 수
             "opened_pairs": sum(pairs),
             "log_pairs": len({(f.src_ip, f.dst_ip) for f in in_scope}),
+            "base_pairs": base_src * base_dst,  # 기존 광대역 정책이 여는 쌍
         },
         "scope": {
             "rule_name": scope.rule_name,
@@ -132,4 +137,27 @@ def run_pipeline(
     }
     if (vendor or "").lower() == "ngf":
         result["ngf"] = ngf_summary(result["candidates"])
+
+    sm = result["summary"]
+    report = {
+        "base": {"rule_name": scope.rule_name, "src_hosts": base_src, "dst_hosts": base_dst,
+                 "pairs": sm["base_pairs"], "services": _base_services(scope)},
+        "after": {"policies": len(candidates),
+                  "src_hosts": _union_hosts([x for c in candidates for x in c.sources]),
+                  "dst_hosts": _union_hosts([x for c in candidates for x in c.destinations]),
+                  "pairs": sm["opened_pairs"],
+                  "services": len({x for c in candidates for x in c.services})},
+        "facts": [
+            ["로그 기간", log_period or "-"],
+            ["원본 줄", sm["total_rows"]],
+            ["고유 통신", sm["unique_flows"]],
+            ["분석정책에 반영", sm["in_scope"]],
+            ["범위 밖·제외", sm["out_of_scope"]],
+            ["  그중 FTP 데이터(제외/추정)", f"{sm['ftp_data_excluded']} / {sm['ftp_data_guessed']}"],
+            ["tcp/udp 외", sm["other_protocol"]],
+            ["검증: 누락", len(vr.missing)],
+            ["검증: 과허용", len(vr.over)],
+        ],
+    }
+    xlsx = build_excel(rows, candidates, in_scope, vr.assignments, out_of_scope, dedup.other_protocol, vr, report)
     return result, xlsx

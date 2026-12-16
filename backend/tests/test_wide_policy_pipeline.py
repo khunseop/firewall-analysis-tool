@@ -359,3 +359,12 @@ def test_opened_pairs_summary_and_per_candidate():
     # 출발지 10.1.1.1-2(2개) × 목적지 20.1.1.1-2(2개) = 4쌍, 로그 쌍은 2
     assert [c["opened_pairs"] for c in result["candidates"]] == [4]
     assert result["summary"]["opened_pairs"] == 4 and result["summary"]["log_pairs"] == 2
+
+
+def test_base_pairs_from_original_policy_scope():
+    flows = [_flow("10.1.1.1", "20.1.1.1", "tcp", 443)]
+    result, xlsx = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    assert result["summary"]["base_pairs"] == 2**24 * 2**24
+    import io
+    import openpyxl
+    assert openpyxl.load_workbook(io.BytesIO(xlsx)).sheetnames[0] == "결과 요약"

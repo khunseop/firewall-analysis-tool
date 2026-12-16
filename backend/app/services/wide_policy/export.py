@@ -5,7 +5,7 @@ from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 
 from app.core.excel_safe import excel_safe
-from app.services.wide_policy.ipnum import int_to_ip
+from app.services.wide_policy.ipnum import int_to_ip, literal_to_ranges
 from app.services.wide_policy.types import Candidate, Flow, PolicyScope, VerifyResult
 
 PASTE_HEADER = [
@@ -70,6 +70,58 @@ def _write_sheet(wb: Workbook, title: str, header: list[str], data: list[list]) 
         ws.append([_cell(ws, f"이하 {len(data) - MAX_SHEET_ROWS}건 생략")])
 
 
+def host_count(literals: list[str]) -> int:
+    return sum(b - a + 1 for lit in literals for a, b in literal_to_ranges(lit))
+
+
+def opened_pairs(c: Candidate) -> int:
+    """정책이 여는 출발지×목적지 IP 쌍 수(포트 제외)."""
+    return host_count(c.sources) * host_count(c.destinations)
+
+
+def _ko_compact(v: float) -> str:
+    for unit, size in (("조", 1e12), ("억", 1e8), ("만", 1e4)):
+        if v >= size:
+            return f"{v / size:.1f}".rstrip("0").rstrip(".") + unit
+    return f"{v:.0f}"
+
+
+def _pct(part: int, whole: int) -> str:
+    """기존 대비 비율. 0.001% 미만이면 '1/5.6조'처럼 몇 분의 일인지로."""
+    if not whole:
+        return ""
+    v = part / whole * 100
+    if v >= 0.001:
+        return f"{v:.3f}%"
+    return f"1/{_ko_compact(whole / part)}" if part else "0%"
+
+
+def _write_report(wb: Workbook, report: dict, candidates: list[Candidate]) -> None:
+    """보고용 한 장: 기존 광대역 정책 vs 분석정책, 로그·검증 숫자, 분석정책 목록."""
+    base, after = report["base"], report["after"]
+    rows: list[list] = [
+        [f"광대역 정책 대체 결과 요약 — 기준정책 {base['rule_name']}"],
+        [],
+        ["항목", "기존 광대역 정책", "분석정책", "기존 대비"],
+        ["정책 수", 1, after["policies"], ""],
+        ["출발지 IP 수", base["src_hosts"], after["src_hosts"], _pct(after["src_hosts"], base["src_hosts"])],
+        ["목적지 IP 수", base["dst_hosts"], after["dst_hosts"], _pct(after["dst_hosts"], base["dst_hosts"])],
+        ["열리는 출발지×목적지 쌍", base["pairs"], after["pairs"], _pct(after["pairs"], base["pairs"])],
+        ["서비스", base["services"], f"{after['services']}개", ""],
+        [],
+        *report["facts"],
+        [],
+        ["분석정책명", "서비스구분", "출발지", "목적지", "서비스", "열리는 쌍", "기존 대비", "축약", "분할"],
+    ]
+    for c in candidates:
+        pairs = opened_pairs(c)
+        rows.append([c.name, c.group, len(c.sources), len(c.destinations), ", ".join(c.services),
+                     pairs, _pct(pairs, base["pairs"]), _stage(c.prefix), f"{c.part}/{c.parts}"])
+    ws = wb.create_sheet("결과 요약")
+    for row in rows:
+        ws.append([_cell(ws, v) for v in row])
+
+
 def _flow_cells(f: Flow) -> list:
     return [int_to_ip(f.src_ip), int_to_ip(f.dst_ip), f.protocol, f.dst_port, f.application]
 
@@ -82,9 +134,12 @@ def build_excel(
     out_of_scope: list[tuple[Flow, str]],
     other_protocol: list[Flow],
     verify: VerifyResult,
+    report: dict | None = None,
 ) -> bytes:
     by_name = {c.name: c for c in candidates}
     wb = Workbook(write_only=True)
+    if report is not None:
+        _write_report(wb, report, candidates)
 
     policy = []
     for r in rows:
