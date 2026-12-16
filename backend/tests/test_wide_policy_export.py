@@ -109,7 +109,7 @@ def test_excel_summary_and_mapping():
     assert s[0] == ["분석정책명", "기준정책", "서비스구분", "출발지존", "목적지존", "통신 수",
                     "출발지 전", "출발지 후", "목적지 전", "목적지 후", "축약 단계", "분할", "객체 한도 초과", "서비스 넓힘"]
     assert s[1][:7] == ["분석_웹_1", "Wide_Rule_A", "웹", "in", "out", 7, 2]
-    assert s[1][10:] == ["/24", "1/1", "아니오", "아니오"]
+    assert s[1][10:] == ["최대 /24", "1/1", "아니오", "아니오"]
     m = [[c.value for c in r] for r in wb["통신-정책 대응"].iter_rows()]
     assert m[0] == ["출발지", "목적지", "프로토콜", "포트", "애플리케이션", "분석정책명"]
     assert m[1] == ["10.0.0.1", "20.0.0.1", "tcp", 80, "web-browsing", "분석_웹_1"]
@@ -126,7 +126,7 @@ def test_excel_summary_stage_split_and_over_limit_columns():
                                                        over_limit=True)]
     wb = excel(rows=paste_rows(cands, SCOPE, ""), candidates=cands)
     s = [[c.value for c in r] for r in wb["묶음 요약"].iter_rows()]
-    assert [r[10:] for r in s[1:]] == [["단일 IP", "1/1", "아니오", "아니오"], ["/20", "2/2", "예", "아니오"]]
+    assert [r[10:] for r in s[1:]] == [["단일 IP", "1/1", "아니오", "아니오"], ["최대 /20", "2/2", "예", "아니오"]]
 
 
 def test_excel_out_of_scope_sheet():

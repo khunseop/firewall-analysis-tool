@@ -22,7 +22,7 @@ def _description(c: Candidate, log_period: str) -> str:
 
 
 def _stage(prefix: int) -> str:
-    return "단일 IP" if prefix == 32 else f"/{prefix}"
+    return "단일 IP" if prefix == 32 else f"최대 /{prefix}"
 
 
 def paste_rows(candidates: list[Candidate], scope: PolicyScope, log_period: str) -> list[list[str]]:

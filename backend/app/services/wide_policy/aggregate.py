@@ -1,13 +1,12 @@
-"""주소·포트 축약.
+"""포트 축약. (주소 축약·분할은 split.py)
 
-로그 IP를 prefix 블록(32=단일 IP, 24, 23…16)으로 묶는다. 단계 선택·분할은 split.py가 한다.
-결과는 항상 원 정책 허용 범위(allowed) 안에 있고, 로그 IP/포트를 하나도 빠뜨리지 않으며,
+결과는 항상 원 정책 허용 범위(allowed) 안에 있고, 로그 포트를 하나도 빠뜨리지 않으며,
 로그가 하나도 없는 조각은 남기지 않는다.
 """
 
 from bisect import bisect_left
 
-from app.services.wide_policy.ipnum import clip, merge_ranges
+from app.services.wide_policy.ipnum import clip
 
 Range = tuple[int, int]
 
@@ -19,25 +18,6 @@ def _has_point(sorted_pts: list[int], r: Range) -> bool:
 
 def _keep_logged(pieces: list[Range], sorted_pts: list[int]) -> list[Range]:
     return [p for p in pieces if _has_point(sorted_pts, p)]
-
-
-def aggregate(ips: set[int], allowed: list[Range], prefix: int) -> list[Range]:
-    """IP마다 prefix 블록을 만들어 allowed로 자르고, 로그 IP 없는 조각은 버린 뒤 병합한다.
-
-    블록 안 로그 IP가 하나뿐이면 그 IP 단일 범위로 둔다.
-    """
-    shift = 32 - prefix
-    blocks: dict[int, list[int]] = {}
-    for x in ips:
-        blocks.setdefault(x >> shift, []).append(x)
-    pieces: list[Range] = []
-    for key, members in blocks.items():
-        if len(members) == 1:
-            r = (members[0], members[0])
-        else:
-            r = (key << shift, ((key + 1) << shift) - 1)
-        pieces.extend(_keep_logged(clip(r, allowed), sorted(members)))
-    return merge_ranges(pieces)
 
 
 def port_ranges(ports: set[int], allowed: list[Range], as_range: bool) -> list[Range]:

@@ -37,7 +37,7 @@ function WidenSwitch({ checked, label, onChange }: { checked: boolean; label: st
 }
 
 const stageLabel = (c: WidePolicyCandidate) =>
-  (c.prefix ?? 24) >= 32 ? '단일 IP' : (c.prefix ?? 24) === 24 ? '/24' : `/${c.prefix} 넓힘`
+  (c.prefix ?? 24) >= 32 ? '단일 IP' : (c.prefix ?? 24) === 24 ? '최대 /24' : `최대 /${c.prefix} 넓힘`
 
 const rangeOk = (v: string, lo: number, hi: number) => /^\d+$/.test(v.trim()) && Number(v) >= lo && Number(v) <= hi
 

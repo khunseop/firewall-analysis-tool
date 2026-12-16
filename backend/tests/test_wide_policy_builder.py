@@ -93,11 +93,13 @@ def test_verify_detects_over_permission():
 
 
 def test_limits_apply_per_bucket():
-    # 웹: 단일 IP면 출발지 24 + 목적지 6(이어진 IP 병합) = 30 > 29 → /24에서 24 + 1. DB는 단일 IP 그대로
+    # 웹: 단일 IP면 출발지 24 + 목적지 6(이어진 IP 병합) = 30 > 29 → 목적지 일부 덩어리만 넓혀 맞춘다.
+    # 출발지는 띄엄띄엄해 넓혀도 줄지 않으니 단일 IP 그대로. DB는 단일 IP 그대로
     flows = MANY_WEB_FLOWS + [_flow(src="10.0.0.1", port=1433), _flow(src="10.0.0.2", port=1433)]
     c = build_candidates(flows, SCOPE_ANY, DEFAULT_SERVICE_GROUPS, Limits(max_objects=29, max_split=1))
     web = next(x for x in c if x.group == "웹")
-    assert web.prefix == 24 and not web.widened and len(web.sources) + len(web.destinations) == 25
+    assert len(web.sources) == 24 and len(web.sources) + len(web.destinations) <= 29 and not web.over_limit
+    assert web.destinations[0] == "172.16.0.0/22" and web.prefix == 22
     db = next(x for x in c if x.group == "DB")
     assert db.prefix == 32 and db.sources == ["10.0.0.1-10.0.0.2"]
 
@@ -128,7 +130,7 @@ def test_widened_and_over_limit_flags():
     scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="R")
     flows = [_flow(src=f"10.1.{b}.{h}", dst="20.0.0.1") for b in range(0, 16, 2) for h in (1, 9)]
     c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits(max_objects=4, max_split=1))
-    assert (c[0].prefix, c[0].widened, c[0].over_limit) == (23, True, False)
+    assert c[0].prefix < 24 and (c[0].widened, c[0].over_limit) == (True, False)
     c = build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, Limits(max_objects=4, max_split=1, auto_widen=False))
     assert (c[0].prefix, c[0].widened, c[0].over_limit) == (24, False, True)
 
