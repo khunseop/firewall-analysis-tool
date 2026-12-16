@@ -197,3 +197,15 @@ def test_excel_data_sheets_styled_header_and_frozen():
 def test_excel_empty_data_sheet_has_no_table():
     ws = excel(rows=[], candidates=[], flows=[], assignments=[])["분석정책"]
     assert not ws.tables and ws.max_row == 1
+
+
+def test_paste_rows_reuse_existing_service_objects():
+    c = Candidate(**{**C1.__dict__, "services": ["tcp/80", "tcp/443", "tcp/41000-45000", "udp/53"]})
+    names = {("tcp", 443, 443): "HTTPS", ("tcp", 41000, 45000): "APP_RANGE"}
+    svc = [r[8] for r in paste_rows([c], SCOPE, "", names)]
+    assert svc == ["tcp/80", "HTTPS", "APP_RANGE", "udp/53"]
+
+
+def test_paste_rows_keep_non_literal_services():
+    c = Candidate(**{**C1.__dict__, "services": ["any"]})
+    assert paste_rows([c], SCOPE, "", {("tcp", 0, 65535): "ALL"})[0][8] == "any"

@@ -27,6 +27,7 @@ from app.db.session import SessionLocal
 from app.schemas.analysis import AnalysisTaskUpdate
 from app.services.wide_policy.csv_reader import dedup_flows
 from app.services.wide_policy.grouping import load_groups
+from app.services.wide_policy.ngf_objects import load_object_index
 from app.services.wide_policy.pipeline import run_pipeline
 from app.services.wide_policy.scope import load_policy_scope
 from app.services.wide_policy.types import ColumnMapping, DedupResult, Limits
@@ -168,10 +169,13 @@ async def _execute(db: AsyncSession, analysis_task_id: int, project_id: int) -> 
     scope = await load_policy_scope(db, int(config["policy_id"]), vendor)
     groups = await load_groups(db)
     limits = Limits.from_dict(config.get("limits") or {})
+    # 붙여넣기 양식에서 같은 값의 기존 서비스 객체를 재활용(NGF는 배치파일 생성 때 따로 재활용)
+    service_names = None if vendor == "ngf" else (await load_object_index(db, project.device_id)).services
 
     _progress(project_id, 60, "분석정책 생성·검증")
     result, xlsx = await loop.run_in_executor(
         CPU_EXECUTOR, run_pipeline, dedup, scope, groups, limits, config.get("log_period") or "", vendor,
+        service_names,
     )
 
     _progress(project_id, 90, "결과 저장")

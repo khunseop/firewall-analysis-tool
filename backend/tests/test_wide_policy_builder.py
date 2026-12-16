@@ -568,3 +568,37 @@ def test_candidate_objects_are_sorted():
                 assert keys == sorted(keys), c.name
             svc = [({"tcp": 0, "udp": 1}[s.split("/")[0]], int(s.split("/")[1].split("-")[0])) for s in c.services]
             assert svc == sorted(svc), c.name
+
+
+def _overlaps(ranges):
+    rs = sorted(ranges)
+    return any(b[0] <= a[1] for a, b in zip(rs, rs[1:]))
+
+
+def test_candidate_objects_never_overlap_within_policy():
+    """넓힌 블록 안에 단일 IP가 또 들어가는 식의 겹침이 정책 안에 없어야 한다(출발지·목적지·서비스)."""
+    base, dbase = ip("10.0.0.0"), ip("192.168.0.0")
+    scope = PolicyScope(src=[(base, base + 2**20 - 1)], dst=[(dbase, dbase + 2**16 - 1)],
+                        services={"tcp": [(1, 65535)], "udp": [(1, 65535)]}, rule_name="R")
+    for seed in range(60):
+        r = random.Random(seed)
+        dense = [(base + r.randrange(2**20)) & ~0xFF for _ in range(r.randint(1, 5))]
+        flows = [
+            Flow("", "", (r.choice(dense) + r.randrange(256)) if r.random() < .7 else base + r.randrange(2**20),
+                 dbase + (r.randrange(64) if r.random() < .5 else r.randrange(2**16)),
+                 r.choice(["tcp", "udp"]),
+                 r.choice([443, 80, 22, 1433, 53]) if r.random() < .6 else r.randrange(1, 65536), "")
+            for _ in range(r.randint(1, 800))
+        ]
+        limits = Limits(max_objects=r.choice([2, 5, 20, 100]), max_split=r.randint(1, 6),
+                        auto_widen=r.random() < .8, max_services=r.choice([1, 3, 60]))
+        for c in build_candidates(flows, scope, DEFAULT_SERVICE_GROUPS, limits):
+            for side in (c.sources, c.destinations):
+                assert not _overlaps([x for lit in side for x in literal_to_ranges(lit)]), (seed, c.name, side)
+            by_proto = {}
+            for s in c.services:
+                proto, _, port = s.partition("/")
+                lo, _, hi = port.partition("-")
+                by_proto.setdefault(proto, []).append((int(lo), int(hi or lo)))
+            for proto, rs in by_proto.items():
+                assert not _overlaps(rs), (seed, c.name, c.services)

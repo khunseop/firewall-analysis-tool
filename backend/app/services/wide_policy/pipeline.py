@@ -69,8 +69,12 @@ def run_pipeline(
     limits: Limits,
     log_period: str,
     vendor: str = "paloalto",
+    service_names: dict[tuple[str, int, int], str] | None = None,
 ) -> tuple[dict, bytes]:
-    """화면용 결과 JSON과 엑셀 bytes를 돌려준다."""
+    """화면용 결과 JSON과 엑셀 bytes를 돌려준다.
+
+    service_names((프로토콜, 시작, 끝) → 장비 서비스 객체 이름)가 있으면 붙여넣기 양식에서 기존 객체를 재활용한다.
+    """
     in_scope: list[Flow] = []
     out_of_scope: list[tuple[Flow, str]] = []
     ftp_reason = _ftp_data_check(scope, groups, dedup.flows)
@@ -92,7 +96,7 @@ def run_pipeline(
 
     candidates = build_candidates(in_scope, scope, groups, limits, vendor)
     vr = verify(candidates, in_scope, scope)
-    rows = paste_rows(candidates, scope, log_period)
+    rows = paste_rows(candidates, scope, log_period, service_names)
     base_src, base_dst = _hosts(scope.src), _hosts(scope.dst)
     base_pairs = base_src * base_dst
     policy_cov = [_ratio(opened_pairs(c), base_pairs) for c in candidates]

@@ -112,9 +112,10 @@ def test_task_reads_limits_from_config_and_ignores_group_options(monkeypatch):
     seen = {}
     real = wp_tasks.run_pipeline
 
-    def spy(dedup, scope, groups, limits, log_period, vendor="paloalto"):
+    def spy(dedup, scope, groups, limits, log_period, vendor="paloalto", service_names=None):
         seen["limits"] = limits
-        return real(dedup, scope, groups, limits, log_period, vendor)
+        seen["service_names"] = service_names
+        return real(dedup, scope, groups, limits, log_period, vendor, service_names)
 
     monkeypatch.setattr(wp_tasks, "run_pipeline", spy)
     config = {**CONFIG, "limits": {"max_objects": 7, "max_split": 2},
@@ -122,6 +123,7 @@ def test_task_reads_limits_from_config_and_ignores_group_options(monkeypatch):
     task, _, _ = _run(monkeypatch, config=config, inspect=_state)
     assert task.task_status == AnalysisTaskStatus.SUCCESS, task.error_message
     assert seen["limits"] == Limits(max_objects=7, max_split=2, auto_widen=True)
+    assert seen["service_names"] == {}  # 팔로알토는 장비 서비스 색인을 넘긴다(테스트 DB엔 없음)
 
 
 # ── 백그라운드 태스크 ────────────────────────────────────────────────────────
@@ -363,3 +365,11 @@ def test_coverage_vs_original_policy_as_ratios():
     import io
     import openpyxl
     assert openpyxl.load_workbook(io.BytesIO(xlsx)).sheetnames[0] == "결과 요약"
+
+
+def test_paste_text_uses_existing_service_names():
+    result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "",
+                             service_names={("tcp", 443, 443): "HTTPS_OBJ"})
+    assert "HTTPS_OBJ" in result["paste_text"]
+    # 화면 후보는 리터럴 그대로(검증·NGF 배치가 리터럴을 쓴다)
+    assert all("HTTPS_OBJ" not in c["services"] for c in result["candidates"])

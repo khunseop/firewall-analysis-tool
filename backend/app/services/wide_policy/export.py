@@ -1,6 +1,7 @@
 """분석정책 내보내기: 편집모드 붙여넣기 텍스트와 엑셀."""
 import io
 import math
+import re
 import warnings
 
 from openpyxl import Workbook
@@ -32,15 +33,29 @@ def _stage(prefix: int) -> str:
     return "단일 IP" if prefix == 32 else f"최대 /{prefix}"
 
 
-def paste_rows(candidates: list[Candidate], scope: PolicyScope, log_period: str) -> list[list[str]]:
+_SVC_LITERAL = re.compile(r"^(tcp|udp)/(\d+)(?:-(\d+))?$", re.I)
+
+
+def _reuse_service(literal: str, names: dict[tuple[str, int, int], str]) -> str:
+    """tcp/udp 리터럴과 프로토콜·포트 범위가 똑같은 장비 서비스 객체가 있으면 그 이름을 쓴다."""
+    m = _SVC_LITERAL.match(literal)
+    if not m:
+        return literal
+    lo = int(m.group(2))
+    return names.get((m.group(1).lower(), lo, int(m.group(3) or lo)), literal)
+
+
+def paste_rows(candidates: list[Candidate], scope: PolicyScope, log_period: str,
+               service_names: dict[tuple[str, int, int], str] | None = None) -> list[list[str]]:
     """정책마다 첫 행에 정책 정보를 쓰고, 출발지·목적지·서비스·애플리케이션은 한 행에 하나씩 쓴다.
 
     한 칸에 값이 몰려 엑셀에서 잘리거나 빠지는 일을 막는다. 둘째 행부터는 정책명이 비어 있어
-    편집모드 붙여넣기가 앞 정책에 이어 붙인다.
+    편집모드 붙여넣기가 앞 정책에 이어 붙인다. service_names가 있으면 같은 값의 기존 서비스 객체를 재활용한다.
     """
     rows: list[list[str]] = []
     for c in candidates:
-        src, dst, svc, app = c.sources, c.destinations, c.services, c.applications
+        src, dst, app = c.sources, c.destinations, c.applications
+        svc = [_reuse_service(s, service_names) for s in c.services] if service_names else c.services
         for i in range(max(len(src), len(dst), len(svc), len(app), 1)):
             pick = lambda vs: vs[i] if i < len(vs) else ""  # noqa: E731
             if i == 0:
