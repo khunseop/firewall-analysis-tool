@@ -24,6 +24,10 @@ def _union_hosts(literals: list[str]) -> int:
     return _hosts(merge_ranges([r for lit in literals for r in literal_to_ranges(lit)]))
 
 
+def _ratio(part: int, whole: int):
+    return part / whole if whole else None
+
+
 def _base_services(scope: PolicyScope) -> str:
     if scope.service_tokens:
         return ", ".join(scope.service_tokens)
@@ -89,8 +93,15 @@ def run_pipeline(
     candidates = build_candidates(in_scope, scope, groups, limits, vendor)
     vr = verify(candidates, in_scope, scope)
     rows = paste_rows(candidates, scope, log_period)
-    pairs = [opened_pairs(c) for c in candidates]
     base_src, base_dst = _hosts(scope.src), _hosts(scope.dst)
+    base_pairs = base_src * base_dst
+    policy_cov = [_ratio(opened_pairs(c), base_pairs) for c in candidates]
+    # 기존 광대역 정책 대비 열리는 비율(출발지·목적지는 분석정책 전체 합집합, 쌍은 정책별 합)
+    coverage = {
+        "src": _ratio(_union_hosts([x for c in candidates for x in c.sources]), base_src),
+        "dst": _ratio(_union_hosts([x for c in candidates for x in c.destinations]), base_dst),
+        "pairs": _ratio(sum(opened_pairs(c) for c in candidates), base_pairs),
+    }
     zones_present = any(f.src_zone or f.dst_zone for f in dedup.flows)
     result = {
         "summary": {
@@ -107,10 +118,7 @@ def run_pipeline(
             "policy_count": len(candidates),
             "object_count_before": sum(c.src_before + c.dst_before for c in candidates),
             "object_count_after": sum(len(c.sources) + len(c.destinations) for c in candidates),
-            # 정책별 출발지×목적지 쌍의 합(정책끼리 겹침은 빼지 않음) / 로그에 찍힌 쌍 수
-            "opened_pairs": sum(pairs),
-            "log_pairs": len({(f.src_ip, f.dst_ip) for f in in_scope}),
-            "base_pairs": base_src * base_dst,  # 기존 광대역 정책이 여는 쌍
+            "coverage": coverage,
         },
         "scope": {
             "rule_name": scope.rule_name,
@@ -122,8 +130,8 @@ def run_pipeline(
         },
         "candidates": [
             {**c.to_dict(), "key": group_key(c.group, c.from_zone, c.to_zone),
-             "description": _description(c, log_period), "opened_pairs": n}
-            for c, n in zip(candidates, pairs)
+             "description": _description(c, log_period), "coverage": r}
+            for c, r in zip(candidates, policy_cov)
         ],
         "verify": {
             "missing_count": len(vr.missing),
@@ -140,13 +148,10 @@ def run_pipeline(
 
     sm = result["summary"]
     report = {
-        "base": {"rule_name": scope.rule_name, "src_hosts": base_src, "dst_hosts": base_dst,
-                 "pairs": sm["base_pairs"], "services": _base_services(scope)},
-        "after": {"policies": len(candidates),
-                  "src_hosts": _union_hosts([x for c in candidates for x in c.sources]),
-                  "dst_hosts": _union_hosts([x for c in candidates for x in c.destinations]),
-                  "pairs": sm["opened_pairs"],
-                  "services": len({x for c in candidates for x in c.services})},
+        "base": {"rule_name": scope.rule_name, "services": _base_services(scope)},
+        "after": {"policies": len(candidates), "services": len({x for c in candidates for x in c.services})},
+        "coverage": coverage,
+        "policy_coverage": policy_cov,
         "facts": [
             ["로그 기간", log_period or "-"],
             ["원본 줄", sm["total_rows"]],

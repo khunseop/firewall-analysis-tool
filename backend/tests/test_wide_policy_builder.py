@@ -15,7 +15,7 @@ from app.services.wide_policy.grouping import (
     group_of,
     make_classifier,
 )
-from app.services.wide_policy.ipnum import ip_to_int, merge_ranges
+from app.services.wide_policy.ipnum import ip_to_int, literal_to_ranges, merge_ranges
 from app.services.wide_policy.scope import out_of_scope_reason
 from app.services.wide_policy.types import (
     Candidate,
@@ -553,3 +553,18 @@ def test_services_over_limit_with_base_any_uses_any():
     assert c[0].services == ["any"]
     v = verify(c, flows, scope)
     assert v.missing == [] and v.over == []
+
+
+def test_candidate_objects_are_sorted():
+    rnd = random.Random(3)
+    flows = [_flow(src=f"10.{rnd.randrange(4)}.{rnd.randrange(256)}.{rnd.randrange(1, 255)}",
+                   dst=f"20.{rnd.randrange(4)}.{rnd.randrange(256)}.{rnd.randrange(1, 255)}",
+                   proto=rnd.choice(["tcp", "udp"]), port=rnd.choice([443, 53, 22, 900, 41000, 45000]))
+             for _ in range(800)]
+    for lim in (Limits(), Limits(max_objects=40), Limits(max_objects=40, max_services=2)):
+        for c in build_candidates(flows, SCOPE_ANY, DEFAULT_SERVICE_GROUPS, lim):
+            for side in (c.sources, c.destinations):
+                keys = [literal_to_ranges(x)[0] for x in side]
+                assert keys == sorted(keys), c.name
+            svc = [({"tcp": 0, "udp": 1}[s.split("/")[0]], int(s.split("/")[1].split("-")[0])) for s in c.services]
+            assert svc == sorted(svc), c.name

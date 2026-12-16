@@ -1,8 +1,11 @@
 """분석정책 내보내기: 편집모드 붙여넣기 텍스트와 엑셀."""
 import io
+import math
 
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 
 from app.core.excel_safe import excel_safe
 from app.services.wide_policy.ipnum import int_to_ip, literal_to_ranges
@@ -61,9 +64,50 @@ def _cell(ws, v):
     return v
 
 
+_HEADER_FONT = Font(bold=True, color="FFFFFF")
+_HEADER_FILL = PatternFill("solid", fgColor="305496")
+_SECTION_FILL = PatternFill("solid", fgColor="D9E1F2")
+_TITLE_FONT = Font(bold=True, size=14)
+_WIDTH_SAMPLE = 500
+
+
+def _styled(ws, v, font=None, fill=None, number_format=None):
+    cell = WriteOnlyCell(ws, value=v)
+    if isinstance(v, str):
+        cell.data_type = "s"
+    if font:
+        cell.font = font
+    if fill:
+        cell.fill = fill
+    if number_format:
+        cell.number_format = number_format
+    return cell
+
+
+def _header(ws, values: list) -> list:
+    return [_styled(ws, excel_safe(h), _HEADER_FONT, _HEADER_FILL) for h in values]
+
+
+def _display_width(v) -> int:
+    t = "" if v is None else str(v)
+    return sum(2 if ord(ch) > 0x2E7F else 1 for ch in t)
+
+
+def _set_widths(ws, rows: list[list], lo: int = 8, hi: int = 60) -> None:
+    widths: dict[int, int] = {}
+    for row in rows[:_WIDTH_SAMPLE]:
+        for i, v in enumerate(row):
+            widths[i] = max(widths.get(i, 0), _display_width(v))
+    for i, w in widths.items():
+        ws.column_dimensions[get_column_letter(i + 1)].width = min(max(w + 2, lo), hi)
+
+
 def _write_sheet(wb: Workbook, title: str, header: list[str], data: list[list]) -> None:
     ws = wb.create_sheet(title)
-    ws.append([_cell(ws, h) for h in header])
+    _set_widths(ws, [header, *data])
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = f"A1:{get_column_letter(len(header))}1"
+    ws.append(_header(ws, header))
     for row in data[:MAX_SHEET_ROWS]:
         ws.append([_cell(ws, v) for v in row])
     if len(data) > MAX_SHEET_ROWS:
@@ -79,47 +123,54 @@ def opened_pairs(c: Candidate) -> int:
     return host_count(c.sources) * host_count(c.destinations)
 
 
-def _ko_compact(v: float) -> str:
-    for unit, size in (("조", 1e12), ("억", 1e8), ("만", 1e4)):
-        if v >= size:
-            return f"{v / size:.1f}".rstrip("0").rstrip(".") + unit
-    return f"{v:.0f}"
-
-
-def _pct(part: int, whole: int) -> str:
-    """기존 대비 비율. 0.001% 미만이면 '1/5.6조'처럼 몇 분의 일인지로."""
-    if not whole:
+def pct_text(ratio: float | None) -> str:
+    """기존 대비 비율을 퍼센트로. 아주 작으면 유효숫자 2자리까지 소수점을 늘린다."""
+    if ratio is None:
         return ""
-    v = part / whole * 100
-    if v >= 0.001:
-        return f"{v:.3f}%"
-    return f"1/{_ko_compact(whole / part)}" if part else "0%"
+    v = ratio * 100
+    if v <= 0:
+        return "0%"
+    if v >= 1:
+        return f"{v:.2f}%"
+    digits = min(-math.floor(math.log10(v)) + 1, 12)
+    text = f"{v:.{digits}f}"
+    return f"{text}%" if float(text) > 0 else "0.000000000001% 미만"
 
 
 def _write_report(wb: Workbook, report: dict, candidates: list[Candidate]) -> None:
-    """보고용 한 장: 기존 광대역 정책 vs 분석정책, 로그·검증 숫자, 분석정책 목록."""
-    base, after = report["base"], report["after"]
-    rows: list[list] = [
-        [f"광대역 정책 대체 결과 요약 — 기준정책 {base['rule_name']}"],
-        [],
-        ["항목", "기존 광대역 정책", "분석정책", "기존 대비"],
-        ["정책 수", 1, after["policies"], ""],
-        ["출발지 IP 수", base["src_hosts"], after["src_hosts"], _pct(after["src_hosts"], base["src_hosts"])],
-        ["목적지 IP 수", base["dst_hosts"], after["dst_hosts"], _pct(after["dst_hosts"], base["dst_hosts"])],
-        ["열리는 출발지×목적지 쌍", base["pairs"], after["pairs"], _pct(after["pairs"], base["pairs"])],
-        ["서비스", base["services"], f"{after['services']}개", ""],
-        [],
-        *report["facts"],
-        [],
-        ["분석정책명", "서비스구분", "출발지", "목적지", "서비스", "열리는 쌍", "기존 대비", "축약", "분할"],
-    ]
-    for c in candidates:
-        pairs = opened_pairs(c)
-        rows.append([c.name, c.group, len(c.sources), len(c.destinations), ", ".join(c.services),
-                     pairs, _pct(pairs, base["pairs"]), _stage(c.prefix), f"{c.part}/{c.parts}"])
+    """보고용 한 장: 기존 광대역 정책 대비 비율, 로그·검증 숫자, 분석정책 목록."""
+    base, after, cov = report["base"], report["after"], report["coverage"]
     ws = wb.create_sheet("결과 요약")
-    for row in rows:
-        ws.append([_cell(ws, v) for v in row])
+    header = ["분석정책명", "서비스구분", "출발지 수", "목적지 수", "서비스", "기존 대비", "축약", "분할"]
+    policy_rows = [
+        [c.name, c.group, len(c.sources), len(c.destinations), ", ".join(c.services),
+         pct_text(r), _stage(c.prefix), f"{c.part}/{c.parts}"]
+        for c, r in zip(candidates, report["policy_coverage"])
+    ]
+    _set_widths(ws, [["기존 대비 열리는 범위", "기존 광대역 정책", "분석정책"], *report["facts"], header, *policy_rows])
+    ws.column_dimensions["A"].width = max(ws.column_dimensions["A"].width or 0, 26)
+
+    def section(title: str, cols: list[str]) -> None:
+        ws.append([])
+        ws.append([_styled(ws, title, Font(bold=True), _SECTION_FILL)])
+        ws.append(_header(ws, cols))
+
+    def row(values: list) -> None:
+        ws.append([_styled(ws, excel_safe(v), number_format="#,##0" if isinstance(v, int) else None) for v in values])
+
+    ws.append([_styled(ws, excel_safe(f"광대역 정책 대체 결과 요약 — 기준정책 {base['rule_name']}"), _TITLE_FONT)])
+    section("기존 광대역 정책 대비", ["항목", "기존 광대역 정책", "분석정책"])
+    row(["정책 수", 1, after["policies"]])
+    row(["서비스", base["services"] or "-", f"{after['services']}개"])
+    row(["열리는 출발지 IP", "100%", pct_text(cov["src"])])
+    row(["열리는 목적지 IP", "100%", pct_text(cov["dst"])])
+    row(["열리는 출발지×목적지 쌍", "100%", pct_text(cov["pairs"])])
+    section("로그·검증", ["항목", "값"])
+    for fact in report["facts"]:
+        row(fact)
+    section("분석정책 목록", header)
+    for r in policy_rows:
+        row(r)
 
 
 def _flow_cells(f: Flow) -> list:

@@ -90,8 +90,8 @@ export interface WidePolicyCandidate {
   part?: number
   parts?: number
   over_limit?: boolean
-  /** 정책이 여는 출발지×목적지 IP 쌍 수(포트 제외) */
-  opened_pairs?: number
+  /** 기존 광대역 정책 대비 열리는 출발지×목적지 쌍 비율(0~1) */
+  coverage?: number | null
   services_widened?: boolean
   base_policy: string
 }
@@ -111,10 +111,8 @@ export interface WidePolicyResult {
     policy_count: number
     object_count_before: number
     object_count_after: number
-    opened_pairs?: number
-    log_pairs?: number
-    /** 기존 광대역 정책이 여는 출발지×목적지 쌍 */
-    base_pairs?: number
+    /** 기존 광대역 정책 대비 비율(0~1): 출발지 IP·목적지 IP·출발지×목적지 쌍 */
+    coverage?: { src: number | null; dst: number | null; pairs: number | null }
   }
   scope: TargetScope
   candidates: WidePolicyCandidate[]

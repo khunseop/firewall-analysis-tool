@@ -20,14 +20,15 @@ interface Props {
 }
 
 const n = (v: number) => v.toLocaleString('ko-KR')
-const compact = new Intl.NumberFormat('ko-KR', { notation: 'compact', maximumFractionDigits: 1 })
-const big = (v: number) => (v < 10000 ? n(v) : compact.format(v))
-/** 기존 광대역 정책 대비 비율. 0.001% 미만이면 '1/5.6조'처럼 몇 분의 일인지로 */
-const pct = (part: number, whole: number | undefined) => {
-  if (!whole) return null
-  const v = (part / whole) * 100
-  if (v >= 0.001) return `${v.toFixed(3)}%`
-  return part ? `1/${compact.format(whole / part)}` : '0%'
+/** 기존 광대역 정책 대비 비율(0~1)을 퍼센트로. 1% 미만은 유효숫자 2자리까지 (엑셀 결과 요약과 같은 규칙) */
+const pct = (ratio: number | null | undefined) => {
+  if (ratio == null) return '-'
+  const v = ratio * 100
+  if (v <= 0) return '0%'
+  if (v >= 1) return `${v.toFixed(2)}%`
+  const digits = Math.min(-Math.floor(Math.log10(v)) + 1, 12)
+  const text = v.toFixed(digits)
+  return Number(text) > 0 ? `${text}%` : '0.000000000001% 미만'
 }
 
 function WidenSwitch({ checked, label, onChange }: { checked: boolean; label: string; onChange: (v: boolean) => void }) {
@@ -60,10 +61,10 @@ export function GroupReview({ result, baseSeq, limits, onLimitsChange, dirty, re
         <p>
           요약: 원본 {n(s.total_rows)}줄 → 고유 통신 {n(s.unique_flows)} · 범위 밖 {n(s.out_of_scope)} · 정책 {n(s.policy_count)}개 ·
           객체 {n(s.object_count_before)} → {n(s.object_count_after)}
-          {s.opened_pairs != null && (s.log_pairs ?? 0) > 0 && (
-            <span title="정책마다 (출발지 IP 수 × 목적지 IP 수)를 더한 값. 포트와 정책 간 겹침은 계산하지 않습니다. 최대 분할을 늘리면 보통 줄어듭니다.">
-              {' '}· 열리는 출발지×목적지 쌍 {big(s.opened_pairs)} (로그 {n(s.log_pairs ?? 0)}쌍의 {big(Math.round(s.opened_pairs / (s.log_pairs ?? 1)))}배
-              {pct(s.opened_pairs, s.base_pairs) && <>, 기존 광대역 정책 {big(s.base_pairs ?? 0)}쌍 대비 <span className="font-semibold">{pct(s.opened_pairs, s.base_pairs)}</span></>})
+          {s.coverage && (
+            <span title="기존 광대역 정책이 여는 범위를 100%로 볼 때 분석정책이 여는 비율. 쌍은 정책마다 (출발지 IP 수 × 목적지 IP 수)의 합이며 포트는 빼고 셉니다. 최대 분할을 늘리면 보통 줄어듭니다.">
+              {' '}· 기존 대비 열리는 범위 <span className="font-semibold">{pct(s.coverage.pairs)}</span>
+              {` (출발지 ${pct(s.coverage.src)}, 목적지 ${pct(s.coverage.dst)})`}
             </span>
           )}
         </p>
@@ -133,8 +134,7 @@ export function GroupReview({ result, baseSeq, limits, onLimitsChange, dirty, re
                 <th className="px-3 py-2 text-right font-semibold">통신 수</th>
                 <th className="px-3 py-2 text-right font-semibold">출발지 전→후</th>
                 <th className="px-3 py-2 text-right font-semibold">목적지 전→후</th>
-                <th className="px-3 py-2 text-right font-semibold" title="출발지 IP 수 × 목적지 IP 수(포트 제외)">열리는 쌍</th>
-                <th className="px-3 py-2 text-right font-semibold" title="기존 광대역 정책이 여는 쌍 대비">기존 대비</th>
+                <th className="px-3 py-2 text-right font-semibold" title="기존 광대역 정책 대비 이 정책이 여는 출발지×목적지 쌍 비율(포트 제외)">기존 대비</th>
                 <th className="px-3 py-2 text-left font-semibold" title="주소를 어느 단계까지 묶었는지">축약</th>
                 <th className="px-3 py-2 text-left font-semibold" title="객체 한도에 맞춰 정책을 나눈 번호">분할</th>
               </tr>
@@ -150,8 +150,7 @@ export function GroupReview({ result, baseSeq, limits, onLimitsChange, dirty, re
                     <td className="px-3 py-1.5 text-right tabular-nums">{n(c.flow_count)}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums">{n(c.src_before)} → {n(c.sources.length)}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums">{n(c.dst_before)} → {n(c.destinations.length)}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">{c.opened_pairs != null ? big(c.opened_pairs) : '-'}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">{(c.opened_pairs != null && pct(c.opened_pairs, s.base_pairs)) || '-'}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{pct(c.coverage)}</td>
                     <td className="px-3 py-1.5">
                       {stageLabel(c)}
                       {(c.over_limit ?? false) && <span className="ml-2 text-xs text-status-warn">객체 한도 초과</span>}

@@ -353,18 +353,13 @@ def test_unidentified_app_not_guessed_when_policy_lacks_tcp21():
     assert result["summary"]["ftp_data_guessed"] == 0
 
 
-def test_opened_pairs_summary_and_per_candidate():
+def test_coverage_vs_original_policy_as_ratios():
     flows = [_flow("10.1.1.1", "20.1.1.1", "tcp", 443), _flow("10.1.1.2", "20.1.1.2", "tcp", 443)]
-    result, _ = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
-    # 출발지 10.1.1.1-2(2개) × 목적지 20.1.1.1-2(2개) = 4쌍, 로그 쌍은 2
-    assert [c["opened_pairs"] for c in result["candidates"]] == [4]
-    assert result["summary"]["opened_pairs"] == 4 and result["summary"]["log_pairs"] == 2
-
-
-def test_base_pairs_from_original_policy_scope():
-    flows = [_flow("10.1.1.1", "20.1.1.1", "tcp", 443)]
     result, xlsx = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
-    assert result["summary"]["base_pairs"] == 2**24 * 2**24
+    # 원 정책 출발지·목적지 각 /8(2^24). 분석정책은 출발지 2개 × 목적지 2개
+    cov = result["summary"]["coverage"]
+    assert cov["src"] == 2 / 2**24 and cov["dst"] == 2 / 2**24 and cov["pairs"] == 4 / 2**48
+    assert [c["coverage"] for c in result["candidates"]] == [4 / 2**48]
     import io
     import openpyxl
     assert openpyxl.load_workbook(io.BytesIO(xlsx)).sheetnames[0] == "결과 요약"
