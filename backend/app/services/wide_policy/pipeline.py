@@ -11,17 +11,36 @@ from app.services.wide_policy.verify import verify
 MAX_MISSING_EXAMPLES = 50
 MAX_OUT_OF_SCOPE_EXAMPLES = 200
 FTP_DATA_REASON = "FTP 데이터 통신(제외)"
+FTP_DATA_GUESS_REASON = "FTP 데이터 추정(미식별 앱, 제외)"
+UNIDENTIFIED_APPS = frozenset({"unknown-tcp", "insufficient-data", "incomplete"})
 
 
-def _ftp_data_check(scope: PolicyScope, groups: list[dict]):
-    """원 정책 서비스에 tcp/21이 열려 있으면, 앱이 ftp인 기타 서비스 1024 초과 포트 통신(FTP 데이터 채널)을 가려내는 함수."""
+def _ftp_data_check(scope: PolicyScope, groups: list[dict], flows: list[Flow]):
+    """원 정책 서비스에 tcp/21이 열려 있을 때 FTP 데이터 채널(기타 서비스, tcp 1024 초과)의 제외 사유를 돌려주는 함수.
+
+    - 앱이 ftp면 FTP 데이터 통신.
+    - 앱이 미식별(FTPS 등 ALG가 못 본 경우)이면, 같은 출발지→목적지에 ftp 제어 통신(tcp/21, 앱 ftp)이
+      로그에 있을 때만 FTP 데이터로 추정한다(패시브 모드만 — 반대 방향은 보지 않음).
+    """
     if scope.app_default:
         return None  # 앱 기준으로 묶으므로 해당 없음
     if not (scope.service_any or any(lo <= 21 <= hi for lo, hi in scope.services.get("tcp", []))):
         return None
     classify = make_classifier(groups, False)
-    return lambda f: ((f.application or "").lower() == "ftp" and f.protocol == "tcp"
-                      and f.dst_port > WELL_KNOWN_MAX and classify(f) == OTHER_SERVICES)
+    control_pairs = {(f.src_ip, f.dst_ip) for f in flows
+                     if f.protocol == "tcp" and f.dst_port == 21 and (f.application or "").lower() == "ftp"}
+
+    def check(f: Flow):
+        if f.protocol != "tcp" or f.dst_port <= WELL_KNOWN_MAX or classify(f) != OTHER_SERVICES:
+            return None
+        app = (f.application or "").lower()
+        if app == "ftp":
+            return FTP_DATA_REASON
+        if app in UNIDENTIFIED_APPS and (f.src_ip, f.dst_ip) in control_pairs:
+            return FTP_DATA_GUESS_REASON
+        return None
+
+    return check
 
 
 def run_pipeline(
@@ -35,13 +54,15 @@ def run_pipeline(
     """화면용 결과 JSON과 엑셀 bytes를 돌려준다."""
     in_scope: list[Flow] = []
     out_of_scope: list[tuple[Flow, str]] = []
-    is_ftp_data = _ftp_data_check(scope, groups)
-    ftp_data = 0
+    ftp_reason = _ftp_data_check(scope, groups, dedup.flows)
+    ftp_counts = {FTP_DATA_REASON: 0, FTP_DATA_GUESS_REASON: 0}
     for f in dedup.flows:
         reason = out_of_scope_reason(f, scope)
-        if is_ftp_data and reason in (None, SERVICE_OUT_OF_SCOPE) and is_ftp_data(f):
-            reason = FTP_DATA_REASON
-            ftp_data += 1
+        if ftp_reason and reason in (None, SERVICE_OUT_OF_SCOPE):
+            ftp = ftp_reason(f)
+            if ftp:
+                reason = ftp
+                ftp_counts[ftp] += 1
         if reason is None:
             in_scope.append(f)
         else:
@@ -62,7 +83,8 @@ def run_pipeline(
             "unique_flows": len(dedup.flows),
             "in_scope": len(in_scope),
             "out_of_scope": len(out_of_scope),
-            "ftp_data_excluded": ftp_data,
+            "ftp_data_excluded": ftp_counts[FTP_DATA_REASON],
+            "ftp_data_guessed": ftp_counts[FTP_DATA_GUESS_REASON],
             "other_protocol": len(dedup.other_protocol),
             "bad_rows": dedup.bad_rows,
             "time_min": dedup.time_min,

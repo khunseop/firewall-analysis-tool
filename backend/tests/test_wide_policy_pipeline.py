@@ -322,3 +322,32 @@ def test_ftp_random_port_kept_when_policy_lacks_tcp21_or_not_ftp():
     no21 = [_flow("10.1.1.1", "20.1.1.1", "tcp", 50100, "ftp")]
     result, _ = run_pipeline(_ftp_dedup(no21), _scope([(1000, 65535)]), DEFAULT_SERVICE_GROUPS, Limits(), "")
     assert result["summary"]["ftp_data_excluded"] == 0 and result["summary"]["in_scope"] == 1
+
+
+def test_unidentified_app_random_port_guessed_as_ftp_data_when_pair_has_ftp_control():
+    flows = [
+        _flow("10.1.1.1", "20.2.2.2", "tcp", 21, "ftp"),
+        _flow("10.1.1.1", "20.2.2.2", "tcp", 61148, "insufficient-data"),
+        _flow("10.1.1.1", "20.2.2.2", "tcp", 61149, "unknown-tcp"),
+        _flow("10.1.1.1", "20.2.2.2", "tcp", 61150, "incomplete"),
+        _flow("10.1.1.1", "20.2.2.2", "tcp", 61151, "ssl"),             # ssl은 추정하지 않음
+        _flow("10.1.1.1", "20.2.2.2", "tcp", 3306, "unknown-tcp"),       # 묶음표(DB) 포트
+        _flow("10.1.1.1", "20.2.2.2", "tcp", 900, "unknown-tcp"),        # 1024 이하
+        _flow("10.1.1.9", "20.2.2.2", "tcp", 61152, "unknown-tcp"),      # 같은 쌍에 ftp 제어 없음
+        _flow("20.2.2.2", "10.1.1.1", "tcp", 61153, "unknown-tcp"),      # 반대 방향(액티브) 제외 안 함
+    ]
+    result, _ = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    reasons = sorted(r for _, r in result["out_of_scope_examples"])
+    assert reasons.count("FTP 데이터 추정(미식별 앱, 제외)") == 3
+    assert result["summary"]["ftp_data_guessed"] == 3
+    assert result["summary"]["ftp_data_excluded"] == 0
+    services = {s for c in result["candidates"] for s in c["services"]}
+    assert not any(s.startswith("tcp/6114") and s.endswith(("48", "49", "50")) for s in services)
+
+
+def test_unidentified_app_not_guessed_when_policy_lacks_tcp21():
+    flows = [_flow("10.1.1.1", "20.2.2.2", "tcp", 21, "ftp"),
+             _flow("10.1.1.1", "20.2.2.2", "tcp", 61148, "unknown-tcp")]
+    scope = PolicyScope(src=[SRC], dst=[DST], services={"tcp": [(1, 20), (22, 65535)]}, rule_name="r1")
+    result, _ = run_pipeline(_ftp_dedup(flows), scope, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    assert result["summary"]["ftp_data_guessed"] == 0
