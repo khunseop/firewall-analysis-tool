@@ -1,11 +1,13 @@
 """분석정책 내보내기: 편집모드 붙여넣기 텍스트와 엑셀."""
 import io
 import math
+import warnings
 
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from app.core.excel_safe import excel_safe
 from app.services.wide_policy.ipnum import int_to_ip, literal_to_ranges
@@ -16,6 +18,8 @@ PASTE_HEADER = [
     "서비스", "애플리케이션", "설명", "log_end", "log_setting",
 ]
 MAX_SHEET_ROWS = 1_048_000
+# 엑셀 '분석정책' 시트에 남길 붙여넣기 열: 정책명·출발지존·출발지·목적지존·목적지·서비스·애플리케이션
+_POLICY_COLS = (0, 3, 4, 6, 7, 8, 9)
 
 
 def _description(c: Candidate, log_period: str) -> str:
@@ -68,6 +72,7 @@ _HEADER_FONT = Font(bold=True, color="FFFFFF")
 _HEADER_FILL = PatternFill("solid", fgColor="305496")
 _SECTION_FILL = PatternFill("solid", fgColor="D9E1F2")
 _TITLE_FONT = Font(bold=True, size=14)
+_BAND_FILLS = (PatternFill("solid", fgColor="FFFFFF"), PatternFill("solid", fgColor="EAF1FB"))  # 정책별로 번갈아
 _WIDTH_SAMPLE = 500
 
 
@@ -102,14 +107,33 @@ def _set_widths(ws, rows: list[list], lo: int = 8, hi: int = 60) -> None:
         ws.column_dimensions[get_column_letter(i + 1)].width = min(max(w + 2, lo), hi)
 
 
-def _write_sheet(wb: Workbook, title: str, header: list[str], data: list[list]) -> None:
+def _write_sheet(wb: Workbook, title: str, header: list[str], data: list[list],
+                 table: str = "", fills: list | None = None) -> None:
+    """머리글 강조·첫 행 고정·열 너비. table을 주면 엑셀 표(필터 포함)로, fills는 행별 배경색."""
     ws = wb.create_sheet(title)
     _set_widths(ws, [header, *data])
     ws.freeze_panes = "A2"
-    ws.auto_filter.ref = f"A1:{get_column_letter(len(header))}1"
+    shown = data[:MAX_SHEET_ROWS]
+    last_col = get_column_letter(len(header))
+    if table and shown:  # 데이터 행이 없으면 표를 만들 수 없다(엑셀 규칙)
+        t = Table(displayName=table, ref=f"A1:{last_col}{len(shown) + 1}")
+        t.tableStyleInfo = TableStyleInfo(name="TableStyleLight1", showRowStripes=False)
+        # write-only 모드는 표 열을 직접 넣어야 한다(빠지면 엑셀이 파일을 복구하려 함). 머리글 셀과 같아야 함
+        t._initialise_columns()
+        for col, name in zip(t.tableColumns, header):
+            col.name = excel_safe(name)
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="In write-only mode you must add table columns manually")
+            ws.add_table(t)
+    else:
+        ws.auto_filter.ref = f"A1:{last_col}1"
     ws.append(_header(ws, header))
-    for row in data[:MAX_SHEET_ROWS]:
-        ws.append([_cell(ws, v) for v in row])
+    for i, row in enumerate(shown):
+        fill = fills[i] if fills else None
+        if fill is None:
+            ws.append([_cell(ws, v) for v in row])
+        else:
+            ws.append([_styled(ws, excel_safe(v), fill=fill) for v in row])
     if len(data) > MAX_SHEET_ROWS:
         ws.append([_cell(ws, f"이하 {len(data) - MAX_SHEET_ROWS}건 생략")])
 
@@ -138,14 +162,15 @@ def pct_text(ratio: float | None) -> str:
 
 
 def _write_report(wb: Workbook, report: dict, candidates: list[Candidate]) -> None:
-    """보고용 한 장: 기존 광대역 정책 대비 비율, 로그·검증 숫자, 분석정책 목록."""
+    """보고용 한 장: 기존 광대역 정책 대비 비율, 로그·검증 숫자, 분석정책 목록(정책별 요약)."""
     base, after, cov = report["base"], report["after"], report["coverage"]
     ws = wb.create_sheet("결과 요약")
-    header = ["분석정책명", "서비스구분", "출발지 수", "목적지 수", "서비스", "기존 대비", "축약", "분할"]
+    header = ["분석정책명", "서비스구분", "통신 수", "출발지 수", "목적지 수", "서비스", "축약", "분할", "비고"]
     policy_rows = [
-        [c.name, c.group, len(c.sources), len(c.destinations), ", ".join(c.services),
-         pct_text(r), _stage(c.prefix), f"{c.part}/{c.parts}"]
-        for c, r in zip(candidates, report["policy_coverage"])
+        [c.name, c.group, c.flow_count, len(c.sources), len(c.destinations), ", ".join(c.services),
+         _stage(c.prefix), f"{c.part}/{c.parts}",
+         ", ".join(t for t, on in (("객체 한도 초과", c.over_limit), ("서비스 넓힘", c.services_widened)) if on)]
+        for c in candidates
     ]
     _set_widths(ws, [["기존 대비 열리는 범위", "기존 광대역 정책", "분석정책"], *report["facts"], header, *policy_rows])
     ws.column_dimensions["A"].width = max(ws.column_dimensions["A"].width or 0, 26)
@@ -187,40 +212,36 @@ def build_excel(
     verify: VerifyResult,
     report: dict | None = None,
 ) -> bytes:
-    by_name = {c.name: c for c in candidates}
     wb = Workbook(write_only=True)
     if report is not None:
         _write_report(wb, report, candidates)
 
-    policy = []
+    # 분석정책: 꼭 필요한 열만, 정책이 바뀔 때마다 배경색을 번갈아 정책별로 구분한다
+    policy, fills, band = [], [], 1
     for r in rows:
-        c = by_name.get(r[0]) if r[0] else None
-        policy.append([*r, c.base_policy if c else "", c.group if c else ""])
-    _write_sheet(wb, "분석정책", PASTE_HEADER + ["기준정책", "서비스구분"], policy)
-
-    _write_sheet(
-        wb, "묶음 요약",
-        ["분석정책명", "기준정책", "서비스구분", "출발지존", "목적지존", "통신 수",
-         "출발지 전", "출발지 후", "목적지 전", "목적지 후", "축약 단계", "분할", "객체 한도 초과", "서비스 넓힘"],
-        [[c.name, c.base_policy, c.group, c.from_zone, c.to_zone, c.flow_count,
-          c.src_before, len(c.sources), c.dst_before, len(c.destinations),
-          _stage(c.prefix), f"{c.part}/{c.parts}", "예" if c.over_limit else "아니오",
-          "예" if c.services_widened else "아니오"] for c in candidates],
-    )
+        if r[0]:
+            band ^= 1
+        policy.append([r[i] for i in _POLICY_COLS])
+        fills.append(_BAND_FILLS[band])
+    _write_sheet(wb, "분석정책", [PASTE_HEADER[i] for i in _POLICY_COLS], policy,
+                 table="AnalysisPolicies", fills=fills)
 
     _write_sheet(
         wb, "통신-정책 대응",
         ["출발지", "목적지", "프로토콜", "포트", "애플리케이션", "분석정책명"],
         [[*_flow_cells(f), name] for f, name in zip(flows, assignments)],
+        table="FlowPolicyMap",
     )
 
     manual = [[*_flow_cells(f), reason] for f, reason in out_of_scope]
     manual += [[*_flow_cells(f), "tcp/udp 외 프로토콜"] for f in other_protocol]
     manual += [[*_flow_cells(f), "분석정책에 포함되지 않음(검증 실패)"] for f in verify.missing]
-    if verify.over:
-        manual += [[], ["과허용 검증 실패"], ["분석정책명", "사유"]]
-        manual += [[name, reason] for name, reason in verify.over]
-    _write_sheet(wb, "범위 밖·수동 확인", ["출발지", "목적지", "프로토콜", "포트", "애플리케이션", "사유"], manual)
+    if manual or verify.over:
+        over_block = []
+        if verify.over:
+            over_block = [[], ["과허용 검증 실패"], ["분석정책명", "사유"]] + [[n, r] for n, r in verify.over]
+        _write_sheet(wb, "범위 밖·수동 확인", ["출발지", "목적지", "프로토콜", "포트", "애플리케이션", "사유"],
+                     manual + over_block)
 
     buf = io.BytesIO()
     wb.save(buf)

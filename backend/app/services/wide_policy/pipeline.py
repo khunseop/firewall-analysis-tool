@@ -151,7 +151,6 @@ def run_pipeline(
         "base": {"rule_name": scope.rule_name, "services": _base_services(scope)},
         "after": {"policies": len(candidates), "services": len({x for c in candidates for x in c.services})},
         "coverage": coverage,
-        "policy_coverage": policy_cov,
         "facts": [
             ["로그 기간", log_period or "-"],
             ["원본 줄", sm["total_rows"]],

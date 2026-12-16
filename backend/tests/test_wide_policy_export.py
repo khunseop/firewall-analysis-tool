@@ -87,30 +87,31 @@ def test_description_without_log_period():
     assert d == "분석정책 / 기준정책: Wide_Rule_A / 서비스: 웹 / 통신 7건"
 
 
-def test_excel_policy_sheet_has_base_policy_and_group_columns():
+POLICY_SHEET_HEADER = ["정책명", "출발지존", "출발지", "목적지존", "목적지", "서비스", "애플리케이션"]
+
+
+def test_excel_policy_sheet_has_only_essential_columns():
     ws = excel()["분석정책"]
-    assert [c.value for c in ws[1]] == PASTE_HEADER + ["기준정책", "서비스구분"]
-    assert [c.value for c in ws[2]][-2:] == ["Wide_Rule_A", "웹"]
+    assert [c.value for c in ws[1]] == POLICY_SHEET_HEADER
+    assert [c.value for c in ws[2]] == ["분석_웹_1", "in", "10.0.0.1", "out", "20.0.0.1", "tcp/80", "web-browsing"]
+    assert [c.value for c in ws[3]][2] == "10.0.0.2"
 
 
-def test_excel_continuation_rows_blank_extra_columns():
-    c = replace(C1, sources=[f"10.0.{i // 256}.{i % 256}" for i in range(600)])
-    ws = excel(rows=paste_rows([c], SCOPE, ""), candidates=[c])["분석정책"]
-    assert [x.value for x in ws[3]][-2:] in (["", ""], [None, None])
+def test_excel_policy_rows_band_per_policy_and_table_format():
+    c2 = replace(C1, name="분석_웹_2")
+    ws = excel(rows=paste_rows([C1, c2], SCOPE, ""), candidates=[C1, c2])["분석정책"]
+    fills = [ws.cell(row=r, column=1).fill.fgColor.rgb for r in range(2, ws.max_row + 1)]
+    names = [ws.cell(row=r, column=1).value for r in range(2, ws.max_row + 1)]
+    first, second = names.index("분석_웹_1"), names.index("분석_웹_2")
+    assert len(set(fills[first:second])) == 1 and fills[first] != fills[second]  # 정책 단위로 번갈아 색
+    table = ws.tables[list(ws.tables)[0]]
+    assert table.ref == f"A1:G{ws.max_row}"
+    assert [c.name for c in table.tableColumns] == POLICY_SHEET_HEADER
 
 
-def test_excel_has_four_sheets():
-    assert excel().sheetnames == ["분석정책", "묶음 요약", "통신-정책 대응", "범위 밖·수동 확인"]
-
-
-def test_excel_summary_and_mapping():
-    wb = excel()
-    s = [[c.value for c in r] for r in wb["묶음 요약"].iter_rows()]
-    assert s[0] == ["분석정책명", "기준정책", "서비스구분", "출발지존", "목적지존", "통신 수",
-                    "출발지 전", "출발지 후", "목적지 전", "목적지 후", "축약 단계", "분할", "객체 한도 초과", "서비스 넓힘"]
-    assert s[1][:7] == ["분석_웹_1", "Wide_Rule_A", "웹", "in", "out", 7, 2]
-    assert s[1][10:] == ["최대 /24", "1/1", "아니오", "아니오"]
-    m = [[c.value for c in r] for r in wb["통신-정책 대응"].iter_rows()]
+def test_excel_sheets_without_out_of_scope():
+    assert excel().sheetnames == ["분석정책", "통신-정책 대응"]
+    m = [[c.value for c in r] for r in excel()["통신-정책 대응"].iter_rows()]
     assert m[0] == ["출발지", "목적지", "프로토콜", "포트", "애플리케이션", "분석정책명"]
     assert m[1] == ["10.0.0.1", "20.0.0.1", "tcp", 80, "web-browsing", "분석_웹_1"]
 
@@ -119,14 +120,6 @@ def test_description_with_split_part():
     c = replace(C1, part=1, parts=2)
     assert paste_rows([c], SCOPE, "1주")[0][10] == (
         "분석정책 / 기준정책: Wide_Rule_A / 서비스: 웹 / 로그 1주 / 분할 1/2 / 통신 7건")
-
-
-def test_excel_summary_stage_split_and_over_limit_columns():
-    cands = [replace(C1, name="a", prefix=32), replace(C1, name="b", prefix=20, widened=True, part=2, parts=2,
-                                                       over_limit=True)]
-    wb = excel(rows=paste_rows(cands, SCOPE, ""), candidates=cands)
-    s = [[c.value for c in r] for r in wb["묶음 요약"].iter_rows()]
-    assert [r[10:] for r in s[1:]] == [["단일 IP", "1/1", "아니오", "아니오"], ["최대 /20", "2/2", "예", "아니오"]]
 
 
 def test_excel_out_of_scope_sheet():
@@ -160,10 +153,11 @@ def test_excel_text_cells_are_never_formulas():
     f = F1._replace(application="=1+1")
     scope = PolicyScope(rule_name="Wide_Rule_A", user="@SUM(A1)", log_setting="default")
     wb = excel(rows=paste_rows([C1], scope, ""), flows=[f])
-    user = wb["분석정책"].cell(row=2, column=6)
     app = wb["통신-정책 대응"].cell(row=2, column=5)
-    assert (user.value, user.data_type) == ("@SUM(A1)", "s")
     assert (app.value, app.data_type) == ("=1+1", "s")
+    c = replace(C1, applications=["@SUM(A1)"])
+    cell = excel(rows=paste_rows([c], scope, ""), candidates=[c])["분석정책"].cell(row=2, column=7)
+    assert (cell.value, cell.data_type) == ("@SUM(A1)", "s")
 
 
 def test_excel_report_sheet_first_when_report_given():
@@ -171,19 +165,19 @@ def test_excel_report_sheet_first_when_report_given():
         "base": {"rule_name": "Wide_Rule_A", "services": "any"},
         "after": {"policies": 1, "services": 2},
         "coverage": {"src": 2 / 256, "dst": 1 / 256, "pairs": 2 / 65536},
-        "policy_coverage": [2 / 65536],
         "facts": [["고유 통신", 7], ["누락", 0]],
     }
-    wb = excel(report=report)
-    assert wb.sheetnames[0] == "결과 요약" and len(wb.sheetnames) == 5
+    over = replace(C1, over_limit=True, services_widened=True)
+    wb = excel(report=report, rows=paste_rows([over], SCOPE, ""), candidates=[over])
+    assert wb.sheetnames == ["결과 요약", "분석정책", "통신-정책 대응"]
     rows = [[c for c in r if c is not None] for r in wb["결과 요약"].iter_rows(values_only=True)]
-    assert ["항목", "기존 광대역 정책", "분석정책"] in rows
     assert ["열리는 출발지×목적지 쌍", "100%", "0.0031%"] in rows
     assert ["열리는 출발지 IP", "100%", "0.78%"] in rows
     assert ["고유 통신", 7] in rows
-    header = ["분석정책명", "서비스구분", "출발지 수", "목적지 수", "서비스", "기존 대비", "축약", "분할"]
+    header = ["분석정책명", "서비스구분", "통신 수", "출발지 수", "목적지 수", "서비스", "축약", "분할", "비고"]
     assert header in rows
-    assert rows[rows.index(header) + 1][:2] == ["분석_웹_1", "웹"]
+    assert rows[rows.index(header) + 1] == ["분석_웹_1", "웹", 7, 2, 1, "tcp/80, tcp/443", "최대 /24", "1/1",
+                                            "객체 한도 초과, 서비스 넓힘"]
 
 
 def test_pct_text():
@@ -196,5 +190,10 @@ def test_pct_text():
 def test_excel_data_sheets_styled_header_and_frozen():
     wb = excel()
     ws = wb["분석정책"]
-    assert ws.freeze_panes == "A2" and ws["A1"].font.b is True and ws.auto_filter.ref
+    assert ws.freeze_panes == "A2" and ws["A1"].font.b is True and ws.tables
     assert ws.column_dimensions["A"].width >= 8
+
+
+def test_excel_empty_data_sheet_has_no_table():
+    ws = excel(rows=[], candidates=[], flows=[], assignments=[])["분석정책"]
+    assert not ws.tables and ws.max_row == 1
