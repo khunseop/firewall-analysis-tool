@@ -20,6 +20,8 @@ interface Props {
 }
 
 const n = (v: number) => v.toLocaleString('ko-KR')
+const compact = new Intl.NumberFormat('ko-KR', { notation: 'compact', maximumFractionDigits: 1 })
+const big = (v: number) => (v < 10000 ? n(v) : compact.format(v))
 
 function WidenSwitch({ checked, label, onChange }: { checked: boolean; label: string; onChange: (v: boolean) => void }) {
   return (
@@ -51,6 +53,11 @@ export function GroupReview({ result, baseSeq, limits, onLimitsChange, dirty, re
         <p>
           요약: 원본 {n(s.total_rows)}줄 → 고유 통신 {n(s.unique_flows)} · 범위 밖 {n(s.out_of_scope)} · 정책 {n(s.policy_count)}개 ·
           객체 {n(s.object_count_before)} → {n(s.object_count_after)}
+          {s.opened_pairs != null && (s.log_pairs ?? 0) > 0 && (
+            <span title="정책마다 (출발지 IP 수 × 목적지 IP 수)를 더한 값. 포트와 정책 간 겹침은 계산하지 않습니다. 최대 분할을 늘리면 보통 줄어듭니다.">
+              {' '}· 열리는 출발지×목적지 쌍 {big(s.opened_pairs)} (로그 {n(s.log_pairs ?? 0)}쌍의 {big(Math.round(s.opened_pairs / (s.log_pairs ?? 1)))}배)
+            </span>
+          )}
         </p>
         <p className="text-xs text-ds-on-surface-variant">
           기준정책: <span className="font-semibold text-ds-on-surface">{result.scope.rule_name}</span>
@@ -118,6 +125,7 @@ export function GroupReview({ result, baseSeq, limits, onLimitsChange, dirty, re
                 <th className="px-3 py-2 text-right font-semibold">통신 수</th>
                 <th className="px-3 py-2 text-right font-semibold">출발지 전→후</th>
                 <th className="px-3 py-2 text-right font-semibold">목적지 전→후</th>
+                <th className="px-3 py-2 text-right font-semibold" title="출발지 IP 수 × 목적지 IP 수(포트 제외)">열리는 쌍</th>
                 <th className="px-3 py-2 text-left font-semibold" title="주소를 어느 단계까지 묶었는지">축약</th>
                 <th className="px-3 py-2 text-left font-semibold" title="객체 한도에 맞춰 정책을 나눈 번호">분할</th>
               </tr>
@@ -133,6 +141,7 @@ export function GroupReview({ result, baseSeq, limits, onLimitsChange, dirty, re
                     <td className="px-3 py-1.5 text-right tabular-nums">{n(c.flow_count)}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums">{n(c.src_before)} → {n(c.sources.length)}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums">{n(c.dst_before)} → {n(c.destinations.length)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{c.opened_pairs != null ? big(c.opened_pairs) : '-'}</td>
                     <td className="px-3 py-1.5">
                       {stageLabel(c)}
                       {(c.over_limit ?? false) && <span className="ml-2 text-xs text-status-warn">객체 한도 초과</span>}

@@ -3,6 +3,7 @@
 from app.services.wide_policy.builder import build_candidates, group_key
 from app.services.wide_policy.export import _description, build_excel, paste_rows, paste_text
 from app.services.wide_policy.grouping import OTHER_SERVICES, WELL_KNOWN_MAX, make_classifier
+from app.services.wide_policy.ipnum import literal_to_ranges
 from app.services.wide_policy.ngf_batch import ngf_summary
 from app.services.wide_policy.scope import SERVICE_OUT_OF_SCOPE, out_of_scope_reason
 from app.services.wide_policy.types import DedupResult, Flow, Limits, PolicyScope
@@ -13,6 +14,15 @@ MAX_OUT_OF_SCOPE_EXAMPLES = 200
 FTP_DATA_REASON = "FTP 데이터 통신(제외)"
 FTP_DATA_GUESS_REASON = "FTP 데이터 추정(미식별 앱, 제외)"
 UNIDENTIFIED_APPS = frozenset({"unknown-tcp", "insufficient-data", "incomplete"})
+
+
+def _host_count(literals: list[str]) -> int:
+    return sum(b - a + 1 for lit in literals for a, b in literal_to_ranges(lit))
+
+
+def _opened_pairs(c) -> int:
+    """정책이 여는 출발지×목적지 IP 쌍 수(포트 제외)."""
+    return _host_count(c.sources) * _host_count(c.destinations)
 
 
 def _ftp_data_check(scope: PolicyScope, groups: list[dict], flows: list[Flow]):
@@ -76,6 +86,7 @@ def run_pipeline(
     rows = paste_rows(candidates, scope, log_period)
     xlsx = build_excel(rows, candidates, in_scope, vr.assignments, out_of_scope, dedup.other_protocol, vr)
 
+    pairs = [_opened_pairs(c) for c in candidates]
     zones_present = any(f.src_zone or f.dst_zone for f in dedup.flows)
     result = {
         "summary": {
@@ -92,6 +103,9 @@ def run_pipeline(
             "policy_count": len(candidates),
             "object_count_before": sum(c.src_before + c.dst_before for c in candidates),
             "object_count_after": sum(len(c.sources) + len(c.destinations) for c in candidates),
+            # 정책별 출발지×목적지 쌍의 합(정책끼리 겹침은 빼지 않음) / 로그에 찍힌 쌍 수
+            "opened_pairs": sum(pairs),
+            "log_pairs": len({(f.src_ip, f.dst_ip) for f in in_scope}),
         },
         "scope": {
             "rule_name": scope.rule_name,
@@ -103,8 +117,8 @@ def run_pipeline(
         },
         "candidates": [
             {**c.to_dict(), "key": group_key(c.group, c.from_zone, c.to_zone),
-             "description": _description(c, log_period)}
-            for c in candidates
+             "description": _description(c, log_period), "opened_pairs": n}
+            for c, n in zip(candidates, pairs)
         ],
         "verify": {
             "missing_count": len(vr.missing),

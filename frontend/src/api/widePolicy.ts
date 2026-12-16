@@ -90,6 +90,8 @@ export interface WidePolicyCandidate {
   part?: number
   parts?: number
   over_limit?: boolean
+  /** 정책이 여는 출발지×목적지 IP 쌍 수(포트 제외) */
+  opened_pairs?: number
   services_widened?: boolean
   base_policy: string
 }
@@ -109,6 +111,8 @@ export interface WidePolicyResult {
     policy_count: number
     object_count_before: number
     object_count_after: number
+    opened_pairs?: number
+    log_pairs?: number
   }
   scope: TargetScope
   candidates: WidePolicyCandidate[]

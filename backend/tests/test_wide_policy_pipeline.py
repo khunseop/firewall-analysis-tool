@@ -351,3 +351,11 @@ def test_unidentified_app_not_guessed_when_policy_lacks_tcp21():
     scope = PolicyScope(src=[SRC], dst=[DST], services={"tcp": [(1, 20), (22, 65535)]}, rule_name="r1")
     result, _ = run_pipeline(_ftp_dedup(flows), scope, DEFAULT_SERVICE_GROUPS, Limits(), "")
     assert result["summary"]["ftp_data_guessed"] == 0
+
+
+def test_opened_pairs_summary_and_per_candidate():
+    flows = [_flow("10.1.1.1", "20.1.1.1", "tcp", 443), _flow("10.1.1.2", "20.1.1.2", "tcp", 443)]
+    result, _ = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    # 출발지 10.1.1.1-2(2개) × 목적지 20.1.1.1-2(2개) = 4쌍, 로그 쌍은 2
+    assert [c["opened_pairs"] for c in result["candidates"]] == [4]
+    assert result["summary"]["opened_pairs"] == 4 and result["summary"]["log_pairs"] == 2
