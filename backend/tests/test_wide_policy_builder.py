@@ -93,7 +93,7 @@ def test_verify_detects_over_permission():
 
 
 def test_limits_apply_per_bucket():
-    # 웹: 단일 IP면 출발지 24 + 목적지 6(이어진 IP 병합) = 30 > 29 → 목적지 일부 덩어리만 넓혀 맞춘다.
+    # 웹: 단일 IP면 출발지 24 + 목적지(CIDR로 센 개수) > 29 → 목적지 일부 덩어리만 넓혀 맞춘다.
     # 출발지는 띄엄띄엄해 넓혀도 줄지 않으니 단일 IP 그대로. DB는 단일 IP 그대로
     flows = MANY_WEB_FLOWS + [_flow(src="10.0.0.1", port=1433), _flow(src="10.0.0.2", port=1433)]
     c = build_candidates(flows, SCOPE_ANY, DEFAULT_SERVICE_GROUPS, Limits(class_c=False, max_objects=29, max_split=1))
@@ -101,7 +101,7 @@ def test_limits_apply_per_bucket():
     assert len(web.sources) == 24 and len(web.sources) + len(web.destinations) <= 29 and not web.over_limit
     assert web.destinations[0] == "172.16.0.0/22" and web.prefix == 22
     db = next(x for x in c if x.group == "DB")
-    assert db.prefix == 32 and db.sources == ["10.0.0.1-10.0.0.2"]
+    assert db.prefix == 32 and db.sources == ["10.0.0.1", "10.0.0.2"]  # 범위 객체 대신 단일 IP
 
 
 def test_split_candidates_names_and_fields():

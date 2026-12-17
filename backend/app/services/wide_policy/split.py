@@ -12,7 +12,7 @@ import heapq
 from bisect import bisect_left, bisect_right
 from typing import NamedTuple, Optional
 
-from app.services.wide_policy.ipnum import merge_ranges
+from app.services.wide_policy.ipnum import merge_ranges, range_to_cidrs
 from app.services.wide_policy.types import Flow, Limits, PolicyScope
 
 Range = tuple[int, int]
@@ -20,8 +20,8 @@ SINGLE_IP = 32
 BASE_PREFIX = 24
 WIDEN_PREFIXES = list(range(23, 15, -1))
 
-# 노드 상태: (객체 수, 덮는 IP 수, 첫 조각 시작, 마지막 조각 끝). 로그 IP가 없으면 None
-_State = Optional[tuple[int, int, int, int]]
+# 노드 상태: (CIDR 객체 수, 덮는 IP 수). 로그 IP가 없으면 None
+_State = Optional[tuple[int, int]]
 
 
 class Part(NamedTuple):
@@ -48,19 +48,41 @@ def _units(flows: list[Flow]) -> list[_Unit]:
     ]
 
 
-def _state(pieces: list[Range]) -> _State:
+class _Objects:
+    """병합한 구간을 객체로 나누는 규칙: CIDR 우선. 원 정책 범위의 경계가 /24 선에 맞지 않는 곳
+    (원 정책이 `.7~.70`처럼 범위로 열려 그보다 넓힐 수 없는 곳)에 닿은 구간만 범위 객체 하나로 둔다."""
+
+    def __init__(self, allowed: list[Range]):
+        self.starts = {a for a, _ in allowed if a % 256}
+        self.ends = {b for _, b in allowed if (b + 1) % 256}
+
+    def split(self, a: int, b: int) -> list[Range]:
+        cidrs = range_to_cidrs(a, b)
+        if len(cidrs) > 1 and (a in self.starts or b in self.ends):
+            return [(a, b)]
+        return cidrs
+
+    def count(self, a: int, b: int) -> int:
+        return len(self.split(a, b))
+
+    def of(self, ranges: list[Range]) -> list[Range]:
+        return [o for a, b in merge_ranges(ranges) for o in self.split(a, b)]
+
+
+def _state(pieces: list[Range], objs: _Objects) -> _State:
     if not pieces:
         return None
-    return len(pieces), sum(b - a + 1 for a, b in pieces), pieces[0][0], pieces[-1][1]
+    return len(objs.of(pieces)), sum(b - a + 1 for a, b in pieces)
 
 
-def _join(left: _State, right: _State) -> _State:
+def _join(left: _State, right: _State, size: int) -> _State:
+    """정렬된 블록의 두 절반을 합친 상태. CIDR은 블록 경계를 넘지 않으므로 블록을 다 덮을 때만 하나로 줄어든다."""
     if left is None:
         return right
     if right is None:
         return left
-    touch = 1 if left[3] + 1 == right[2] else 0
-    return left[0] + right[0] - touch, left[1] + right[1], left[2], right[3]
+    cov = left[1] + right[1]
+    return (1 if cov == size else left[0] + right[0]), cov
 
 
 class _Side:
@@ -69,6 +91,7 @@ class _Side:
     def __init__(self, ips: set[int], allowed: list[Range], levels: list[int], class_c: bool = False):
         self.allowed = merge_ranges(allowed)
         self.starts = [a for a, _ in self.allowed]
+        self.objs = _Objects(self.allowed)
         self.levels = levels  # 좁은 것부터: [24, 23, ..., 16]
         self.members: dict[tuple[int, int], list[int]] = {}
         for p in levels:
@@ -86,7 +109,7 @@ class _Side:
                                 [q for r in merge_ranges([(x, x) for x in xs]) for q in self._clip(r)])
         self.cur: dict[tuple[int, int], _State] = {}
         for k, pieces in self.runs.items():
-            self.cur[(BASE_PREFIX, k)] = _state(pieces)
+            self.cur[(BASE_PREFIX, k)] = _state(pieces, self.objs)
         for p in levels[1:]:
             for (q, k) in self.members:
                 if q == p:
@@ -103,7 +126,7 @@ class _Side:
         return out
 
     def _children(self, p: int, k: int) -> _State:
-        return _join(self.cur.get((p + 1, 2 * k)), self.cur.get((p + 1, 2 * k + 1)))
+        return _join(self.cur.get((p + 1, 2 * k)), self.cur.get((p + 1, 2 * k + 1)), 1 << (32 - p))
 
     def widened(self, p: int, k: int) -> list[Range]:
         """블록 (p, k)를 통째로 열었을 때 조각: 원 정책 범위로 자르고 로그 IP 없는 조각은 버린다."""
@@ -121,7 +144,7 @@ class _Side:
 
     def apply(self, p: int, k: int) -> list[tuple[int, int]]:
         """블록을 넓히고 상태가 바뀐 상위 블록들을 돌려준다."""
-        self.cur[(p, k)] = _state(self.widened(p, k))
+        self.cur[(p, k)] = _state(self.widened(p, k), self.objs)
         changed = []
         for q in range(p - 1, self.levels[-1] - 1, -1):
             k >>= 1
@@ -136,7 +159,7 @@ def _widen_order(sides: list[_Side]) -> list[tuple[int, int, int]]:
 
     def push(si: int, p: int, k: int) -> None:
         cur = sides[si].cur[(p, k)]
-        after = _state(sides[si].widened(p, k))
+        after = _state(sides[si].widened(p, k), sides[si].objs)
         saved = cur[0] - after[0]
         if saved > 0:
             heapq.heappush(heap, ((after[1] - cur[1]) / saved, -p, si, k, p, cur))
@@ -187,12 +210,13 @@ def _find(pieces: list[Range], x: int) -> Range:
 
 
 class _MergedCount:
-    """서로 겹치지 않는 조각을 더해 가며 병합 후 개수를 센다(맞닿은 조각은 하나)."""
+    """서로 겹치지 않는 조각을 더해 가며, 병합한 구간을 객체(_Objects 규칙)로 나눴을 때의 수를 센다."""
 
-    def __init__(self):
+    def __init__(self, objs: _Objects):
+        self.objs = objs
         self.seen: set[Range] = set()
-        self.starts: set[int] = set()
-        self.ends: set[int] = set()
+        self.by_start: dict[int, int] = {}
+        self.by_end: dict[int, int] = {}
         self.total = 0
 
     def add(self, pieces: set[Range]) -> None:
@@ -200,9 +224,18 @@ class _MergedCount:
             if (a, b) in self.seen:
                 continue
             self.seen.add((a, b))
-            self.total += 1 - (a - 1 in self.ends) - (b + 1 in self.starts)
-            self.starts.add(a)
-            self.ends.add(b)
+            lo, hi = a, b
+            if a - 1 in self.by_end:
+                lo = self.by_end.pop(a - 1)
+                del self.by_start[lo]
+                self.total -= self.objs.count(lo, a - 1)
+            if b + 1 in self.by_start:
+                hi = self.by_start.pop(b + 1)
+                del self.by_end[hi]
+                self.total -= self.objs.count(b + 1, hi)
+            self.by_start[lo] = hi
+            self.by_end[hi] = lo
+            self.total += self.objs.count(lo, hi)
 
 
 def _unit_pieces(units: list[_Unit], src: _Cover, dst: _Cover, m: int):
@@ -214,10 +247,10 @@ def _unit_pieces(units: list[_Unit], src: _Cover, dst: _Cover, m: int):
     return out
 
 
-def _pack(pieces, limits: Limits) -> Optional[list[list[int]]]:
+def _pack(pieces, limits: Limits, sides: list["_Side"]) -> Optional[list[list[int]]]:
     out: list[list[int]] = []
     cur: list[int] = []
-    src, dst = _MergedCount(), _MergedCount()
+    src, dst = _MergedCount(sides[0].objs), _MergedCount(sides[1].objs)
     for i, (sp, dp, _) in enumerate(pieces):
         src.add(sp)
         dst.add(dp)
@@ -230,7 +263,7 @@ def _pack(pieces, limits: Limits) -> Optional[list[list[int]]]:
         if len(out) >= limits.max_split:
             return None
         cur = [i]
-        src, dst = _MergedCount(), _MergedCount()
+        src, dst = _MergedCount(sides[0].objs), _MergedCount(sides[1].objs)
         src.add(sp)
         dst.add(dp)
         if src.total + dst.total > limits.max_objects:
@@ -249,9 +282,9 @@ def _even_chunks(n: int, k: int) -> list[list[int]]:
     return out
 
 
-def _make_part(units: list[_Unit], pieces, idx: list[int], max_objects: int) -> Part:
-    sources = merge_ranges([r for i in idx for r in pieces[i][0]])
-    destinations = merge_ranges([r for i in idx for r in pieces[i][1]])
+def _make_part(units: list[_Unit], pieces, idx: list[int], max_objects: int, sides: list["_Side"]) -> Part:
+    sources = sides[0].objs.of([r for i in idx for r in pieces[i][0]])
+    destinations = sides[1].objs.of([r for i in idx for r in pieces[i][1]])
     return Part(
         [f for i in idx for f in units[i].flows],
         sources,
@@ -275,14 +308,14 @@ def plan_bucket(flows: list[Flow], scope: PolicyScope, limits: Limits) -> list[P
 
     def attempt(m: int):
         pieces = _unit_pieces(units, src, dst, m)
-        return pieces, _pack(pieces, limits)
+        return pieces, _pack(pieces, limits, sides)
 
     pieces, groups = attempt(0)
     if groups is None:
         pieces, groups = attempt(len(ops))
         if groups is None:
             chunks = _even_chunks(len(units), min(limits.max_split, len(units)))
-            return [_make_part(units, pieces, c, limits.max_objects) for c in chunks]
+            return [_make_part(units, pieces, c, limits.max_objects, sides) for c in chunks]
         lo, hi = 0, len(ops)  # attempt(lo) 실패, attempt(hi) 성공 — 맞는 가장 적은 넓힘을 찾는다
         best = (pieces, groups)
         while hi - lo > 1:
@@ -293,4 +326,4 @@ def plan_bucket(flows: list[Flow], scope: PolicyScope, limits: Limits) -> list[P
             else:
                 hi, best = mid, (p, g)
         pieces, groups = best
-    return [_make_part(units, pieces, g, limits.max_objects) for g in groups]
+    return [_make_part(units, pieces, g, limits.max_objects, sides) for g in groups]

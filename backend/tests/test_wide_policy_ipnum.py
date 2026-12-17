@@ -41,3 +41,23 @@ def test_merge_ranges_merges_overlap_and_adjacent():
 def test_non_cidr_aligned_range_uses_dash():
     # 10.1.1.1-10.1.1.2 is not a single CIDR block
     assert range_to_literal(ip_to_int("10.1.1.1"), ip_to_int("10.1.1.2")) == "10.1.1.1-10.1.1.2"
+
+
+def test_range_to_cidrs_minimal_exact():
+    from app.services.wide_policy.ipnum import range_to_cidrs, range_to_literal
+    i = ip_to_int
+    assert range_to_cidrs(i("10.1.0.0"), i("10.1.1.255")) == [(i("10.1.0.0"), i("10.1.1.255"))]
+    assert range_to_cidrs(i("10.1.1.0"), i("10.1.2.255")) == [
+        (i("10.1.1.0"), i("10.1.1.255")), (i("10.1.2.0"), i("10.1.2.255"))]
+    assert range_to_cidrs(i("10.0.0.1"), i("10.0.0.2")) == [(i("10.0.0.1"),) * 2, (i("10.0.0.2"),) * 2]
+    assert [range_to_literal(*r) for r in range_to_cidrs(i("10.0.0.10"), i("10.0.0.20"))] == [
+        "10.0.0.10/31", "10.0.0.12/30", "10.0.0.16/30", "10.0.0.20"]
+    assert range_to_cidrs(0, 2**32 - 1) == [(0, 2**32 - 1)]
+    import random
+    r = random.Random(1)
+    for _ in range(300):
+        a = r.randrange(2**32); b = min(2**32 - 1, a + r.randrange(2**r.randint(0, 20)))
+        cs = range_to_cidrs(a, b)
+        assert cs[0][0] == a and cs[-1][1] == b
+        assert all(x[1] + 1 == y[0] for x, y in zip(cs, cs[1:]))
+        assert all("-" not in range_to_literal(*c) for c in cs)

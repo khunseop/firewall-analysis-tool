@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from app.services.wide_policy.ipnum import ip_to_int, merge_ranges
+from app.services.wide_policy.ipnum import ip_to_int, merge_ranges, range_to_cidrs
 from app.services.wide_policy.split import Part, plan_bucket
 from app.services.wide_policy.types import Flow, Limits, PolicyScope
 
@@ -18,6 +18,20 @@ def ip(s):
 
 def _flow(src, dst, port=443):
     return Flow("", "", ip(src), ip(dst), "tcp", port, "")
+
+
+def _cidrs(ranges):
+    """병합 후 CIDR로 나눈 정규형(겹침 없음, 범위 객체 없음)."""
+    return [c for a, b in merge_ranges(ranges) for c in range_to_cidrs(a, b)]
+
+
+def _assert_objects(objs, allowed):
+    """정렬·겹침 없음, 그리고 CIDR이거나 원 정책 범위 경계에 닿은 범위 객체."""
+    allowed = merge_ranges(allowed)
+    starts, ends = {a for a, _ in allowed if a % 256}, {b for _, b in allowed if (b + 1) % 256}
+    assert objs == sorted(objs) and all(x[1] < y[0] for x, y in zip(objs, objs[1:]))
+    for a, b in objs:
+        assert len(range_to_cidrs(a, b)) == 1 or a in starts or b in ends, (a, b)
 
 
 def _count(part: Part) -> int:
@@ -36,8 +50,11 @@ def test_limits_defaults_and_round_trip():
 
 def test_single_ips_merge_adjacent():
     flows = [_flow(x, "20.0.0.1") for x in ("10.0.0.1", "10.0.0.2", "10.0.0.9")]
+    # .1-.2는 CIDR 하나로 안 되므로 단일 IP 두 개(범위 객체 대신 CIDR)
     assert plan_bucket(flows, SCOPE_ANY, Limits(class_c=False))[0].sources == [
-        (ip("10.0.0.1"), ip("10.0.0.2")), (ip("10.0.0.9"), ip("10.0.0.9"))]
+        (ip("10.0.0.1"), ip("10.0.0.1")), (ip("10.0.0.2"), ip("10.0.0.2")), (ip("10.0.0.9"), ip("10.0.0.9"))]
+    flows = [_flow(x, "20.0.0.1") for x in ("10.0.0.2", "10.0.0.3")]
+    assert plan_bucket(flows, SCOPE_ANY, Limits(class_c=False))[0].sources == [(ip("10.0.0.2"), ip("10.0.0.3"))]
 
 
 def test_widened_block_clipped_and_drops_piece_without_logged_ip():
@@ -181,7 +198,8 @@ def test_parts_are_clipped_to_scope():
     parts = plan_bucket(flows, scope, Limits(class_c=False, max_objects=3, max_split=1))
     assert parts[0].prefix == 24
     assert parts[0].sources == [(ip("10.1.1.0"), ip("10.1.1.99"))]
-    assert parts[0].destinations == [(ip("20.0.0.0"), ip("20.0.0.2"))]  # 이어진 로그 IP는 넓히지 않아도 한 범위
+    # 출발지는 원 정책 끝(.99)이 /24 선이 아니라 범위 그대로, 목적지 .0~.2는 CIDR(/31 + 단일)
+    assert parts[0].destinations == [(ip("20.0.0.0"), ip("20.0.0.1")), (ip("20.0.0.2"), ip("20.0.0.2"))]
 
 
 # --- 성질 ---
@@ -222,7 +240,8 @@ def test_property_split_no_missing_no_over(seed):
         for j in range(i + 1, len(keys)):
             assert not keys[i] & keys[j]  # 같은 /24 출발지는 한 Part
     for p in parts:
-        assert p.sources == merge_ranges(p.sources) and p.destinations == merge_ranges(p.destinations)
+        _assert_objects(p.sources, scope.src)
+        _assert_objects(p.destinations, scope.dst)
         for a, b in p.sources:
             assert any(s <= a and b <= e for s, e in scope.src)
         for a, b in p.destinations:
@@ -242,7 +261,7 @@ def test_fits_without_widening_means_single_ips(seed):
              for _ in range(rnd.randint(1, 60))]
     parts = plan_bucket(flows, SCOPE_ANY, Limits(class_c=False, max_objects=100000))
     assert len(parts) == 1 and parts[0].prefix == 32
-    assert parts[0].sources == merge_ranges([(f.src_ip, f.src_ip) for f in flows])
+    assert parts[0].sources == _cidrs([(f.src_ip, f.src_ip) for f in flows])
 
 
 def test_large_bucket_performance():
@@ -267,7 +286,7 @@ def test_large_bucket_performance():
 def test_class_c_opens_whole_24_on_both_sides():
     flows = [_flow("10.1.1.5", "20.0.0.1"), _flow("10.1.1.9", "20.0.0.7"), _flow("10.1.2.3", "20.0.0.1")]
     [p] = plan_bucket(flows, SCOPE_ANY, Limits(class_c=True))
-    assert p.sources == [(ip("10.1.1.0"), ip("10.1.2.255"))]  # 맞닿은 /24 두 개는 범위 하나
+    assert p.sources == [(ip("10.1.1.0"), ip("10.1.1.255")), (ip("10.1.2.0"), ip("10.1.2.255"))]
     assert p.destinations == [(ip("20.0.0.0"), ip("20.0.0.255"))]
     assert p.prefix == 24
 
@@ -290,3 +309,29 @@ def test_class_c_still_widens_when_over_limit():
     flows = [_flow(f"10.1.{i}.1", "20.0.0.1") for i in range(0, 8, 2)]  # 띄엄띄엄 /24 4개
     [p] = plan_bucket(flows, SCOPE_ANY, Limits(class_c=True, max_objects=2, max_split=1))
     assert len(p.sources) == 1 and p.prefix <= 21 and not p.over_limit
+
+
+def test_objects_are_cidr_and_counted_as_cidr():
+    # 맞닿았지만 /23로 정렬되지 않은 /24 두 개는 범위 하나가 아니라 /24 두 개
+    flows = [_flow("10.1.1.5", "20.0.0.1"), _flow("10.1.2.3", "20.0.0.1")]
+    [p] = plan_bucket(flows, SCOPE_ANY, Limits(class_c=True))
+    assert p.sources == [(ip("10.1.1.0"), ip("10.1.1.255")), (ip("10.1.2.0"), ip("10.1.2.255"))]
+    # /23로 정렬된 두 /24는 하나
+    flows = [_flow("10.1.0.5", "20.0.0.1"), _flow("10.1.1.3", "20.0.0.1")]
+    assert plan_bucket(flows, SCOPE_ANY, Limits(class_c=True))[0].sources == [(ip("10.1.0.0"), ip("10.1.1.255"))]
+    # 한도는 CIDR 개수로 센다: 출발지 /24 2개 + 목적지 1개 = 3 > 2 → 분할 또는 넓힘
+    flows = [_flow("10.1.1.5", "20.0.0.1"), _flow("10.1.2.3", "20.0.0.1")]
+    parts = plan_bucket(flows, SCOPE_ANY, Limits(class_c=True, max_objects=2, max_split=1))
+    assert all(_count(p) <= 2 for p in parts) and not any(p.over_limit for p in parts)
+
+
+def test_range_object_only_where_original_policy_is_unaligned_range():
+    # 원 정책이 /24 선에 맞는 범위면 경계에 닿아도 CIDR
+    scope = PolicyScope(src=[(ip("10.0.0.0"), ip("10.0.255.255"))], dst=[FULL], service_any=True, rule_name="R")
+    flows = [_flow(f"10.0.{i}.1", "20.0.0.1") for i in (0, 1, 2)]
+    [p] = plan_bucket(flows, scope, Limits(class_c=True))
+    assert p.sources == [(ip("10.0.0.0"), ip("10.0.1.255")), (ip("10.0.2.0"), ip("10.0.2.255"))]
+    # 원 정책이 .7~.70처럼 열렸으면 그 모양 그대로 범위 객체 하나
+    scope = PolicyScope(src=[(ip("10.0.0.7"), ip("10.0.0.70"))], dst=[FULL], service_any=True, rule_name="R")
+    [p] = plan_bucket([_flow("10.0.0.9", "20.0.0.1")], scope, Limits(class_c=True))
+    assert p.sources == [(ip("10.0.0.7"), ip("10.0.0.70"))]

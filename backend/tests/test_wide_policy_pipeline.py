@@ -96,8 +96,9 @@ def test_pipeline_limits_and_explicit_log_period():
     result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS,
                              Limits(class_c=False, max_objects=2, max_split=1, auto_widen=False), "2026-11")
     web = next(c for c in result["candidates"] if c["key"] == "웹|any|any")
-    # 웹: 출발지 10.1.1.1-10.1.1.2 → 단일 IP 범위 1개 + 목적지 1개 = 2 → 단일 IP로 맞음
-    assert (web["prefix"], web["part"], web["parts"], web["over_limit"], web["widened"]) == (32, 1, 1, False, False)
+    # 웹: 출발지 10.1.1.1·10.1.1.2(CIDR 하나로 안 됨 → 객체 2개) + 목적지 1개 = 3 > 2 → 출발지 /24로 축약
+    assert (web["prefix"], web["part"], web["parts"], web["over_limit"], web["widened"]) == (24, 1, 1, False, False)
+    assert web["sources"] == ["10.1.1.0/24"]
     assert "로그 2026-11" in result["paste_text"]
     assert result["verify"]["missing_count"] == 0 and result["verify"]["over"] == []
 
