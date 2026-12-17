@@ -12,15 +12,16 @@ export interface ColumnMapping {
   time: string | null
 }
 
-/** 정책당 객체 한도·최대 분할·자동 넓히기·서비스 한도 (서버 범위: 2~100000 / 1~20 / - / 1~1000) */
+/** 정책당 객체 한도·최대 분할·자동 넓히기·서비스 한도·C클래스 단위 (서버 범위: 2~100000 / 1~20 / - / 1~1000 / -) */
 export interface Limits {
   max_objects: number
   max_split: number
   auto_widen: boolean
   max_services: number
+  class_c: boolean
 }
 
-export const DEFAULT_LIMITS: Limits = { max_objects: 500, max_split: 5, auto_widen: true, max_services: 60 }
+export const DEFAULT_LIMITS: Limits = { max_objects: 500, max_split: 5, auto_widen: true, max_services: 60, class_c: true }
 
 export interface WidePolicyConfig {
   policy_id?: number

@@ -24,3 +24,9 @@ def test_scope_service_tokens_round_trip_and_legacy_default():
     assert PolicyScope.from_dict(s.to_dict()).service_tokens == ["svc-grp-A"]
     legacy = {k: v for k, v in s.to_dict().items() if k != "service_tokens"}
     assert PolicyScope.from_dict(legacy).service_tokens == []
+
+
+def test_limits_class_c_default_on_and_bool_only():
+    assert Limits().class_c is True
+    assert Limits.from_dict({"class_c": False}).class_c is False
+    assert Limits.from_dict({"class_c": "no"}).class_c is True

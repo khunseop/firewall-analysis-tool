@@ -308,10 +308,11 @@ def _validate_limits(raw: Dict[str, Any]) -> dict:
         if isinstance(value, bool) or not isinstance(value, int) or not lo <= value <= hi:
             raise error
         result[key] = value
-    if "auto_widen" in raw:
-        if not isinstance(raw["auto_widen"], bool):
-            raise error
-        result["auto_widen"] = raw["auto_widen"]
+    for key in ("auto_widen", "class_c"):
+        if key in raw:
+            if not isinstance(raw[key], bool):
+                raise error
+            result[key] = raw[key]
     return result
 
 

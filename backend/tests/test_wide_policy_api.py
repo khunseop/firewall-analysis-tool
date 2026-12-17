@@ -241,7 +241,8 @@ def test_options_save_merges_into_config_and_coerces_limits():
     body, config = _run(scenario)
     assert config["policy_id"] == 1 and config["log_period"] == "1개월"
     assert config["mapping"] == {**MAPPING, "src_zone": None, "dst_zone": None, "time": "_time"}
-    assert config["limits"] == {"max_objects": 300, "max_split": 3, "auto_widen": True, "max_services": 60}
+    assert config["limits"] == {"max_objects": 300, "max_split": 3, "auto_widen": True, "max_services": 60,
+                                "class_c": True}
     assert "group_options" not in config
     assert body == config
 
@@ -277,6 +278,7 @@ def test_options_mapping_errors_are_422(mapping, detail):
     {"max_services": 1001},
     {"auto_widen": "yes"},
     {"auto_widen": 1},
+    {"class_c": "yes"},
 ])
 def test_options_invalid_limits_are_422(limits):
     async def scenario(db):
@@ -291,14 +293,15 @@ def test_options_limits_defaults_and_bounds():
     async def scenario(db):
         await _ready(db)
         empty = await ep.set_options(1, _options(), db)
-        edge = await ep.set_options(1, _options(limits={"max_objects": 2, "max_split": "20", "auto_widen": False, "max_services": 1}), db)
+        edge = await ep.set_options(1, _options(limits={"max_objects": 2, "max_split": "20", "auto_widen": False, "max_services": 1, "class_c": False}), db)
         top = await ep.set_options(1, _options(limits={"max_objects": 100000, "max_split": 1, "max_services": "1000"}), db)
         return empty, edge, top
 
     empty, edge, top = _run(scenario)
-    assert empty["limits"] == {"max_objects": 500, "max_split": 5, "auto_widen": True, "max_services": 60}
-    assert edge["limits"] == {"max_objects": 2, "max_split": 20, "auto_widen": False, "max_services": 1}
-    assert top["limits"] == {"max_objects": 100000, "max_split": 1, "auto_widen": True, "max_services": 1000}
+    assert empty["limits"] == {"max_objects": 500, "max_split": 5, "auto_widen": True, "max_services": 60, "class_c": True}
+    assert edge["limits"] == {"max_objects": 2, "max_split": 20, "auto_widen": False, "max_services": 1, "class_c": False}
+    assert top["limits"] == {"max_objects": 100000, "max_split": 1, "auto_widen": True, "max_services": 1000,
+                             "class_c": True}
 
 
 def test_options_ignore_legacy_group_options_key():

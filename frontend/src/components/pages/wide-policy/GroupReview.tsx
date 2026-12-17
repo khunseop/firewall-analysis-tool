@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import type { WidePolicyCandidate, WidePolicyResult } from '@/api/widePolicy'
 
 /** 입력 중인 한도 값 — 숫자 칸은 문자열로 들고 있다가 부모가 범위를 확인한다 */
-export interface LimitsDraft { max_objects: string; max_split: string; auto_widen: boolean; max_services: string }
+export interface LimitsDraft { max_objects: string; max_split: string; auto_widen: boolean; max_services: string; class_c: boolean }
 
 interface Props {
   result: WidePolicyResult
@@ -110,6 +110,15 @@ export function GroupReview({ result, baseSeq, limits, onLimitsChange, dirty, re
           />
           {!rangeOk(limits.max_services, 1, 1000) && <span className="block text-xs text-status-warn">1~1000 사이 정수</span>}
         </label>
+        <div className="space-y-1" title="로그 IP 대신 /24 단위로 엽니다. 원 정책 범위로 잘라서, 원 정책이 단일 IP면 단일 IP 그대로">
+          <span className="block text-xs text-ds-on-surface-variant">C클래스(/24) 단위</span>
+          <div className="flex h-8 items-center">
+            <WidenSwitch
+              checked={limits.class_c} label="C클래스(/24) 단위"
+              onChange={(class_c) => onLimitsChange({ ...limits, class_c })}
+            />
+          </div>
+        </div>
         <div className="space-y-1">
           <span className="block text-xs text-ds-on-surface-variant">필요하면 더 넓게</span>
           <div className="flex h-8 items-center">

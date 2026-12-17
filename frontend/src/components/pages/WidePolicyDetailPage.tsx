@@ -33,7 +33,7 @@ const REQUIRED_KEYS: (keyof ColumnMapping)[] = ['src_ip', 'dst_ip', 'protocol', 
 /** 한도 입력값은 문자열로 들고, 서버와 같은 범위를 클라이언트에서도 확인한다 */
 const toDraft = (l: Partial<Limits> | undefined): LimitsDraft => {
   const v = { ...DEFAULT_LIMITS, ...l }
-  return { max_objects: String(v.max_objects), max_split: String(v.max_split), auto_widen: v.auto_widen, max_services: String(v.max_services) }
+  return { max_objects: String(v.max_objects), max_split: String(v.max_split), auto_widen: v.auto_widen, max_services: String(v.max_services), class_c: v.class_c }
 }
 
 const parseIntIn = (s: string, lo: number, hi: number): number | null => {
@@ -205,7 +205,7 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
         log_period: logPeriod.trim(),
         limits: limitsBlockReason
           ? { ...DEFAULT_LIMITS, ...config.limits }
-          : { max_objects: maxObjects as number, max_split: maxSplit as number, auto_widen: limits.auto_widen, max_services: maxServices as number },
+          : { max_objects: maxObjects as number, max_split: maxSplit as number, auto_widen: limits.auto_widen, max_services: maxServices as number, class_c: limits.class_c },
       })
       const { analysis_task_id } = await runWidePolicy(projectId)
       setTaskId(analysis_task_id)

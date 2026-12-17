@@ -149,6 +149,7 @@ class Limits:
     max_split: int = 5
     auto_widen: bool = True
     max_services: int = 60  # 정책 1개의 서비스 리터럴 개수 한도(NGF 칸 한도와 같음)
+    class_c: bool = True  # 로그 IP 대신 /24(C클래스) 단위로 연다(원 정책 범위로 잘라서)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -161,11 +162,13 @@ class Limits:
 
         base = cls()
         a = d.get("auto_widen", base.auto_widen)
+        c = d.get("class_c", base.class_c)
         return cls(
             max_objects=_int("max_objects", 2, 100000, base.max_objects),
             max_split=_int("max_split", 1, 20, base.max_split),
             auto_widen=a if isinstance(a, bool) else base.auto_widen,
             max_services=_int("max_services", 1, 1000, base.max_services),
+            class_c=c if isinstance(c, bool) else base.class_c,
         )
 
 

@@ -53,7 +53,7 @@ SCOPE_FIXTURE = PolicyScope(
 
 
 def test_pipeline_end_to_end_numbers():
-    result, xlsx = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    result, xlsx = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "")
     assert result["summary"]["unique_flows"] == 6 and result["summary"]["out_of_scope"] == 1
     assert result["verify"]["missing_count"] == 0 and result["verify"]["over"] == []
     assert result["paste_text"].startswith("정책명\t")
@@ -63,7 +63,7 @@ def test_pipeline_end_to_end_numbers():
 def test_pipeline_ngf_adds_zones_description_and_summary():
     from dataclasses import replace
     scope = replace(SCOPE_FIXTURE, from_zone="INT", to_zone="EXT")
-    result, _ = run_pipeline(DEDUP_FIXTURE, scope, DEFAULT_SERVICE_GROUPS, Limits(), "", "ngf")
+    result, _ = run_pipeline(DEDUP_FIXTURE, scope, DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "", "ngf")
     c = result["candidates"][0]
     assert (c["from_zone"], c["to_zone"]) == ("INT", "EXT")
     assert c["description"].startswith("분석정책 / 기준정책: r1")
@@ -71,12 +71,12 @@ def test_pipeline_ngf_adds_zones_description_and_summary():
 
 
 def test_pipeline_paloalto_has_no_ngf_summary():
-    result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "")
     assert "ngf" not in result
 
 
 def test_pipeline_summary_and_shapes():
-    result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "")
     s = result["summary"]
     assert s["total_rows"] == 9 and s["in_scope"] == 5 and s["other_protocol"] == 1 and s["bad_rows"] == 1
     assert s["time_min"] == "2026-12-01 00:00:01" and s["time_max"] == "2026-12-07 23:59:59"
@@ -94,7 +94,7 @@ def test_pipeline_summary_and_shapes():
 
 def test_pipeline_limits_and_explicit_log_period():
     result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS,
-                             Limits(max_objects=2, max_split=1, auto_widen=False), "2026-11")
+                             Limits(class_c=False, max_objects=2, max_split=1, auto_widen=False), "2026-11")
     web = next(c for c in result["candidates"] if c["key"] == "웹|any|any")
     # 웹: 출발지 10.1.1.1-10.1.1.2 → 단일 IP 범위 1개 + 목적지 1개 = 2 → 단일 IP로 맞음
     assert (web["prefix"], web["part"], web["parts"], web["over_limit"], web["widened"]) == (32, 1, 1, False, False)
@@ -103,7 +103,7 @@ def test_pipeline_limits_and_explicit_log_period():
 
 
 def test_pipeline_candidates_have_split_fields():
-    result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "")
     for c in result["candidates"]:
         assert {"prefix", "part", "parts", "over_limit", "widened"} <= set(c)
 
@@ -295,7 +295,7 @@ def test_ftp_data_random_port_excluded_when_policy_opens_tcp21():
         _flow("10.1.1.2", "20.1.1.2", "tcp", 50001, "FTP"),
         _flow("10.1.1.2", "20.1.1.2", "tcp", 443, "ssl"),
     ]
-    result, _ = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    result, _ = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "")
     services = {s for c in result["candidates"] for s in c["services"]}
     assert services == {"tcp/443"}
     assert result["summary"]["ftp_data_excluded"] == 2
@@ -307,7 +307,7 @@ def test_ftp_data_random_port_excluded_when_policy_opens_tcp21():
 def test_ftp_data_reason_replaces_service_out_of_scope_for_tcp20_100():
     flows = [_flow("10.1.1.1", "20.1.1.1", "tcp", 50100, "ftp"),
              _flow("192.168.1.1", "20.1.1.1", "tcp", 50100, "ftp")]
-    result, _ = run_pipeline(_ftp_dedup(flows), _scope([(20, 100)]), DEFAULT_SERVICE_GROUPS, Limits(), "")
+    result, _ = run_pipeline(_ftp_dedup(flows), _scope([(20, 100)]), DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "")
     reasons = [r for _, r in result["out_of_scope_examples"]]
     assert reasons == ["FTP 데이터 통신(제외)", "출발지 범위 밖"]
     assert result["summary"]["ftp_data_excluded"] == 1
@@ -319,10 +319,10 @@ def test_ftp_random_port_kept_when_policy_lacks_tcp21_or_not_ftp():
         _flow("10.1.1.1", "20.1.1.1", "tcp", 1000, "ftp"),            # 1024 이하
         _flow("10.1.1.1", "20.1.1.1", "tcp", 50000, "ftp"),           # 묶음표(DB) 포트
     ]
-    result, _ = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    result, _ = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "")
     assert result["summary"]["ftp_data_excluded"] == 0 and result["summary"]["out_of_scope"] == 0
     no21 = [_flow("10.1.1.1", "20.1.1.1", "tcp", 50100, "ftp")]
-    result, _ = run_pipeline(_ftp_dedup(no21), _scope([(1000, 65535)]), DEFAULT_SERVICE_GROUPS, Limits(), "")
+    result, _ = run_pipeline(_ftp_dedup(no21), _scope([(1000, 65535)]), DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "")
     assert result["summary"]["ftp_data_excluded"] == 0 and result["summary"]["in_scope"] == 1
 
 
@@ -338,7 +338,7 @@ def test_unidentified_app_random_port_guessed_as_ftp_data_when_pair_has_ftp_cont
         _flow("10.1.1.9", "20.2.2.2", "tcp", 61152, "unknown-tcp"),      # 같은 쌍에 ftp 제어 없음
         _flow("20.2.2.2", "10.1.1.1", "tcp", 61153, "unknown-tcp"),      # 반대 방향(액티브) 제외 안 함
     ]
-    result, _ = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    result, _ = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "")
     reasons = sorted(r for _, r in result["out_of_scope_examples"])
     assert reasons.count("FTP 데이터 추정(미식별 앱, 제외)") == 3
     assert result["summary"]["ftp_data_guessed"] == 3
@@ -351,13 +351,13 @@ def test_unidentified_app_not_guessed_when_policy_lacks_tcp21():
     flows = [_flow("10.1.1.1", "20.2.2.2", "tcp", 21, "ftp"),
              _flow("10.1.1.1", "20.2.2.2", "tcp", 61148, "unknown-tcp")]
     scope = PolicyScope(src=[SRC], dst=[DST], services={"tcp": [(1, 20), (22, 65535)]}, rule_name="r1")
-    result, _ = run_pipeline(_ftp_dedup(flows), scope, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    result, _ = run_pipeline(_ftp_dedup(flows), scope, DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "")
     assert result["summary"]["ftp_data_guessed"] == 0
 
 
 def test_coverage_vs_original_policy_as_ratios():
     flows = [_flow("10.1.1.1", "20.1.1.1", "tcp", 443), _flow("10.1.1.2", "20.1.1.2", "tcp", 443)]
-    result, xlsx = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    result, xlsx = run_pipeline(_ftp_dedup(flows), SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "")
     # 원 정책 출발지·목적지 각 /8(2^24). 분석정책은 출발지 2개 × 목적지 2개
     cov = result["summary"]["coverage"]
     assert cov["src"] == 2 / 2**24 and cov["dst"] == 2 / 2**24 and cov["pairs"] == 4 / 2**48
@@ -368,7 +368,7 @@ def test_coverage_vs_original_policy_as_ratios():
 
 
 def test_paste_text_uses_existing_service_names():
-    result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "",
+    result, _ = run_pipeline(DEDUP_FIXTURE, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "",
                              service_names={("tcp", 443, 443): "HTTPS_OBJ"})
     assert "HTTPS_OBJ" in result["paste_text"]
     # 화면 후보는 리터럴 그대로(검증·NGF 배치가 리터럴을 쓴다)
@@ -383,7 +383,7 @@ def test_icmp_ping_flows_become_icmp_policy_others_stay_manual():
         _flow("10.1.1.3", "20.1.1.1", "gre", 0, ""),
     ])
     scope = replace(SCOPE_FIXTURE, service_any=True, services={})
-    result, _ = run_pipeline(dedup, scope, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    result, _ = run_pipeline(dedup, scope, DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "")
     icmp = [c for c in result["candidates"] if c["name"].endswith("_Icmp")]
     assert len(icmp) == 1 and icmp[0]["sources"] == ["10.1.1.1"]
     assert result["summary"]["other_protocol"] == 2
@@ -393,7 +393,7 @@ def test_icmp_ping_flows_become_icmp_policy_others_stay_manual():
 def test_icmp_ping_out_of_scope_when_policy_service_tcp_only():
     from dataclasses import replace
     dedup = replace(DEDUP_FIXTURE, other_protocol=[_flow("10.1.1.1", "20.1.1.1", "icmp", 0, "ping")])
-    result, _ = run_pipeline(dedup, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    result, _ = run_pipeline(dedup, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "")
     assert not any(c["name"].endswith("_Icmp") for c in result["candidates"])
     assert result["summary"]["other_protocol"] == 0
     assert any(r == "서비스 범위 밖" and f["protocol"] == "icmp" for f, r in result["out_of_scope_examples"])
@@ -406,12 +406,12 @@ def test_icmp_follows_service_groups_table():
         _flow("10.1.1.2", "20.1.1.1", "icmp", 0, "traceroute"),
     ])
     scope = replace(SCOPE_FIXTURE, service_any=True, services={})
-    result, _ = run_pipeline(dedup, scope, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    result, _ = run_pipeline(dedup, scope, DEFAULT_SERVICE_GROUPS, Limits(class_c=False), "")
     icmp = [c for c in result["candidates"] if c["name"].endswith("_Icmp")]
     assert icmp and icmp[0]["applications"] == ["ping", "traceroute"]
     assert result["summary"]["other_protocol"] == 0
     # 묶음표에 ICMP 묶음이 없으면 ICMP는 모두 수동 확인
     no_icmp = [g for g in DEFAULT_SERVICE_GROUPS if g["services"] != ["icmp"]]
-    result, _ = run_pipeline(dedup, scope, no_icmp, Limits(), "")
+    result, _ = run_pipeline(dedup, scope, no_icmp, Limits(class_c=False), "")
     assert not any(c["name"].endswith("_Icmp") for c in result["candidates"])
     assert result["summary"]["other_protocol"] == 2

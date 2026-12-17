@@ -1,6 +1,6 @@
 """묶음 하나를 객체 한도에 맞게 분할·축약한다 (분할 먼저, 넓히기는 덩어리별로 필요한 만큼만).
 
-1. 주소를 로그 IP 그대로(이어진 IP는 범위 하나) 두고, 출발지 /24 덩어리를 IP 순서로 탐욕적으로 담아
+1. 주소를 로그 IP 그대로(이어진 IP는 범위 하나, class_c면 /24 블록을 원 정책 범위로 자른 조각) 두고, 출발지 /24 덩어리를 IP 순서로 탐욕적으로 담아
    최대 분할 수 안에서 객체 한도에 맞으면 그대로 쓴다.
 2. 안 맞으면 덩어리(CIDR 블록: /24, auto_widen이면 /23 … /16)를 하나씩 넓힌다. 순서는
    "새로 열리는 IP 수 ÷ 줄어드는 객체 수"가 작은 덩어리부터(빽빽한 곳 먼저)이고, 맞는 가장 적은 넓힘을 고른다.
@@ -66,7 +66,7 @@ def _join(left: _State, right: _State) -> _State:
 class _Side:
     """출발지 또는 목적지 한쪽. 블록 트리(/24 → /16)의 현재 상태와 넓혔을 때 조각을 다룬다."""
 
-    def __init__(self, ips: set[int], allowed: list[Range], levels: list[int]):
+    def __init__(self, ips: set[int], allowed: list[Range], levels: list[int], class_c: bool = False):
         self.allowed = merge_ranges(allowed)
         self.starts = [a for a, _ in self.allowed]
         self.levels = levels  # 좁은 것부터: [24, 23, ..., 16]
@@ -77,12 +77,13 @@ class _Side:
                 self.members.setdefault((p, x >> shift), []).append(x)
         for v in self.members.values():
             v.sort()
-        # /24 블록을 넓히지 않았을 때: 로그 IP 그대로(이어진 IP는 한 범위)
+        # /24 블록을 넓히지 않았을 때: 로그 IP 그대로(이어진 IP는 한 범위). class_c면 /24 통째(원 정책 범위로 자름)
+        self._wide: dict[tuple[int, int], list[Range]] = {}
         self.runs: dict[int, list[Range]] = {}
         for (p, k), xs in self.members.items():
             if p == BASE_PREFIX:
-                self.runs[k] = [q for r in merge_ranges([(x, x) for x in xs]) for q in self._clip(r)]
-        self._wide: dict[tuple[int, int], list[Range]] = {}
+                self.runs[k] = (self.widened(p, k) if class_c else
+                                [q for r in merge_ranges([(x, x) for x in xs]) for q in self._clip(r)])
         self.cur: dict[tuple[int, int], _State] = {}
         for k, pieces in self.runs.items():
             self.cur[(BASE_PREFIX, k)] = _state(pieces)
@@ -162,8 +163,9 @@ def _widen_order(sides: list[_Side]) -> list[tuple[int, int, int]]:
 class _Cover:
     """넓힘 m개를 적용했을 때 IP가 속한 조각과 그 블록 prefix."""
 
-    def __init__(self, side: _Side, ips: set[int], ops: list[tuple[int, int, int]], si: int):
+    def __init__(self, side: _Side, ips: set[int], ops: list[tuple[int, int, int]], si: int, class_c: bool):
         self.side = side
+        self.class_c = class_c
         order = {(p, k): i for i, (s, p, k) in enumerate(ops) if s == si}
         widest_first = sorted(side.levels)
         self.chain: dict[int, list[tuple[int, int, int]]] = {}
@@ -175,7 +177,8 @@ class _Cover:
         for i, p, k in self.chain[x]:
             if i < m:
                 return _find(self.side.widened(p, k), x), p
-        return _find(self.side.runs[x >> 8], x), SINGLE_IP
+        r = _find(self.side.runs[x >> 8], x)
+        return r, (BASE_PREFIX if self.class_c and r != (x, x) else SINGLE_IP)
 
 
 def _find(pieces: list[Range], x: int) -> Range:
@@ -265,9 +268,10 @@ def plan_bucket(flows: list[Flow], scope: PolicyScope, limits: Limits) -> list[P
     levels = [BASE_PREFIX] + (WIDEN_PREFIXES if limits.auto_widen else [])
     srcs = set().union(*(u.srcs for u in units))
     dsts = set().union(*(u.dsts for u in units))
-    sides = [_Side(srcs, scope.src, levels), _Side(dsts, scope.dst, levels)]
+    sides = [_Side(srcs, scope.src, levels, limits.class_c), _Side(dsts, scope.dst, levels, limits.class_c)]
     ops = _widen_order(sides)
-    src, dst = _Cover(sides[0], srcs, ops, 0), _Cover(sides[1], dsts, ops, 1)
+    src, dst = (_Cover(sides[0], srcs, ops, 0, limits.class_c),
+                _Cover(sides[1], dsts, ops, 1, limits.class_c))
 
     def attempt(m: int):
         pieces = _unit_pieces(units, src, dst, m)
