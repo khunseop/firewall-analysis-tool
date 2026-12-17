@@ -102,17 +102,17 @@ def test_validate_error_names_group_in_korean():
 
 def test_default_groups_are_valid():
     validate_groups(DEFAULT_SERVICE_GROUPS)
-    assert len(DEFAULT_SERVICE_GROUPS) == 21
+    assert len(DEFAULT_SERVICE_GROUPS) == 22
     assert DEFAULT_SERVICE_GROUPS[0]["name"] == "웹"
     assert DEFAULT_SERVICE_GROUPS[0]["services"][:2] == ["tcp/80", "tcp/443"]
-    assert DEFAULT_SERVICE_GROUPS[-1]["name"] == "백업·스토리지"
+    assert DEFAULT_SERVICE_GROUPS[-1]["name"] == "ICMP"
 
 
 def test_default_groups_have_codes():
     assert [g["code"] for g in DEFAULT_SERVICE_GROUPS] == [
         "Web", "Proxy", "WAS", "DB", "RemoteAccess", "FileShare", "FileTransfer", "DNS", "Mail", "NTP",
         "Monitoring", "LogCollection", "Auth", "WindowsMgmt", "DHCP", "MessageQueue", "SearchCache", "VPN",
-        "Printer", "VoiceVideo", "Backup",
+        "Printer", "VoiceVideo", "Backup", "Icmp",
     ]
 
 
@@ -192,19 +192,37 @@ def test_validate_rejects_reserved_group_names(name):
         validate_groups([_g(name, ["tcp/80"])])
 
 
-def test_icmp_ping_goes_to_icmp_group():
-    from app.services.wide_policy.grouping import ICMP, ICMP_CODE, make_classifier
-    f = Flow("", "", 1, 2, "icmp", 0, "ping")
-    assert ICMP_CODE == "Icmp" and code_of(ICMP, DEFAULT_SERVICE_GROUPS) == "Icmp"
-    for by_app in (False, True):
-        assert group_of(f, DEFAULT_SERVICE_GROUPS, by_app) == ICMP
-        assert make_classifier(DEFAULT_SERVICE_GROUPS, by_app)(f) == ICMP
+def test_default_table_has_icmp_group_by_app():
+    from app.services.wide_policy.grouping import icmp_groups, make_classifier
+    g = next(g for g in DEFAULT_SERVICE_GROUPS if g["name"] == "ICMP")
+    assert g["code"] == "Icmp" and g["services"] == ["icmp"]
+    assert set(g["applications"]) == {"ping", "icmp", "traceroute"}
+    assert icmp_groups(DEFAULT_SERVICE_GROUPS)["traceroute"] == "ICMP"
+    for app in ("ping", "traceroute"):
+        f = Flow("", "", 1, 2, "icmp", 0, app)
+        for by_app in (False, True):
+            assert group_of(f, DEFAULT_SERVICE_GROUPS, by_app) == "ICMP"
+            assert make_classifier(DEFAULT_SERVICE_GROUPS, by_app)(f) == "ICMP"
 
 
-def test_icmp_name_and_code_reserved():
-    from app.services.wide_policy.grouping import ICMP
-    g = {"name": ICMP, "code": "X1", "services": ["tcp/1"], "applications": []}
-    with pytest.raises(ValueError):
-        validate_groups([g])
-    with pytest.raises(ValueError):
-        validate_groups([{**g, "name": "x", "code": "Icmp"}])
+def test_custom_icmp_groups_split_by_app():
+    from app.services.wide_policy.grouping import icmp_groups, make_classifier
+    groups = validate_groups([
+        {"name": "핑", "code": "Ping", "services": ["icmp"], "applications": ["ping", "icmp"]},
+        {"name": "경로추적", "code": "Trace", "services": ["icmp"], "applications": ["traceroute"]},
+    ])
+    assert icmp_groups(groups) == {"ping": "핑", "icmp": "핑", "traceroute": "경로추적"}
+    assert make_classifier(groups, False)(Flow("", "", 1, 2, "icmp", 0, "traceroute")) == "경로추적"
+    assert icmp_groups(validate_groups([])) == {}
+    up = validate_groups([{"name": "핑", "code": "Ping", "services": [" ICMP "], "applications": ["Ping"]}])
+    assert up[0]["services"] == ["icmp"] and icmp_groups(up) == {"ping": "핑"}
+
+
+def test_icmp_group_validation():
+    base = {"name": "핑", "code": "Ping", "services": ["icmp"], "applications": ["ping"]}
+    with pytest.raises(ValueError, match="icmp"):
+        validate_groups([{**base, "services": ["icmp", "tcp/7"]}])
+    with pytest.raises(ValueError, match="애플리케이션"):
+        validate_groups([{**base, "applications": []}])
+    with pytest.raises(ValueError, match="ping"):
+        validate_groups([base, {**base, "name": "핑2", "code": "Ping2"}])

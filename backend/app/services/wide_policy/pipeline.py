@@ -2,7 +2,7 @@
 
 from app.services.wide_policy.builder import build_candidates, group_key
 from app.services.wide_policy.export import _description, build_excel, opened_pairs, paste_rows, paste_text
-from app.services.wide_policy.grouping import ICMP_APPS, OTHER_SERVICES, WELL_KNOWN_MAX, make_classifier
+from app.services.wide_policy.grouping import OTHER_SERVICES, WELL_KNOWN_MAX, icmp_groups, make_classifier
 from app.services.wide_policy.ipnum import literal_to_ranges, merge_ranges
 from app.services.wide_policy.ngf_batch import ngf_summary
 from app.services.wide_policy.scope import SERVICE_OUT_OF_SCOPE, out_of_scope_reason
@@ -77,11 +77,12 @@ def run_pipeline(
     """
     in_scope: list[Flow] = []
     out_of_scope: list[tuple[Flow, str]] = []
-    # ICMP 중 앱이 ping/icmp인 것은 분석정책(ICMP 묶음) 대상, 나머지 tcp/udp 외 프로토콜은 수동 확인
+    # 묶음표의 ICMP 묶음에 적힌 앱으로 찍힌 ICMP는 분석정책 대상, 나머지 tcp/udp 외 프로토콜은 수동 확인
+    icmp_apps = icmp_groups(groups)
     icmp: list[Flow] = []
     other_protocol: list[Flow] = []
     for f in dedup.other_protocol:
-        (icmp if f.protocol == "icmp" and f.application.lower() in ICMP_APPS else other_protocol).append(f)
+        (icmp if f.protocol == "icmp" and f.application.lower() in icmp_apps else other_protocol).append(f)
     flows = dedup.flows + icmp
     ftp_reason = _ftp_data_check(scope, groups, dedup.flows)
     ftp_counts = {FTP_DATA_REASON: 0, FTP_DATA_GUESS_REASON: 0}

@@ -628,6 +628,14 @@ def test_icmp_policy_ngf_uses_icmp_service():
     assert vr.missing == [] and vr.over == []
 
 
+def test_icmp_custom_group_name_code():
+    groups = DEFAULT_SERVICE_GROUPS[:1] + [
+        {"name": "핑", "code": "Ping", "services": ["icmp"], "applications": ["ping"]}]
+    scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="Wide_Rule_A")
+    c = next(c for c in build_candidates(_icmp_flows()[:1], scope, groups, Limits()))
+    assert c.name == "Wide_Rule_A_Analysis_Ping" and c.group == "핑" and c.applications == ["ping"]
+
+
 def test_icmp_service_over_when_policy_lacks_icmp():
     c = Candidate(name="X_Icmp", group="ICMP", from_zone="", to_zone="", sources=["10.1.1.1"],
                   destinations=["192.168.1.1"], services=["icmp"], applications=["any"], flow_count=1,

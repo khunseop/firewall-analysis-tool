@@ -6,7 +6,6 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Optional
 
-from app.services.wide_policy.grouping import ICMP_APPS
 from app.services.wide_policy.ipnum import literal_to_ranges, merge_ranges
 from app.services.wide_policy.types import Candidate, Flow, PolicyScope, VerifyResult
 
@@ -145,9 +144,9 @@ def _over_reasons(c: Candidate, scope: PolicyScope) -> list[str]:
         if lit in scope.service_tokens:
             continue  # 원 정책 서비스 그대로라 넓어지지 않는다
         if lit.strip().lower() == _APP_DEFAULT:
-            # 원 정책이 application-default가 아니어도, ICMP 앱(ping/icmp)만 여는 정책은 원 정책이 ICMP를 허용하면 범위 안
-            icmp_only = bool(c.applications) and all(a.strip().lower() in ICMP_APPS for a in c.applications)
-            if not (scope.app_default or (icmp_only and _icmp_allowed(scope))):
+            # 원 정책 서비스가 any면, 앱을 지정한 application-default(ICMP 묶음)는 원 정책 범위 안
+            named_apps = bool(c.applications) and all(a.strip().lower() not in ("any", "") for a in c.applications)
+            if not (scope.app_default or (named_apps and scope.service_any)):
                 reasons.append(f"서비스 {lit} 이(가) 원 정책 범위 밖")
             continue
         if lit.strip().lower() == _ICMP:

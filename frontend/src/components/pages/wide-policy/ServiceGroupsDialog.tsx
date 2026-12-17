@@ -85,7 +85,7 @@ function GroupsForm({ initial, onClose }: { initial: ServiceGroupsResponse; onCl
           <Plus /> 묶음 추가
         </Button>
         <p className="text-11 text-ds-on-surface-muted">
-          영어 코드는 정책명에 쓰입니다 (영문·숫자·-·_). {isDefault ? '지금은 기본값을 쓰고 있습니다.' : '저장한 묶음표를 쓰고 있습니다.'} 어느 묶음에도 없는 통신은 포트 번호에 따라 기타 묶음으로 분류됩니다.
+          영어 코드는 정책명에 쓰입니다 (영문·숫자·-·_). {isDefault ? '지금은 기본값을 쓰고 있습니다.' : '저장한 묶음표를 쓰고 있습니다.'} 어느 묶음에도 없는 통신은 포트 번호에 따라 기타 묶음으로 분류됩니다. 서비스 칸에 icmp만 적으면 ICMP 묶음이 되어, 애플리케이션 칸에 적은 앱(예: ping, traceroute)으로 찍힌 ICMP 로그를 모읍니다.
         </p>
       </div>
       {error && <p className="text-xs text-ds-error whitespace-pre-wrap">{error}</p>}

@@ -379,7 +379,7 @@ def test_icmp_ping_flows_become_icmp_policy_others_stay_manual():
     from dataclasses import replace
     dedup = replace(DEDUP_FIXTURE, other_protocol=[
         _flow("10.1.1.1", "20.1.1.1", "icmp", 0, "ping"),
-        _flow("10.1.1.2", "20.1.1.1", "icmp", 0, "traceroute"),
+        _flow("10.1.1.2", "20.1.1.1", "icmp", 0, "echo-unknown"),
         _flow("10.1.1.3", "20.1.1.1", "gre", 0, ""),
     ])
     scope = replace(SCOPE_FIXTURE, service_any=True, services={})
@@ -397,3 +397,21 @@ def test_icmp_ping_out_of_scope_when_policy_service_tcp_only():
     assert not any(c["name"].endswith("_Icmp") for c in result["candidates"])
     assert result["summary"]["other_protocol"] == 0
     assert any(r == "서비스 범위 밖" and f["protocol"] == "icmp" for f, r in result["out_of_scope_examples"])
+
+
+def test_icmp_follows_service_groups_table():
+    from dataclasses import replace
+    dedup = replace(DEDUP_FIXTURE, other_protocol=[
+        _flow("10.1.1.1", "20.1.1.1", "icmp", 0, "ping"),
+        _flow("10.1.1.2", "20.1.1.1", "icmp", 0, "traceroute"),
+    ])
+    scope = replace(SCOPE_FIXTURE, service_any=True, services={})
+    result, _ = run_pipeline(dedup, scope, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    icmp = [c for c in result["candidates"] if c["name"].endswith("_Icmp")]
+    assert icmp and icmp[0]["applications"] == ["ping", "traceroute"]
+    assert result["summary"]["other_protocol"] == 0
+    # 묶음표에 ICMP 묶음이 없으면 ICMP는 모두 수동 확인
+    no_icmp = [g for g in DEFAULT_SERVICE_GROUPS if g["services"] != ["icmp"]]
+    result, _ = run_pipeline(dedup, scope, no_icmp, Limits(), "")
+    assert not any(c["name"].endswith("_Icmp") for c in result["candidates"])
+    assert result["summary"]["other_protocol"] == 2
