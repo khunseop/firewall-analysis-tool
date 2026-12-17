@@ -202,13 +202,11 @@ class Candidate:
 class VerifyResult:
     missing: list[Flow] = field(default_factory=list)
     over: list[tuple[str, str]] = field(default_factory=list)
-    assignments: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
             "missing": [f.to_dict() for f in self.missing],
             "over": [list(o) for o in self.over],
-            "assignments": list(self.assignments),
         }
 
     @classmethod
@@ -216,5 +214,4 @@ class VerifyResult:
         return cls(
             missing=[Flow.from_dict(f) for f in d["missing"]],
             over=[(n, r) for n, r in d["over"]],
-            assignments=list(d["assignments"]),
         )

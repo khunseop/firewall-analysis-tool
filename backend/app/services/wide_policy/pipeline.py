@@ -173,5 +173,5 @@ def run_pipeline(
             ["검증: 과허용", len(vr.over)],
         ],
     }
-    xlsx = build_excel(rows, candidates, in_scope, vr.assignments, out_of_scope, other_protocol, vr, report)
+    xlsx = build_excel(rows, candidates, out_of_scope, other_protocol, vr, report)
     return result, xlsx

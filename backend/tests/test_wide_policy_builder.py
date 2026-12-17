@@ -304,17 +304,16 @@ def _cand(**kw):
     return Candidate(**base)
 
 
-def test_verify_assignments_first_matching_candidate():
+def test_verify_flow_matched_by_any_candidate():
     flows = [_flow(port=443), _flow(port=80)]
     c = [_cand(name="a", services=["tcp/1-100"]), _cand(name="b"), _cand(name="c2", services=["tcp/443"])]
-    v = verify(c, flows, SCOPE)
-    assert v.assignments == ["b", "a"] and v.missing == []
+    assert verify(c, flows, SCOPE).missing == []
 
 
 def test_verify_missing_when_port_zone_or_address_differ():
     flows = [_flow(port=444), _flow(sz="dmz"), _flow(src="10.1.2.1"), _flow(dst="192.168.2.1")]
     v = verify([_cand()], flows, SCOPE)
-    assert v.missing == flows and v.assignments == ["", "", "", ""]
+    assert v.missing == flows
 
 
 def test_verify_zone_any_and_empty_flow_zone_match():
@@ -387,7 +386,7 @@ def test_types_round_trip():
     assert Candidate.from_dict(c.to_dict()) == c
     old = {k: v for k, v in _cand().to_dict().items() if k not in ("prefix", "part", "parts", "over_limit")}
     assert Candidate.from_dict(old) == _cand()
-    v = VerifyResult(missing=[_flow()], over=[("c", "사유")], assignments=["", "c"])
+    v = VerifyResult(missing=[_flow()], over=[("c", "사유")])
     assert VerifyResult.from_dict(v.to_dict()) == v
 
 
@@ -464,7 +463,6 @@ def test_random_property_no_missing_no_over():
         v = verify(c, flows, scope)
         assert v.missing == [], (trial, v.missing[:3])
         assert v.over == [], (trial, v.over[:3])
-        assert all(a for a in v.assignments)
         assert sum(x.flow_count for x in c) == len(flows)
         assert len({x.name for x in c}) == len(c)
 

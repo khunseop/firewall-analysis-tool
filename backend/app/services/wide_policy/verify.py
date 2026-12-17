@@ -181,13 +181,7 @@ def _over_reasons(c: Candidate, scope: PolicyScope) -> list[str]:
 
 def verify(candidates: list[Candidate], flows: list[Flow], scope: PolicyScope) -> VerifyResult:
     compiled = [_compile(c, scope) for c in candidates]
-    missing: list[Flow] = []
-    assignments: list[str] = []
-    for f in flows:
-        hit = next((c.name for c in compiled if _matches(c, f)), "")
-        assignments.append(hit)
-        if not hit:
-            missing.append(f)
+    missing = [f for f in flows if not any(_matches(c, f) for c in compiled)]
     over = [(c.name, r) for c in candidates for r in _over_reasons(c, scope)]
     over.extend((name, "정책명 중복") for name, n in Counter(c.name for c in candidates).items() if n > 1)
-    return VerifyResult(missing=missing, over=over, assignments=assignments)
+    return VerifyResult(missing=missing, over=over)

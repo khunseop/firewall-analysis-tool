@@ -220,8 +220,6 @@ def _flow_cells(f: Flow) -> list:
 def build_excel(
     rows: list[list[str]],
     candidates: list[Candidate],
-    flows: list[Flow],
-    assignments: list[str],
     out_of_scope: list[tuple[Flow, str]],
     other_protocol: list[Flow],
     verify: VerifyResult,
@@ -240,13 +238,6 @@ def build_excel(
         fills.append(_BAND_FILLS[band])
     _write_sheet(wb, "분석정책", [PASTE_HEADER[i] for i in _POLICY_COLS], policy,
                  table="AnalysisPolicies", fills=fills)
-
-    _write_sheet(
-        wb, "통신-정책 대응",
-        ["출발지", "목적지", "프로토콜", "포트", "애플리케이션", "분석정책명"],
-        [[*_flow_cells(f), name] for f, name in zip(flows, assignments)],
-        table="FlowPolicyMap",
-    )
 
     manual = [[*_flow_cells(f), reason] for f, reason in out_of_scope]
     manual += [[*_flow_cells(f), "tcp/udp 외 프로토콜"] for f in other_protocol]

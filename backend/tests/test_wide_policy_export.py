@@ -29,8 +29,8 @@ F4 = Flow("in", "out", ip_to_int("10.0.0.4"), ip_to_int("20.0.0.4"), "tcp", 23, 
 
 def excel(**kw):
     args = dict(
-        rows=paste_rows([C1], SCOPE, ""), candidates=[C1], flows=[F1],
-        assignments=[C1.name], out_of_scope=[], other_protocol=[], verify=VerifyResult(),
+        rows=paste_rows([C1], SCOPE, ""), candidates=[C1],
+        out_of_scope=[], other_protocol=[], verify=VerifyResult(),
     )
     args.update(kw)
     return openpyxl.load_workbook(io.BytesIO(build_excel(**args)))
@@ -110,10 +110,8 @@ def test_excel_policy_rows_band_per_policy_and_table_format():
 
 
 def test_excel_sheets_without_out_of_scope():
-    assert excel().sheetnames == ["분석정책", "통신-정책 대응"]
-    m = [[c.value for c in r] for r in excel()["통신-정책 대응"].iter_rows()]
-    assert m[0] == ["출발지", "목적지", "프로토콜", "포트", "애플리케이션", "분석정책명"]
-    assert m[1] == ["10.0.0.1", "20.0.0.1", "tcp", 80, "web-browsing", "분석_웹_1"]
+    # 통신-정책 대응 시트는 없다(로그가 길면 잘려 쓸모가 적음 — 원본 로그로 추적)
+    assert excel().sheetnames == ["분석정책"]
 
 
 def test_description_with_split_part():
@@ -138,7 +136,7 @@ def test_excel_out_of_scope_sheet():
 def test_excel_truncates_over_cap(monkeypatch):
     monkeypatch.setattr(export, "MAX_SHEET_ROWS", 3)
     flows = [F1._replace(dst_port=p) for p in range(1, 11)]
-    ws = excel(flows=flows, assignments=[C1.name] * 10)["통신-정책 대응"]
+    ws = excel(other_protocol=flows)["범위 밖·수동 확인"]
     rows = [[c.value for c in r] for r in ws.iter_rows()]
     assert len(rows) == 1 + 3 + 1
     assert rows[-1][0] == "이하 7건 생략"
@@ -152,8 +150,8 @@ def test_excel_illegal_chars_sanitized():
 def test_excel_text_cells_are_never_formulas():
     f = F1._replace(application="=1+1")
     scope = PolicyScope(rule_name="Wide_Rule_A", user="@SUM(A1)", log_setting="default")
-    wb = excel(rows=paste_rows([C1], scope, ""), flows=[f])
-    app = wb["통신-정책 대응"].cell(row=2, column=5)
+    wb = excel(rows=paste_rows([C1], scope, ""), other_protocol=[f])
+    app = wb["범위 밖·수동 확인"].cell(row=2, column=5)
     assert (app.value, app.data_type) == ("=1+1", "s")
     c = replace(C1, applications=["@SUM(A1)"])
     cell = excel(rows=paste_rows([c], scope, ""), candidates=[c])["분석정책"].cell(row=2, column=7)
@@ -169,7 +167,7 @@ def test_excel_report_sheet_first_when_report_given():
     }
     over = replace(C1, over_limit=True, services_widened=True)
     wb = excel(report=report, rows=paste_rows([over], SCOPE, ""), candidates=[over])
-    assert wb.sheetnames == ["결과 요약", "분석정책", "통신-정책 대응"]
+    assert wb.sheetnames == ["결과 요약", "분석정책"]
     rows = [[c for c in r if c is not None] for r in wb["결과 요약"].iter_rows(values_only=True)]
     assert ["열리는 출발지×목적지 쌍", "100%", "0.0031%"] in rows
     assert ["열리는 출발지 IP", "100%", "0.78%"] in rows
@@ -195,7 +193,7 @@ def test_excel_data_sheets_styled_header_and_frozen():
 
 
 def test_excel_empty_data_sheet_has_no_table():
-    ws = excel(rows=[], candidates=[], flows=[], assignments=[])["분석정책"]
+    ws = excel(rows=[], candidates=[])["분석정책"]
     assert not ws.tables and ws.max_row == 1
 
 
