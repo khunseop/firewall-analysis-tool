@@ -602,3 +602,39 @@ def test_candidate_objects_never_overlap_within_policy():
                 by_proto.setdefault(proto, []).append((int(lo), int(hi or lo)))
             for proto, rs in by_proto.items():
                 assert not _overlaps(rs), (seed, c.name, c.services)
+
+
+def _icmp_flows():
+    return [Flow("", "", ip("10.1.1.1"), ip("192.168.1.1"), "icmp", 0, "ping"),
+            Flow("", "", ip("10.1.1.2"), ip("192.168.1.1"), "icmp", 0, "icmp"),
+            _flow(sz="", dz="", port=443, app="ssl")]
+
+
+def test_icmp_policy_paloalto_uses_apps_with_application_default():
+    scope = PolicyScope(src=[FULL], dst=[FULL], service_any=True, rule_name="Wide_Rule_A")
+    cands = build_candidates(_icmp_flows(), scope, DEFAULT_SERVICE_GROUPS, Limits())
+    icmp = [c for c in cands if c.name.endswith("_Icmp")]
+    assert len(icmp) == 1
+    c = icmp[0]
+    assert c.services == ["application-default"] and c.applications == ["icmp", "ping"]
+    assert c.sources == ["10.1.1.1-10.1.1.2"] or c.sources == ["10.1.1.1", "10.1.1.2"]
+    vr = verify(cands, _icmp_flows(), scope)
+    assert vr.missing == [] and vr.over == []
+
+
+def test_icmp_policy_ngf_uses_icmp_service():
+    cands = build_candidates(_icmp_flows(), SCOPE_NGF, DEFAULT_SERVICE_GROUPS, Limits(), "ngf")
+    c = next(c for c in cands if c.name.endswith("_Icmp"))
+    assert c.services == ["icmp"]
+    vr = verify(cands, _icmp_flows(), SCOPE_NGF)
+    assert vr.missing == [] and vr.over == []
+
+
+def test_icmp_service_over_when_policy_lacks_icmp():
+    c = Candidate(name="X_Icmp", group="ICMP", from_zone="", to_zone="", sources=["10.1.1.1"],
+                  destinations=["192.168.1.1"], services=["icmp"], applications=["any"], flow_count=1,
+                  src_before=1, dst_before=1, widened=False, base_policy="R")
+    scope = PolicyScope(src=[FULL], dst=[FULL], services={"tcp": [(1, 65535)]}, rule_name="R")
+    assert verify([c], [], scope).over
+    pa = Candidate(**{**c.__dict__, "services": ["application-default"], "applications": ["ping"]})
+    assert verify([pa], [], scope).over

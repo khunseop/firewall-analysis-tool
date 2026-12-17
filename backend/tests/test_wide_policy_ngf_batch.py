@@ -231,3 +231,16 @@ def test_action_and_disabled_from_candidate():
     _, rows = _rows(build_policy_xlsx([c]))
     col = _col(rows)
     assert rows[2][col[("Action", None)]] == "DENY" and rows[2][col[("Enable", None)]] == 0
+
+
+def test_icmp_service_reuses_existing_icmp_object():
+    idx = _index()
+    idx.add_service("ICMP_ALL", "icmp", "", None, None)
+    rule = plan([_cand(svc=["icmp"])], idx)[0]
+    assert rule.services[0].name == "ICMP_ALL" and not rule.errors
+
+
+def test_icmp_service_without_object_uses_icmp_protocol():
+    rule = plan([_cand(svc=["icmp"])], _index())[0]
+    e = rule.services[0]
+    assert (e.name, e.protocol) == ("ICMP", "ICMP") and not rule.errors

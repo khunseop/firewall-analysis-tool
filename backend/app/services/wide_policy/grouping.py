@@ -13,13 +13,18 @@ logger = logging.getLogger(__name__)
 SETTING_KEY = "wide_policy_service_groups"
 OTHER_SERVICES = "기타 서비스"
 OTHER_APPS = "기타 애플리케이션"
-RESERVED_NAMES = frozenset({OTHER_SERVICES, OTHER_APPS})
+ICMP = "ICMP"
+# ICMP 중 이 앱으로 찍힌 것만 ICMP 분석정책으로 만든다(나머지 ICMP는 tcp/udp 외 수동 확인)
+ICMP_APPS = frozenset({"ping", "icmp"})
+RESERVED_NAMES = frozenset({OTHER_SERVICES, OTHER_APPS, ICMP})
 OTHER_SERVICES_CODE = "OtherServices"
 OTHER_APPS_CODE = "OtherApps"
-RESERVED_CODES = frozenset({OTHER_SERVICES_CODE, OTHER_APPS_CODE})
+ICMP_CODE = "Icmp"
+RESERVED_CODES = frozenset({OTHER_SERVICES_CODE, OTHER_APPS_CODE, ICMP_CODE})
 _TAIL_CODES = {
     OTHER_SERVICES: OTHER_SERVICES_CODE,
     OTHER_APPS: OTHER_APPS_CODE,
+    ICMP: ICMP_CODE,
 }
 _CODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,30}$")
 
@@ -178,6 +183,8 @@ async def load_groups(db) -> list[dict]:
 
 def group_of(flow: Flow, groups: list[dict], by_application: bool) -> str:
     """플로우가 속한 묶음 이름. 애플리케이션이 비어 있으면 포트 기준으로 되돌아간다."""
+    if flow.protocol == "icmp":
+        return ICMP
     if by_application and flow.application:
         app = flow.application.lower()
         for g in groups:
@@ -205,6 +212,8 @@ def make_classifier(groups: list[dict], by_application: bool) -> Callable[[Flow]
                 ports.setdefault((proto, p), g["name"])
 
     def classify(flow: Flow) -> str:
+        if flow.protocol == "icmp":
+            return ICMP
         if by_application and flow.application:
             return apps.get(flow.application.lower(), OTHER_APPS)
         name = ports.get((flow.protocol, flow.dst_port))

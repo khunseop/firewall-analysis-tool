@@ -24,7 +24,7 @@ index=pan_traffic rule="Wide_Rule_A" | stats count by src_ip dest_ip transport d
 | 출발지존, 목적지존 | 아니요 | Palo Alto만, 둘 다 지정하거나 둘 다 비움 |
 | 시간 | 아니요 | 설명의 로그 기간 계산용 |
 
-원본 로그를 그대로 올려도 같은 통신은 한 줄로 합칩니다. tcp·udp만 정책으로 만들고, 그 외는 '수동 확인'으로 뺍니다.
+원본 로그를 그대로 올려도 같은 통신은 한 줄로 합칩니다. tcp·udp와 **ICMP(앱 `ping`·`icmp`)**만 정책으로 만들고, 그 외는 '수동 확인'으로 뺍니다.
 
 ## 판단 기준
 
@@ -48,6 +48,7 @@ FTP 규칙은 원 정책 서비스가 `application-default`면 쓰지 않습니�
 | 묶음표(오른쪽 위 **묶음표 편집**)에 있는 포트 | 그 묶음(웹, DB, 원격접속…) | 찍힌 포트만 |
 | 묶음표에 없는 포트 | **기타 서비스** (`_Analysis_OtherServices`) | 1024 이하는 찍힌 포트만, 1024 초과는 최솟값~최댓값 범위 |
 | 원 정책 서비스가 `application-default` | 애플리케이션 기준 묶음, 없으면 **기타 애플리케이션** | `application-default` |
+| ICMP이고 앱이 `ping`·`icmp` (원 정책 서비스가 `any`·ICMP 허용이거나 앱에 포함될 때만) | **ICMP** (`_Analysis_Icmp`) | Palo Alto: 앱 `ping`·`icmp` + `application-default` / NGF: ICMP 서비스(장비에 ICMP 서비스 객체가 있으면 재활용) |
 
 ### 3. 주소를 어떻게 줄이나 (객체 한도)
 

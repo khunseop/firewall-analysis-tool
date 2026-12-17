@@ -190,3 +190,21 @@ def test_load_invalid_groups_returns_default():
 def test_validate_rejects_reserved_group_names(name):
     with pytest.raises(ValueError, match="예약된 이름"):
         validate_groups([_g(name, ["tcp/80"])])
+
+
+def test_icmp_ping_goes_to_icmp_group():
+    from app.services.wide_policy.grouping import ICMP, ICMP_CODE, make_classifier
+    f = Flow("", "", 1, 2, "icmp", 0, "ping")
+    assert ICMP_CODE == "Icmp" and code_of(ICMP, DEFAULT_SERVICE_GROUPS) == "Icmp"
+    for by_app in (False, True):
+        assert group_of(f, DEFAULT_SERVICE_GROUPS, by_app) == ICMP
+        assert make_classifier(DEFAULT_SERVICE_GROUPS, by_app)(f) == ICMP
+
+
+def test_icmp_name_and_code_reserved():
+    from app.services.wide_policy.grouping import ICMP
+    g = {"name": ICMP, "code": "X1", "services": ["tcp/1"], "applications": []}
+    with pytest.raises(ValueError):
+        validate_groups([g])
+    with pytest.raises(ValueError):
+        validate_groups([{**g, "name": "x", "code": "Icmp"}])

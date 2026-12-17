@@ -9,6 +9,7 @@ from collections import Counter
 
 from app.services.wide_policy.aggregate import port_ranges
 from app.services.wide_policy.grouping import (
+    ICMP,
     OTHER_APPS,
     OTHER_SERVICES,
     WELL_KNOWN_MAX,
@@ -19,7 +20,7 @@ from app.services.wide_policy.ipnum import range_to_literal
 from app.services.wide_policy.split import plan_bucket
 from app.services.wide_policy.types import Candidate, Flow, Limits, PolicyScope
 
-_TAIL_GROUPS = [OTHER_APPS, OTHER_SERVICES]
+_TAIL_GROUPS = [ICMP, OTHER_APPS, OTHER_SERVICES]
 MAX_NAME_LEN = 63  # PAN-OS 보안 정책명 최대 길이
 
 
@@ -132,11 +133,20 @@ def build_candidates(
         for i, part in enumerate(parts, 1):
             suffix = f"_{i}" if len(parts) > 1 else ""
             members = part.flows
-            services, services_widened = _services(group, members, scope, limits.max_services)
-            if scope.applications is None:
-                apps = ["any"]
+            if group == ICMP:
+                # 팔로알토는 ICMP 서비스 객체가 없으므로 앱(ping/icmp) + application-default, NGF는 ICMP 서비스
+                services_widened = False
+                if (vendor or "").lower() == "ngf":
+                    services = ["icmp"]
+                    apps = ["any"] if scope.applications is None else sorted({f.application for f in members})
+                else:
+                    services, apps = ["application-default"], sorted({f.application for f in members})
             else:
-                apps = sorted({f.application for f in members if f.application})
+                services, services_widened = _services(group, members, scope, limits.max_services)
+                if scope.applications is None:
+                    apps = ["any"]
+                else:
+                    apps = sorted({f.application for f in members if f.application})
             candidates.append(Candidate(
                 name=base[:MAX_NAME_LEN - len(suffix)] + suffix,
                 group=group,

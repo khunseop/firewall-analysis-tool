@@ -373,3 +373,27 @@ def test_paste_text_uses_existing_service_names():
     assert "HTTPS_OBJ" in result["paste_text"]
     # 화면 후보는 리터럴 그대로(검증·NGF 배치가 리터럴을 쓴다)
     assert all("HTTPS_OBJ" not in c["services"] for c in result["candidates"])
+
+
+def test_icmp_ping_flows_become_icmp_policy_others_stay_manual():
+    from dataclasses import replace
+    dedup = replace(DEDUP_FIXTURE, other_protocol=[
+        _flow("10.1.1.1", "20.1.1.1", "icmp", 0, "ping"),
+        _flow("10.1.1.2", "20.1.1.1", "icmp", 0, "traceroute"),
+        _flow("10.1.1.3", "20.1.1.1", "gre", 0, ""),
+    ])
+    scope = replace(SCOPE_FIXTURE, service_any=True, services={})
+    result, _ = run_pipeline(dedup, scope, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    icmp = [c for c in result["candidates"] if c["name"].endswith("_Icmp")]
+    assert len(icmp) == 1 and icmp[0]["sources"] == ["10.1.1.1"]
+    assert result["summary"]["other_protocol"] == 2
+    assert result["verify"]["missing_count"] == 0 and result["verify"]["over"] == []
+
+
+def test_icmp_ping_out_of_scope_when_policy_service_tcp_only():
+    from dataclasses import replace
+    dedup = replace(DEDUP_FIXTURE, other_protocol=[_flow("10.1.1.1", "20.1.1.1", "icmp", 0, "ping")])
+    result, _ = run_pipeline(dedup, SCOPE_FIXTURE, DEFAULT_SERVICE_GROUPS, Limits(), "")
+    assert not any(c["name"].endswith("_Icmp") for c in result["candidates"])
+    assert result["summary"]["other_protocol"] == 0
+    assert any(r == "서비스 범위 밖" and f["protocol"] == "icmp" for f, r in result["out_of_scope_examples"])

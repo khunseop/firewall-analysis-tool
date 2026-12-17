@@ -1,7 +1,7 @@
 """SECUI NGF 배치파일(엑셀) 생성: 그룹객체 배치파일과 정책 배치파일.
 
 입력은 후보 dict(name, from_zone, to_zone, sources, destinations, services[, action, disabled]).
-출발지·목적지 값은 IP 리터럴 또는 장비 객체·그룹 이름, 서비스는 `tcp/443` 리터럴 또는 서비스·서비스그룹 이름.
+출발지·목적지 값은 IP 리터럴 또는 장비 객체·그룹 이름, 서비스는 `tcp/443`·`icmp` 리터럴 또는 서비스·서비스그룹 이름.
 ObjectIndex(장비 객체 색인)를 주면 같은 값·같은 존 기존 객체를 재활용하고, 없는 이름은 오류로 본다.
 장비 양식과 다르면 아래 헤더·고정값 상수만 고친다.
 """
@@ -146,7 +146,11 @@ def _svc_entries(tokens: list[str], idx: Optional[ObjectIndex], rule: NgfRule) -
         t = t.strip()
         if not t or t.lower() == "any":
             continue
-        if _SVC_LITERAL.match(t):
+        if t.lower() == "icmp":
+            # 장비에 ICMP 서비스 객체가 있으면 이름순 첫 번째를 재활용, 없으면 ICMP 프로토콜 행
+            reused = min((n for n, (p, _) in idx.service_names.items() if p == "ICMP"), default=None) if idx else None
+            out.append(SvcEntry(name=reused or "ICMP", protocol="ICMP", port=""))
+        elif _SVC_LITERAL.match(t):
             proto, port = _service(t)
             lo, _, hi = port.partition("-")
             reused = idx.services.get((proto.lower(), int(lo), int(hi or lo))) if idx else None

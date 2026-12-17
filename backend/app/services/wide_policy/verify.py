@@ -6,12 +6,18 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Optional
 
+from app.services.wide_policy.grouping import ICMP_APPS
 from app.services.wide_policy.ipnum import literal_to_ranges, merge_ranges
 from app.services.wide_policy.types import Candidate, Flow, PolicyScope, VerifyResult
 
 Range = tuple[int, int]
 _SERVICE_RE = re.compile(r"^([a-z0-9]+)/(\d+)(?:-(\d+))?$")
 _APP_DEFAULT = "application-default"
+_ICMP = "icmp"
+
+
+def _icmp_allowed(scope: PolicyScope) -> bool:
+    return scope.service_any or bool(scope.services.get(_ICMP))
 
 
 def _within(ranges: list[Range], r: Range) -> bool:
@@ -79,6 +85,9 @@ def _compile(c: Candidate, scope: PolicyScope) -> _Compiled:
             for proto, rs in scope.services.items():
                 ports.setdefault(proto, []).extend(rs)
             continue
+        if lit.strip().lower() == _ICMP:  # NGF ICMP 서비스(포트 없음)
+            ports.setdefault(_ICMP, []).append((0, 65535))
+            continue
         parsed = _parse_service(lit)
         if parsed:
             ports.setdefault(parsed[0], []).append(parsed[1])
@@ -136,7 +145,13 @@ def _over_reasons(c: Candidate, scope: PolicyScope) -> list[str]:
         if lit in scope.service_tokens:
             continue  # 원 정책 서비스 그대로라 넓어지지 않는다
         if lit.strip().lower() == _APP_DEFAULT:
-            if not scope.app_default:
+            # 원 정책이 application-default가 아니어도, ICMP 앱(ping/icmp)만 여는 정책은 원 정책이 ICMP를 허용하면 범위 안
+            icmp_only = bool(c.applications) and all(a.strip().lower() in ICMP_APPS for a in c.applications)
+            if not (scope.app_default or (icmp_only and _icmp_allowed(scope))):
+                reasons.append(f"서비스 {lit} 이(가) 원 정책 범위 밖")
+            continue
+        if lit.strip().lower() == _ICMP:
+            if not _icmp_allowed(scope):
                 reasons.append(f"서비스 {lit} 이(가) 원 정책 범위 밖")
             continue
         parsed = _parse_service(lit)

@@ -155,3 +155,19 @@ def test_predefined_service_without_members_is_unknown_and_not_allowed():
 def test_any_service_token_is_not_unknown():
     s = _scope(service="any")
     assert s.unknown_tokens == [] and s.service_any
+
+
+def _icmp(app="ping"):
+    return Flow("", "", ip_to_int("10.1.1.1"), ip_to_int("20.1.1.1"), "icmp", 0, app)
+
+
+def test_icmp_scope_follows_policy_service():
+    from app.services.wide_policy.scope import SERVICE_OUT_OF_SCOPE
+    full = [(0, 2**32 - 1)]
+    assert out_of_scope_reason(_icmp(), PolicyScope(src=full, dst=full, service_any=True)) is None
+    assert out_of_scope_reason(_icmp(), PolicyScope(src=full, dst=full, services={"icmp": [(0, 65535)]})) is None
+    assert out_of_scope_reason(
+        _icmp(), PolicyScope(src=full, dst=full, services={"tcp": [(1, 65535)]})) == SERVICE_OUT_OF_SCOPE
+    ad = PolicyScope(src=full, dst=full, app_default=True, applications={"ping"})
+    assert out_of_scope_reason(_icmp(), ad) is None
+    assert out_of_scope_reason(_icmp("icmp"), ad) is not None  # 앱 범위 밖

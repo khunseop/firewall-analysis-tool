@@ -2,7 +2,7 @@
 
 from app.services.wide_policy.builder import build_candidates, group_key
 from app.services.wide_policy.export import _description, build_excel, opened_pairs, paste_rows, paste_text
-from app.services.wide_policy.grouping import OTHER_SERVICES, WELL_KNOWN_MAX, make_classifier
+from app.services.wide_policy.grouping import ICMP_APPS, OTHER_SERVICES, WELL_KNOWN_MAX, make_classifier
 from app.services.wide_policy.ipnum import literal_to_ranges, merge_ranges
 from app.services.wide_policy.ngf_batch import ngf_summary
 from app.services.wide_policy.scope import SERVICE_OUT_OF_SCOPE, out_of_scope_reason
@@ -77,9 +77,15 @@ def run_pipeline(
     """
     in_scope: list[Flow] = []
     out_of_scope: list[tuple[Flow, str]] = []
+    # ICMP 중 앱이 ping/icmp인 것은 분석정책(ICMP 묶음) 대상, 나머지 tcp/udp 외 프로토콜은 수동 확인
+    icmp: list[Flow] = []
+    other_protocol: list[Flow] = []
+    for f in dedup.other_protocol:
+        (icmp if f.protocol == "icmp" and f.application.lower() in ICMP_APPS else other_protocol).append(f)
+    flows = dedup.flows + icmp
     ftp_reason = _ftp_data_check(scope, groups, dedup.flows)
     ftp_counts = {FTP_DATA_REASON: 0, FTP_DATA_GUESS_REASON: 0}
-    for f in dedup.flows:
+    for f in flows:
         reason = out_of_scope_reason(f, scope)
         if ftp_reason and reason in (None, SERVICE_OUT_OF_SCOPE):
             ftp = ftp_reason(f)
@@ -110,12 +116,12 @@ def run_pipeline(
     result = {
         "summary": {
             "total_rows": dedup.total_rows,
-            "unique_flows": len(dedup.flows),
+            "unique_flows": len(flows),
             "in_scope": len(in_scope),
             "out_of_scope": len(out_of_scope),
             "ftp_data_excluded": ftp_counts[FTP_DATA_REASON],
             "ftp_data_guessed": ftp_counts[FTP_DATA_GUESS_REASON],
-            "other_protocol": len(dedup.other_protocol),
+            "other_protocol": len(other_protocol),
             "bad_rows": dedup.bad_rows,
             "time_min": dedup.time_min,
             "time_max": dedup.time_max,
@@ -167,5 +173,5 @@ def run_pipeline(
             ["검증: 과허용", len(vr.over)],
         ],
     }
-    xlsx = build_excel(rows, candidates, in_scope, vr.assignments, out_of_scope, dedup.other_protocol, vr, report)
+    xlsx = build_excel(rows, candidates, in_scope, vr.assignments, out_of_scope, other_protocol, vr, report)
     return result, xlsx
