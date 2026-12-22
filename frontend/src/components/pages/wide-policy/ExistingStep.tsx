@@ -23,7 +23,8 @@ export function ExistingStep({ projectId, targetId, targetName, existing, missin
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
-  const defaultQ = targetName ? `${targetName.replace(/ /g, '_')}_Analysis` : ''
+  // 백엔드 builder.sanitize_rule_name과 같은 규칙(공백 → _, 허용 문자 밖 → -)으로 분석정책 이름 앞부분을 만든다
+  const defaultQ = targetName ? `${targetName.replace(/ /g, '_').replace(/[^A-Za-z0-9_.-]/g, '-')}_Analysis` : ''
 
   useEffect(() => {
     const t = setTimeout(() => setQ(text.trim()), 300)
@@ -65,7 +66,11 @@ export function ExistingStep({ projectId, targetId, targetName, existing, missin
               {isFetching && found.length === 0 ? (
                 <p className="px-3 py-2 text-xs text-ds-on-surface-variant">찾는 중…</p>
               ) : options.length === 0 ? (
-                <p className="px-3 py-2 text-xs text-ds-on-surface-variant">더 고를 정책이 없습니다.</p>
+                <p className="px-3 py-2 text-xs text-ds-on-surface-variant">
+                  {found.length > 0
+                    ? '더 고를 정책이 없습니다.'
+                    : `장비 정책 중 '${query}'(으)로 찾은 허용 정책이 없습니다. 분석정책을 장비에 넣고 동기화했는지 확인하거나 다른 이름으로 검색하세요.`}
+                </p>
               ) : (
                 <>
                   <button
