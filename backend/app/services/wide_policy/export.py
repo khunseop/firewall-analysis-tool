@@ -73,6 +73,18 @@ def paste_text(rows: list[list[str]]) -> str:
     return "\n".join("\t".join(r) for r in [PASTE_HEADER, *rows])
 
 
+MODIFICATION_HEADER = ["정책명", "추가 출발지", "통신 건수"]
+
+
+def modification_rows(modifications: list[dict]) -> list[list]:
+    """증분 분석 수정안: 추가할 출발지 객체 하나당 한 행(정책명은 매 행에 적어 필터하기 쉽게)."""
+    return [[m["policy"], src, m["flow_count"]] for m in modifications for src in m["add_sources"]]
+
+
+def modification_text(modifications: list[dict]) -> str:
+    return "\n".join("\t".join(map(str, r)) for r in [MODIFICATION_HEADER, *modification_rows(modifications)])
+
+
 def _cell(ws, v):
     v = excel_safe(v)
     if isinstance(v, str):
@@ -224,6 +236,7 @@ def build_excel(
     other_protocol: list[Flow],
     verify: VerifyResult,
     report: dict | None = None,
+    modifications: list[dict] | None = None,
 ) -> bytes:
     wb = Workbook(write_only=True)
     if report is not None:
@@ -238,6 +251,9 @@ def build_excel(
         fills.append(_BAND_FILLS[band])
     _write_sheet(wb, "분석정책", [PASTE_HEADER[i] for i in _POLICY_COLS], policy,
                  table="AnalysisPolicies", fills=fills)
+
+    if modifications is not None:  # 증분 분석: 기존 생성정책에 출발지를 더하는 수정안
+        _write_sheet(wb, "기존정책 수정안", MODIFICATION_HEADER, modification_rows(modifications))
 
     manual = [[*_flow_cells(f), reason] for f, reason in out_of_scope]
     manual += [[*_flow_cells(f), "tcp/udp 외 프로토콜"] for f in other_protocol]

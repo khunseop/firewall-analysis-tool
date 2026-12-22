@@ -28,6 +28,8 @@ export interface WidePolicyConfig {
   mapping?: ColumnMapping
   log_period?: string
   limits?: Partial<Limits>
+  /** 증분 분석용 기존 분석정책 id(seq 순). 없으면 일반 분석 */
+  existing_policy_ids?: number[]
 }
 
 export interface WidePolicyProject {
@@ -41,6 +43,10 @@ export interface WidePolicyProject {
   policy_missing: boolean
   /** 저장된 대상 정책의 범위 요약(PUT target 응답과 같음). 정책이 없거나 사라졌으면 null */
   target: TargetScope | null
+  /** 증분 분석: 선택한 기존 분석정책(장비에 남아 있는 것만) */
+  existing: WidePolicyPolicy[]
+  /** 선택했던 기존 분석정책 중 장비에서 사라진 것이 있음 */
+  existing_missing: boolean
   /** CSV 머리줄로 추정한 열 짝짓기. CSV가 없으면 null */
   guess: ColumnMapping | null
 }
@@ -125,6 +131,18 @@ export interface WidePolicyResult {
   }
   out_of_scope_examples: [Record<string, string | number>, string][]
   paste_text: string
+  /** 증분 분석일 때만: 기존 분석정책 감안 결과 (candidates는 신규 정책만) */
+  incremental?: {
+    existing: string[]
+    /** 기존 분석정책으로 이미 허용되는 통신 수 */
+    covered: number
+    modified_flows: number
+    new_flows: number
+    /** 서비스·목적지가 같은 기존 정책에 출발지만 더하는 수정안 */
+    modifications: { policy: string; add_sources: string[]; flow_count: number; src_count: number }[]
+    /** 정책명\t추가 출발지\t통신 건수 */
+    paste_text: string
+  }
   /** NGF 장비 프로젝트에만 있음: 배치파일 요약 */
   ngf?: {
     group_count: number
@@ -155,6 +173,10 @@ export const searchWidePolicyPolicies = async (id: number, q: string): Promise<W
 
 export const setWidePolicyTarget = async (id: number, policyId: number): Promise<TargetScope> =>
   (await apiClient.put<TargetScope>(`${base(id)}/target`, { policy_id: policyId })).data
+
+/** 증분 분석용 기존 분석정책 저장(빈 배열이면 일반 분석). 바뀌면 서버가 이전 결과를 지운다 */
+export const setWidePolicyExisting = async (id: number, policyIds: number[]): Promise<WidePolicyPolicy[]> =>
+  (await apiClient.put<WidePolicyPolicy[]>(`${base(id)}/existing`, { policy_ids: policyIds })).data
 
 export const uploadWidePolicyCsv = async (id: number, file: File): Promise<CsvUploadResult> => {
   const form = new FormData()

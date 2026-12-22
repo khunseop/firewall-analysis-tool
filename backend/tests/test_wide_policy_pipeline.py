@@ -113,10 +113,11 @@ def test_task_reads_limits_from_config_and_ignores_group_options(monkeypatch):
     seen = {}
     real = wp_tasks.run_pipeline
 
-    def spy(dedup, scope, groups, limits, log_period, vendor="paloalto", service_names=None):
+    def spy(dedup, scope, groups, limits, log_period, vendor="paloalto", service_names=None, existing=None):
         seen["limits"] = limits
         seen["service_names"] = service_names
-        return real(dedup, scope, groups, limits, log_period, vendor, service_names)
+        seen["existing"] = existing
+        return real(dedup, scope, groups, limits, log_period, vendor, service_names, existing)
 
     monkeypatch.setattr(wp_tasks, "run_pipeline", spy)
     config = {**CONFIG, "limits": {"max_objects": 7, "max_split": 2},
@@ -416,3 +417,18 @@ def test_icmp_follows_service_groups_table():
     result, _ = run_pipeline(dedup, scope, no_icmp, Limits(class_c=False), "")
     assert not any(c["name"].endswith("_Icmp") for c in result["candidates"])
     assert result["summary"]["other_protocol"] == 2
+
+
+def test_task_incremental_uses_existing_policies(monkeypatch):
+    # 배선 확인용: 원 정책 자신을 기존 생성정책으로 주면 범위 안 통신이 모두 '이미 허용'
+    task, _, files = _run(monkeypatch, config={**CONFIG, "existing_policy_ids": [1]}, inspect=_state)
+    assert task.task_status == AnalysisTaskStatus.SUCCESS, task.error_message
+    result = json.loads(files[(3, "result_json")].file_data)
+    assert result["incremental"]["existing"] == ["r1"] and result["incremental"]["covered"] == 2
+    assert result["candidates"] == []
+
+
+def test_task_fails_when_existing_policy_vanished(monkeypatch):
+    task, _, _ = _run(monkeypatch, config={**CONFIG, "existing_policy_ids": [99]}, inspect=_state)
+    assert task.task_status == AnalysisTaskStatus.FAILURE
+    assert task.error_message == wp_tasks.MSG_EXISTING_GONE

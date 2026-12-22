@@ -10,12 +10,13 @@ import { queryKeys } from '@/api/queryKeys'
 import { getAnalysisProject } from '@/api/analysisProjects'
 import { getAnalysisTaskDetail } from '@/api/analysis'
 import {
-  getWidePolicyProject, getWidePolicyResult, runWidePolicy, searchWidePolicyPolicies, setWidePolicyOptions,
-  setWidePolicyTarget, uploadWidePolicyCsv, DEFAULT_LIMITS,
+  getWidePolicyProject, getWidePolicyResult, runWidePolicy, searchWidePolicyPolicies, setWidePolicyExisting,
+  setWidePolicyOptions, setWidePolicyTarget, uploadWidePolicyCsv, DEFAULT_LIMITS,
   type ColumnMapping, type Limits, type WidePolicyPolicy, type WidePolicyProject,
 } from '@/api/widePolicy'
 import { TargetStep } from './wide-policy/TargetStep'
 import { CsvStep } from './wide-policy/CsvStep'
+import { ExistingStep } from './wide-policy/ExistingStep'
 import { GroupReview, type LimitsDraft } from './wide-policy/GroupReview'
 import { ResultStep } from './wide-policy/ResultStep'
 import { ServiceGroupsDialog } from './wide-policy/ServiceGroupsDialog'
@@ -78,6 +79,7 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
 
   const [selected, setSelected] = useState<WidePolicyPolicy | null>(null)
   const [savingTarget, setSavingTarget] = useState(false)
+  const [savingExisting, setSavingExisting] = useState(false)
 
   const hideZones = (wp.vendor ?? '').toLowerCase() === 'ngf'
   // 저장된 매핑이 없으면 CSV 머리줄로 추정한 값으로 채운다
@@ -158,6 +160,25 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
     }
   }
 
+  const saveExisting = async (ids: number[]) => {
+    setSavingExisting(true)
+    try {
+      const list = await setWidePolicyExisting(projectId, ids)
+      qc.removeQueries({ queryKey: queryKeys.widePolicyResult(projectId) })  // 목록이 바뀌면 서버가 결과를 지운다
+      qc.setQueryData<WidePolicyProject>(queryKeys.widePolicyProject(projectId), (old) => old && {
+        ...old,
+        config: { ...old.config, existing_policy_ids: list.map((p) => p.id) },
+        existing: list,
+        existing_missing: false,
+      })
+      refreshProject()
+    } catch (e) {
+      notify('기존 분석정책 저장 실패', (e as Error).message, 'error')
+    } finally {
+      setSavingExisting(false)
+    }
+  }
+
   const upload = async (file: File) => {
     setUploading(true)
     try {
@@ -232,6 +253,21 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
           disabled={running}
           onSelect={selectTarget}
         />
+        {targetDone && (
+          <div className="mt-4 border-t border-ds-outline-variant/20 pt-3">
+            <h3 className="mb-1.5 text-xs font-semibold text-ds-on-surface">기존 분석정책 (증분 분석, 선택)</h3>
+            <ExistingStep
+              projectId={projectId}
+              targetId={config.policy_id}
+              targetName={scope?.rule_name}
+              existing={wp.existing ?? []}
+              missing={wp.existing_missing}
+              saving={savingExisting}
+              disabled={running}
+              onChange={saveExisting}
+            />
+          </div>
+        )}
       </StepCard>
 
       <StepCard no="2" title="로그 CSV" open={targetDone} done={csvDone && wp.has_result}>

@@ -4,7 +4,7 @@ deletion_workflow/tasks.py 패턴을 따른다: 엔드포인트가 만든 PENDIN
 이어받아 자체 세션에서 실행하고, 프로젝트별 asyncio.Lock으로 동시 실행을 막는다.
 
 프로젝트 파일 슬롯(task_id/slot):
-- 0/config: {"policy_id", "mapping", "log_period", "limits"} (예전 "group_options"는 읽지 않음)
+- 0/config: {"policy_id", "mapping", "log_period", "limits", "existing_policy_ids"(증분 분석, 선택)} (예전 "group_options"는 읽지 않음)
 - 1/input_csv: 원본 로그 CSV
 - 2/dedup_cache: gzip JSON {"csv_sha1", "mapping", "use_zones", "result"}
 - 3/result_json, 3/result_xlsx: 결과
@@ -24,6 +24,7 @@ from app.core.executors import CPU_EXECUTOR
 from app.core.time_utils import get_kst_now
 from app.crud import crud_analysis_project as pcrud
 from app.db.session import SessionLocal
+from app.models.policy import Policy
 from app.schemas.analysis import AnalysisTaskUpdate
 from app.services.wide_policy.csv_reader import dedup_flows
 from app.services.wide_policy.grouping import load_groups
@@ -36,6 +37,7 @@ logger = logging.getLogger(__name__)
 
 MSG_NO_CSV = "로그 CSV를 먼저 올려 주세요."
 MSG_NO_POLICY = "대상 정책을 먼저 선택해 주세요."
+MSG_EXISTING_GONE = "선택한 기존 분석정책이 장비에서 사라졌습니다. 기존 분석정책을 다시 선택해 주세요."
 
 _project_locks: dict[int, asyncio.Lock] = {}
 
@@ -167,6 +169,12 @@ async def _execute(db: AsyncSession, analysis_task_id: int, project_id: int) -> 
 
     _progress(project_id, 40, "원 정책 범위 확인")
     scope = await load_policy_scope(db, int(config["policy_id"]), vendor)
+    existing = []
+    for pid in config.get("existing_policy_ids") or []:
+        policy = await db.get(Policy, int(pid))
+        if policy is None or policy.device_id != project.device_id or not policy.is_active:
+            raise ValueError(MSG_EXISTING_GONE)
+        existing.append(await load_policy_scope(db, int(pid), vendor))
     groups = await load_groups(db)
     limits = Limits.from_dict(config.get("limits") or {})
     # 붙여넣기 양식에서 같은 값의 기존 서비스 객체를 재활용(NGF는 배치파일 생성 때 따로 재활용)
@@ -175,7 +183,7 @@ async def _execute(db: AsyncSession, analysis_task_id: int, project_id: int) -> 
     _progress(project_id, 60, "분석정책 생성·검증")
     result, xlsx = await loop.run_in_executor(
         CPU_EXECUTOR, run_pipeline, dedup, scope, groups, limits, config.get("log_period") or "", vendor,
-        service_names,
+        service_names, existing or None,
     )
 
     _progress(project_id, 90, "결과 저장")

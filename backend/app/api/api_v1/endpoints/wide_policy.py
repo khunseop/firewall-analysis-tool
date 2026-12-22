@@ -39,6 +39,7 @@ MAX_CSV_BYTES = 300 * 1024 * 1024
 _CHUNK = 1024 * 1024
 _HEAD_BYTES = 64 * 1024
 _POLICY_SEARCH_LIMIT = 50
+_MAX_EXISTING = 200
 _REQUIRED_COLUMNS = ("src_ip", "dst_ip", "protocol", "dst_port", "application")
 _MAPPING_KEYS = tuple(ColumnMapping.__dataclass_fields__)
 _RESULT_SLOTS = ((3, "result_json"), (3, "result_xlsx"))
@@ -52,6 +53,10 @@ MSG_RESELECT_TARGET = "대상 정책을 다시 선택해 주세요."
 
 class TargetIn(BaseModel):
     policy_id: int
+
+
+class ExistingIn(BaseModel):
+    policy_ids: List[int] = []
 
 
 class OptionsIn(BaseModel):
@@ -157,6 +162,23 @@ async def _target_info(db: AsyncSession, project, policy_id: int) -> dict:
     }
 
 
+def _policy_brief(p: Policy) -> dict:
+    return {"id": p.id, "rule_name": p.rule_name, "seq": p.seq, "source": p.source,
+            "destination": p.destination, "service": p.service, "application": p.application}
+
+
+async def _existing_info(db: AsyncSession, project, ids) -> tuple[list[dict], bool]:
+    """저장된 기존 분석정책 요약(seq 순)과, 사라진 정책이 있는지."""
+    out, missing = [], False
+    for pid in ids or []:
+        p = await db.get(Policy, int(pid))
+        if p is None or p.device_id != project.device_id or not p.is_active:
+            missing = True
+            continue
+        out.append(_policy_brief(p))
+    return out, missing
+
+
 def _groups_response(groups: list[dict], is_default: bool) -> dict:
     return {"groups": groups, "is_default": is_default}
 
@@ -180,6 +202,7 @@ async def get_project_detail(project_id: int, db: AsyncSession = Depends(get_db)
     policy_id = config.get("policy_id")
     policy_missing = bool(policy_id) and not await _target_policy_alive(db, project, policy_id)
     target = await _target_info(db, project, policy_id) if policy_id and not policy_missing else None
+    existing, existing_missing = await _existing_info(db, project, config.get("existing_policy_ids"))
     return {
         "config": config,
         "csv": csv_info,
@@ -190,6 +213,8 @@ async def get_project_detail(project_id: int, db: AsyncSession = Depends(get_db)
         "device_name": device.name if device else None,
         "policy_missing": policy_missing,
         "target": target,
+        "existing": existing,
+        "existing_missing": existing_missing,
         "guess": guess_mapping(header) if header is not None else None,
     }
 
@@ -207,11 +232,7 @@ async def search_policies(project_id: int, q: str = "", db: AsyncSession = Depen
         stmt = stmt.where(func.lower(Policy.rule_name).contains(q.strip().lower(), autoescape=True))
     stmt = stmt.order_by(Policy.seq, Policy.id).limit(_POLICY_SEARCH_LIMIT)
     rows = (await db.execute(stmt)).scalars().all()
-    return [
-        {"id": p.id, "rule_name": p.rule_name, "seq": p.seq, "source": p.source,
-         "destination": p.destination, "service": p.service, "application": p.application}
-        for p in rows
-    ]
+    return [_policy_brief(p) for p in rows]
 
 
 @router.put("/projects/{project_id}/target")
@@ -233,6 +254,41 @@ async def set_target(project_id: int, body: TargetIn, db: AsyncSession = Depends
     await _save_config(db, project_id, config)
     await db.commit()
     return target
+
+
+@router.put("/projects/{project_id}/existing")
+async def set_existing(project_id: int, body: ExistingIn, db: AsyncSession = Depends(get_db)):
+    """증분 분석용 기존 분석정책(이전 분석으로 만들어 장비에 반영한 정책들) 저장. 비우면 일반 분석.
+
+    목록이 바뀌면 이전 결과를 지운다. 대상(광대역) 정책 자신은 고를 수 없다.
+    """
+    project = await _get_project(db, project_id)
+    await _ensure_not_running(db, project_id)
+    ids = list(dict.fromkeys(body.policy_ids))
+    if len(ids) > _MAX_EXISTING:
+        raise HTTPException(status_code=422, detail=f"기존 분석정책은 {_MAX_EXISTING}개까지 고를 수 있습니다.")
+    config = await _load_config(db, project_id)
+    if config.get("policy_id") in ids:
+        raise HTTPException(status_code=422, detail="대상 정책은 기존 분석정책으로 고를 수 없습니다.")
+    policies = []
+    for pid in ids:
+        p = await db.get(Policy, pid)
+        if p is None or p.device_id != project.device_id or not p.is_active:
+            raise HTTPException(status_code=404, detail="이 장비의 정책이 아닙니다.")
+        if not _is_allow(p):
+            raise HTTPException(status_code=422, detail=MSG_ALLOW_ONLY)
+        policies.append(p)
+    policies.sort(key=lambda p: (p.seq if p.seq is not None else 1 << 62, p.id))
+    ids = [p.id for p in policies]
+    if (config.get("existing_policy_ids") or []) != ids:
+        await _clear_results(db, project)
+    if ids:
+        config["existing_policy_ids"] = ids
+    else:
+        config.pop("existing_policy_ids", None)
+    await _save_config(db, project_id, config)
+    await db.commit()
+    return [_policy_brief(p) for p in policies]
 
 
 @router.post("/projects/{project_id}/csv")

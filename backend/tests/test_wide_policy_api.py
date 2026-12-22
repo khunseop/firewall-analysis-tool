@@ -368,7 +368,8 @@ def test_detail_empty_project():
     body = _run(lambda db: ep.get_project_detail(1, db))
     assert body == {"config": {}, "csv": None, "header": None, "has_result": False,
                     "running_task_id": None, "vendor": "paloalto", "device_name": "FW1",
-                    "policy_missing": False, "target": None, "guess": None}
+                    "policy_missing": False, "target": None, "existing": [], "existing_missing": False,
+                    "guess": None}
 
 
 def test_detail_with_csv_result_and_running_task():
@@ -702,3 +703,50 @@ def test_inputs_cannot_change_while_running(action, status):
     exc, before, after, csv_name = _run(scenario)
     assert exc.status_code == 409 and exc.detail == MSG_RUNNING
     assert after == before and csv_name == "log.csv"
+
+
+# ── 증분 분석: 기존 분석정책 ─────────────────────────────
+
+def test_existing_saves_sorted_by_seq_and_clears_results():
+    async def scenario(db):
+        await ep.set_target(1, ep.TargetIn(policy_id=1), db)
+        await _put_file(db, 3, "result_json", b"{}")
+        body = await ep.set_existing(1, ep.ExistingIn(policy_ids=[2]), db)
+        return body, await _config(db), await _slots(db), await ep.get_project_detail(1, db)
+
+    body, config, slots, detail = _run(scenario)
+    assert [p["id"] for p in body] == [2]
+    assert config["existing_policy_ids"] == [2]
+    assert (3, "result_json") not in slots
+    assert [p["rule_name"] for p in detail["existing"]] == ["wide-app"] and detail["existing_missing"] is False
+
+
+def test_existing_empty_removes_key():
+    async def scenario(db):
+        await ep.set_existing(1, ep.ExistingIn(policy_ids=[2]), db)
+        await ep.set_existing(1, ep.ExistingIn(policy_ids=[]), db)
+        return await _config(db)
+
+    assert "existing_policy_ids" not in _run(scenario)
+
+
+def test_existing_rejects_target_other_device_and_inactive():
+    async def target_itself(db):
+        await ep.set_target(1, ep.TargetIn(policy_id=1), db)
+        await ep.set_existing(1, ep.ExistingIn(policy_ids=[1]), db)
+
+    assert _run(_http_error(target_itself)).status_code == 422
+    for pid in (3, 4, 999):
+        exc = _run(_http_error(lambda db: ep.set_existing(1, ep.ExistingIn(policy_ids=[pid]), db)))
+        assert exc.status_code == 404
+
+
+def test_detail_reports_existing_missing():
+    async def scenario(db):
+        await ep.set_existing(1, ep.ExistingIn(policy_ids=[2]), db)
+        (await db.get(Policy, 2)).is_active = False
+        await db.commit()
+        return await ep.get_project_detail(1, db)
+
+    detail = _run(scenario)
+    assert detail["existing"] == [] and detail["existing_missing"] is True

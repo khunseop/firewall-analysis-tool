@@ -1,7 +1,10 @@
 """와이드 정책 분석 전체 실행: 범위 판정 → 후보 생성 → 검증 → 내보내기."""
 
 from app.services.wide_policy.builder import build_candidates, group_key
-from app.services.wide_policy.export import _description, build_excel, opened_pairs, paste_rows, paste_text
+from app.services.wide_policy.export import (
+    _description, build_excel, modification_text, opened_pairs, paste_rows, paste_text,
+)
+from app.services.wide_policy.incremental import avoid_names, plan_increment
 from app.services.wide_policy.grouping import OTHER_SERVICES, WELL_KNOWN_MAX, icmp_groups, make_classifier
 from app.services.wide_policy.ipnum import literal_to_ranges, merge_ranges
 from app.services.wide_policy.ngf_batch import ngf_summary
@@ -70,8 +73,12 @@ def run_pipeline(
     log_period: str,
     vendor: str = "paloalto",
     service_names: dict[tuple[str, int, int], str] | None = None,
+    existing: list[PolicyScope] | None = None,
 ) -> tuple[dict, bytes]:
     """화면용 결과 JSON과 엑셀 bytes를 돌려준다.
+
+    existing(이전 분석으로 만들어 장비에 반영한 정책들)이 있으면 증분 분석: 이미 허용되는 통신은 빼고,
+    서비스·목적지가 같은 기존 정책에는 출발지 추가 수정안을, 나머지로만 신규 정책을 만든다.
 
     service_names((프로토콜, 시작, 끝) → 장비 서비스 객체 이름)가 있으면 붙여넣기 양식에서 기존 객체를 재활용한다.
     """
@@ -101,8 +108,12 @@ def run_pipeline(
     if not log_period and dedup.time_min:
         log_period = f"{dedup.time_min[:10]}~{(dedup.time_max or dedup.time_min)[:10]}"
 
-    candidates = build_candidates(in_scope, scope, groups, limits, vendor)
-    vr = verify(candidates, in_scope, scope)
+    inc = plan_increment(in_scope, scope, existing, limits) if existing else None
+    new_flows = inc.rest if inc else in_scope
+    candidates = build_candidates(new_flows, scope, groups, limits, vendor)
+    if existing:
+        avoid_names(candidates, {s.rule_name for s in existing})
+    vr = verify(candidates, new_flows, scope)
     rows = paste_rows(candidates, scope, log_period, service_names)
     base_src, base_dst = _hosts(scope.src), _hosts(scope.dst)
     base_pairs = base_src * base_dst
@@ -154,6 +165,15 @@ def run_pipeline(
         ],
         "paste_text": paste_text(rows),
     }
+    if inc is not None:
+        result["incremental"] = {
+            "existing": [s.rule_name for s in existing],
+            "covered": len(inc.covered),
+            "modified_flows": sum(m["flow_count"] for m in inc.modifications),
+            "new_flows": len(inc.rest),
+            "modifications": inc.modifications,
+            "paste_text": modification_text(inc.modifications),
+        }
     if (vendor or "").lower() == "ngf":
         result["ngf"] = ngf_summary(result["candidates"])
 
@@ -170,9 +190,13 @@ def run_pipeline(
             ["범위 밖·제외", sm["out_of_scope"]],
             ["  그중 FTP 데이터(제외/추정)", f"{sm['ftp_data_excluded']} / {sm['ftp_data_guessed']}"],
             ["tcp/udp 외", sm["other_protocol"]],
+            *([["증분: 기존 생성정책으로 이미 허용", len(inc.covered)],
+               ["증분: 기존 정책 수정(출발지 추가)", f"{len(inc.modifications)}개 정책 / 통신 {result['incremental']['modified_flows']}"],
+               ["증분: 신규 정책 대상 통신", len(inc.rest)]] if inc is not None else []),
             ["검증: 누락", len(vr.missing)],
             ["검증: 과허용", len(vr.over)],
         ],
     }
-    xlsx = build_excel(rows, candidates, out_of_scope, other_protocol, vr, report)
+    xlsx = build_excel(rows, candidates, out_of_scope, other_protocol, vr, report,
+                       modifications=inc.modifications if inc is not None else None)
     return result, xlsx
