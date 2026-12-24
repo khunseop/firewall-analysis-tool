@@ -21,7 +21,6 @@ const SettingsPage = lazy(() => import('@/components/pages/SettingsPage').then((
 const NotificationsPage = lazy(() => import('@/components/pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })))
 const PolicyDiffPage = lazy(() => import('@/components/pages/PolicyDiffPage').then((m) => ({ default: m.PolicyDiffPage })))
 const NatPage = lazy(() => import('@/components/pages/NatPage').then((m) => ({ default: m.NatPage })))
-const RequestCheckPage = lazy(() => import('@/components/pages/RequestCheckPage').then((m) => ({ default: m.RequestCheckPage })))
 const DeletionWorkflowPage = lazy(() => import('@/components/pages/DeletionWorkflowPage').then((m) => ({ default: m.DeletionWorkflowPage })))
 const ProjectListPage = lazy(() => import('@/components/pages/ProjectListPage'))
 const DeletionWorkflowDetailPage = lazy(() => import('@/components/pages/DeletionWorkflowDetailPage'))
@@ -72,7 +71,6 @@ export default function App() {
                 <Route path="analysis" element={<AnalysisListPage />} />
                 <Route path="analysis/:taskId" element={<AnalysisDetailPage />} />
                 <Route path="policy-diff" element={<PolicyDiffPage />} />
-                <Route path="request-check" element={<RequestCheckPage />} />
                 <Route path="schedules" element={<SchedulesPage />} />
                 <Route path="settings" element={<SettingsPage />} />
                 <Route path="notifications" element={<NotificationsPage />} />
