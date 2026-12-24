@@ -7,14 +7,14 @@ import { Download, Trash2, RotateCcw, AlertTriangle, CheckCircle2, Loader2 } fro
 import type { ColDef, RowStyle, RowClassParams } from '@ag-grid-community/core'
 import { AgGridWrapper } from '@/components/shared/AgGridWrapper'
 import { Button } from '@/components/ui/button'
-import { BackLink } from '@/components/shared/PageHeader'
+import { BackLink, PageHeader } from '@/components/shared/PageHeader'
 import { getAnalysisTaskDetail, getAnalysisTaskResultOrNull, deleteAnalysisTask } from '@/api/analysis'
 import { getDevice } from '@/api/devices'
 import { exportStyledToExcel } from '@/api/firewall'
 import type { StyledExcelPayload } from '@/api/firewall'
 import { saveBlob } from '@/api/client'
 import { ImpactMovePreviewDialog } from '@/components/pages/ImpactMovePreviewDialog'
-import { formatRelativeTime, formatDate } from '@/lib/utils'
+import { formatDate } from '@/lib/utils'
 import { queryKeys } from '@/api/queryKeys'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
 import { getQuickModule } from './analysis-modules'
@@ -62,47 +62,6 @@ function buildExcelPayload(
   })
 
   return { filename, columns, rows: excelRows }
-}
-
-function ResultSummary({
-  summary, basis, completedAt, onExport, exporting, onDownloadScript,
-}: {
-  summary: string
-  basis: string | null
-  completedAt: string | null; onExport: () => void; exporting: boolean; onDownloadScript?: () => void
-}) {
-  return (
-    <div className="card rounded-xl px-5 py-3 flex items-center justify-between gap-4">
-      <div>
-        <p className="text-13 font-semibold text-ds-on-surface">{summary}</p>
-        <p className="text-11 text-ds-on-surface-variant mt-0.5">
-          {basis ? `기준: ${basis}` : ''}{basis && completedAt ? ' · ' : ''}{completedAt ? `분석 완료: ${formatRelativeTime(completedAt)}` : ''}
-        </p>
-      </div>
-      <div className="flex items-center gap-2 shrink-0">
-        {onDownloadScript && (
-          <button
-            onClick={onDownloadScript}
-            className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-ds-on-surface-variant bg-ds-surface-container-low rounded-lg border border-ds-outline-variant/10 hover:text-ds-on-surface transition-colors"
-          >
-            <Download className="w-3 h-3" aria-hidden="true" />
-            이동 스크립트(PaloAlto)
-          </button>
-        )}
-        <button
-          onClick={onExport}
-          disabled={exporting}
-          aria-busy={exporting}
-          className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-ds-on-surface-variant bg-ds-surface-container-low rounded-lg border border-ds-outline-variant/10 hover:text-ds-on-surface transition-colors"
-        >
-          {exporting
-            ? <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
-            : <Download className="w-3 h-3" aria-hidden="true" />}
-          {exporting ? '내보내는 중…' : 'Excel'}
-        </button>
-      </div>
-    </div>
-  )
 }
 
 function StatePanel({ tone, icon, title, children, action, role }: {
@@ -249,44 +208,48 @@ export function AnalysisDetailPage() {
     if (ok) deleteMutation.mutate()
   }
 
+  const exportExcel = () => {
+    const stamp = (task.completed_at ?? task.created_at).slice(0, 10)
+    const payload = buildExcelPayload(visibleRows, columnDefs, rowStyleFn ?? (() => undefined), `분석결과_${typeLabel}_${device?.name ?? task.device_id}_${stamp}`)
+    exportAction.run(() => exportStyledToExcel(payload)).catch((e: Error) => toast.error(e.message))
+  }
+
   const showResultBody = task.task_status === 'success' && resultQuery.data
   const finished = task.task_status === 'success' || task.task_status === 'failure'
 
   return (
     <div className="flex flex-col gap-6">
       {ConfirmDialogElement}
-      <div className="flex items-start justify-between gap-3 shrink-0">
-        <div className="min-w-0">
-          <BackLink to="/analysis" label="분석" />
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight text-ds-on-surface">{typeLabel}</h1>
-            <p className="text-xs text-ds-on-surface-variant mt-0.5 font-mono">{deviceLabel}</p>
-            <p className="text-11 text-ds-on-surface-variant mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums">
-              <AnalysisStatus meta={statusMeta} />
-              <span>실행 {formatDate(task.created_at)}</span>
-              {duration && <span>소요 {duration}</span>}
-              {task.requested_by_username && <span>실행자 {task.requested_by_username}</span>}
-              <span>{paramsText === '기준 없음' ? paramsText : `기준 ${paramsText}`}</span>
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {finished && module && (
-            <Button variant="subtle" onClick={rerun}>
-              <RotateCcw className="!w-3 !h-3" />같은 설정으로 다시 실행
+      <PageHeader
+        back={{ to: '/analysis', label: '분석' }}
+        title={typeLabel}
+        description={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums">
+            <AnalysisStatus meta={statusMeta} />
+            <span className="font-mono">{deviceLabel}</span>
+            <span>실행 {formatDate(task.created_at)}</span>
+            {duration && <span>소요 {duration}</span>}
+            {task.requested_by_username && <span>실행자 {task.requested_by_username}</span>}
+            {basis && <span>{basis.startsWith('기준') ? basis : `기준 ${basis}`}</span>}
+          </span>
+        }
+        actions={
+          <>
+            {finished && module && (
+              <Button variant="subtle" onClick={rerun}>
+                <RotateCcw />같은 설정으로 다시 실행
+              </Button>
+            )}
+            <Button
+              variant="ghost" onClick={handleDelete} disabled={running}
+              title={running ? '진행 중에는 삭제할 수 없습니다' : undefined}
+              className="text-ds-on-surface-variant hover:text-ds-error hover:bg-ds-error/10"
+            >
+              <Trash2 />삭제
             </Button>
-          )}
-          <button
-            onClick={handleDelete}
-            disabled={running}
-            title={running ? '진행 중에는 삭제할 수 없습니다' : undefined}
-            className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-ds-on-surface-variant hover:text-ds-error hover:bg-ds-error/10 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-            삭제
-          </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {running && (
         <StatePanel tone="running" role="status" icon={<Loader2 className="w-4 h-4 animate-spin" />} title={`${statusMeta.label}${duration ? ` · 경과 ${duration}` : ''}`}>
@@ -304,8 +267,7 @@ export function AnalysisDetailPage() {
 
       {task.task_status === 'success' && task.result_count === 0 && (
         <StatePanel tone="ok" role="status" icon={<CheckCircle2 className="w-4 h-4" />} title={result.text}>
-          {basis ? `${basis} 기준으로 ` : ''}분석이 정상적으로 끝났고 탐지된 항목이 없습니다.
-          {' '}(실행 {formatDate(task.completed_at ?? task.created_at)})
+          분석이 정상적으로 끝났고 탐지된 항목이 없습니다.
         </StatePanel>
       )}
 
@@ -332,38 +294,37 @@ export function AnalysisDetailPage() {
 
       {showResultBody && (
         <>
-          <ResultSummary
-            summary={module?.summary(results) ?? `${results.length}건`}
-            basis={basis}
-            completedAt={resultQuery.data?.created_at ?? null}
-            onExport={() => {
-              const stamp = (task.completed_at ?? task.created_at).slice(0, 10)
-              const payload = buildExcelPayload(visibleRows, columnDefs, rowStyleFn ?? (() => undefined), `분석결과_${typeLabel}_${device?.name ?? task.device_id}_${stamp}`)
-              exportAction.run(() => exportStyledToExcel(payload)).catch((e: Error) => toast.error(e.message))
-            }}
-            exporting={exportAction.busy}
-            onDownloadScript={
-              downloadScript
-                ? () => saveBlob(new Blob([downloadScript.content], { type: 'text/plain' }), downloadScript.filename)
-                : undefined
-            }
-          />
           {module?.ResultPanel && (
             <module.ResultPanel results={results} device={device} onFilteredChange={setFilteredRows} />
           )}
           <div className="card rounded-xl">
-            <div className="flex items-center justify-between px-5 py-3">
-              <span className="text-13 font-semibold text-ds-on-surface">분석 결과 상세</span>
-              <span className="text-11 text-ds-on-surface-variant tabular-nums">
-                {filteredRows ? `${visibleRows.length.toLocaleString()} / ${results.length.toLocaleString()}건 (후보만)` : `${results.length.toLocaleString()}건`}
-              </span>
+            <div className="flex items-center justify-between gap-4 px-5 py-3">
+              <div className="min-w-0">
+                <p className="text-13 font-semibold text-ds-on-surface">{module?.summary(results) ?? `${results.length.toLocaleString()}건`}</p>
+                {filteredRows && (
+                  <p className="text-xs text-ds-on-surface-variant mt-0.5 tabular-nums">
+                    후보만 표시 중 · {visibleRows.length.toLocaleString()} / {results.length.toLocaleString()}건 (Excel도 이 행만)
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {downloadScript && (
+                  <Button variant="subtle" size="sm" onClick={() => saveBlob(new Blob([downloadScript.content], { type: 'text/plain' }), downloadScript.filename)}>
+                    <Download />이동 스크립트(PaloAlto)
+                  </Button>
+                )}
+                <Button variant="subtle" size="sm" onClick={exportExcel} disabled={exportAction.busy} aria-busy={exportAction.busy}>
+                  {exportAction.busy ? <Loader2 className="animate-spin" /> : <Download />}
+                  {exportAction.busy ? '내보내는 중…' : 'Excel'}
+                </Button>
+              </div>
             </div>
             <AgGridWrapper
               columnDefs={columnDefs}
               rowData={visibleRows}
               getRowId={resultRowId}
               getRowStyle={rowStyleFn}
-              height="calc(100vh - 380px)"
+              height="calc(100vh - 290px)"
               noRowsText={filteredRows ? '조건에 맞는 후보가 없습니다.' : '이 분석의 결과 행이 없습니다.'}
             />
           </div>
