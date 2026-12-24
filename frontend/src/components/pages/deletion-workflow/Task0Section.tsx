@@ -4,6 +4,7 @@ import { Database, Play, Download, Upload, CheckCircle2, Loader2 } from 'lucide-
 import { runProjectExtract, runProjectTask, uploadExternalFile, downloadTaskFile } from '@/api/deletionWorkflow'
 import { getProjectPipelineTaskResult, waitForPipelineTask, type ProjectFileState } from '@/api/analysisProjects'
 import { triggerDownload, hasOutput, getExternalFile } from './taskMeta'
+import { Button } from '@/components/ui/button'
 
 export function Task0Section({
   projectId, files, hasPeerIp, autoRunCurrentTaskId, onRefresh, onBeforeExtract,
@@ -102,26 +103,23 @@ export function Task0Section({
         </div>
         <div className="flex items-center gap-2 shrink-0 ml-3">
           {task0done && (
-            <button
+            <Button
+              size="sm"
+              variant="subtle"
               onClick={async () => {
                 try {
                   const { blob, filename } = await downloadTaskFile(projectId, 0, 'output_0')
                   triggerDownload(blob, filename)
                 } catch (e: unknown) { toast.error((e as Error).message) }
               }}
-              className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-lg border border-ds-outline-variant/50 hover:bg-black/5"
             >
-              <Download className="w-3 h-3" /> 다운로드
-            </button>
+              <Download /> 다운로드
+            </Button>
           )}
-          <button
-            onClick={handleExtract}
-            disabled={extracting || isAutoExtracting}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-ds-tertiary text-white hover:bg-ds-tertiary/90 disabled:opacity-50"
-          >
-            {(extracting || isAutoExtracting) ? <Loader2 className="w-4 h-4 animate-spin" /> : <Database className="w-4 h-4" />}
-            {(extracting || isAutoExtracting) ? '추출 중...' : task0done ? '재추출' : '추출 실행'}
-          </button>
+          <Button size="sm" variant={task0done ? 'subtle' : 'default'} onClick={handleExtract} disabled={extracting || isAutoExtracting}>
+            {(extracting || isAutoExtracting) ? <Loader2 className="animate-spin" /> : <Database />}
+            {(extracting || isAutoExtracting) ? '추출 중…' : task0done ? '재추출' : '추출 실행'}
+          </Button>
         </div>
       </div>
 
@@ -148,15 +146,17 @@ export function Task0Section({
                 <p className="text-11 text-status-ok mt-0.5 ml-5">✓ {task1file?.filename}</p>
               )}
             </div>
-            <button
+            <Button
+              size="sm"
+              variant="subtle"
               onClick={handleMerge}
               disabled={merging || !haSecFile}
-              title={!haSecFile ? 'HA Secondary 파일을 먼저 업로드하세요' : ''}
-              className="flex items-center gap-1 ml-3 px-2.5 py-1 text-xs rounded-lg bg-ds-tertiary/10 text-ds-tertiary hover:bg-ds-tertiary/20 disabled:opacity-40 shrink-0"
+              title={!haSecFile ? 'HA Secondary 파일을 먼저 업로드하세요' : undefined}
+              className="ml-3 shrink-0"
             >
-              {merging ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
-              {merging ? '병합 중...' : '병합'}
-            </button>
+              {merging ? <Loader2 className="animate-spin" /> : <Play />}
+              {merging ? '병합 중…' : '병합'}
+            </Button>
           </div>
           <div className="ml-5 flex items-center gap-2 text-xs">
             <span className="text-ds-on-surface-variant">HA Secondary 히트카운트 Excel:</span>
@@ -167,14 +167,10 @@ export function Task0Section({
             ) : (
               <span className="text-ds-on-surface-muted">(선택)</span>
             )}
-            <button
-              onClick={() => fileRef.current?.click()}
-              disabled={uploading}
-              className="flex items-center gap-1 px-2 py-0.5 rounded border border-ds-outline-variant/50 hover:bg-black/5 disabled:opacity-50"
-            >
-              {uploading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
+            <Button size="sm" variant="subtle" onClick={() => fileRef.current?.click()} disabled={uploading}>
+              {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
               {haSecFile ? '교체' : '업로드'}
-            </button>
+            </Button>
             <input ref={fileRef} type="file" className="hidden"
               onChange={(e) => e.target.files?.[0] && handleHaFile(e.target.files[0])} />
           </div>

@@ -6,6 +6,7 @@ import { getProjectPipelineTaskResult, waitForPipelineTask, type ProjectFileStat
 import { triggerDownload, getOutputFiles, getExternalFile, formatElapsed, getDownstreamTaskIds, missingRequirements, isSkipped, ALL_TASK_META, type TaskMeta } from './taskMeta'
 import { ExternalFileUpload } from './ExternalFileUpload'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
+import { Button } from '@/components/ui/button'
 
 function downstreamWarning(taskId: number): string | null {
   const downstreamIds = getDownstreamTaskIds(taskId)
@@ -209,17 +210,17 @@ export function TaskCard({
             </p>
           )}
         </div>
-        <button
+        <Button
+          size="sm"
+          variant={isNext && missing.length === 0 ? 'default' : 'subtle'}
           onClick={handleRun}
           disabled={running || isAutoRunning || missing.length > 0}
           title={missing.length > 0 ? `먼저 필요: ${missing.join(', ')}` : undefined}
-          className={`flex items-center gap-1 ml-3 px-3 py-1 text-xs rounded-lg disabled:opacity-50 disabled:cursor-not-allowed shrink-0 ${
-            isNext && missing.length === 0 ? 'bg-ds-tertiary text-white hover:bg-ds-tertiary/90' : 'bg-ds-tertiary/10 text-ds-tertiary hover:bg-ds-tertiary/20'
-          }`}
+          className="ml-3 shrink-0"
         >
-          {running || isAutoRunning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
-          {running || isAutoRunning ? '실행 중...' : done ? '재실행' : '실행'}
-        </button>
+          {running || isAutoRunning ? <Loader2 className="animate-spin" /> : <Play />}
+          {running || isAutoRunning ? '실행 중…' : done ? '재실행' : '실행'}
+        </Button>
       </div>
 
       {task.externalInputs && task.externalInputs.length > 0 && (
@@ -263,24 +264,20 @@ export function TaskCard({
         <div className="ml-6 flex flex-wrap gap-2">
           {outputs.map((f) => (
             <div key={f.slot} className="flex items-center gap-1">
-              <button
-                onClick={() => handleDownload(f.slot, f.filename)}
-                className="flex items-center gap-1 px-2 py-1 text-xs rounded border border-status-ok-line bg-white text-status-ok hover:bg-status-ok-bg"
-              >
-                <Download className="w-3 h-3" /> {f.filename}
-              </button>
+              <Button size="sm" variant="subtle" onClick={() => handleDownload(f.slot, f.filename)} title="다운로드">
+                <Download /> {f.filename}
+              </Button>
               {/* 출력 파일 교체 버튼 */}
-              <button
+              <Button
+                size="icon-sm"
+                variant="ghost"
                 onClick={() => replaceRefs.current[f.slot]?.click()}
                 disabled={replacingSlot === f.slot}
                 title="수정된 파일로 교체"
-                className="p-1 rounded border border-ds-outline-variant/30 hover:bg-black/5 disabled:opacity-50 text-ds-on-surface-variant hover:text-ds-on-surface"
+                aria-label={`${f.filename} 교체`}
               >
-                {replacingSlot === f.slot
-                  ? <Loader2 className="w-3 h-3 animate-spin" />
-                  : <RefreshCw className="w-3 h-3" />
-                }
-              </button>
+                {replacingSlot === f.slot ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+              </Button>
               <input
                 ref={(el) => { replaceRefs.current[f.slot] = el }}
                 type="file"

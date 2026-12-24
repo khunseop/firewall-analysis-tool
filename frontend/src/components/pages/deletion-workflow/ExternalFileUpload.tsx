@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { Upload, CheckCircle2, Loader2, Info } from 'lucide-react'
 import { uploadExternalFile } from '@/api/deletionWorkflow'
 import type { ProjectFileState } from '@/api/analysisProjects'
+import { Button } from '@/components/ui/button'
 
 export function ExternalFileUpload({
   projectId, taskId, slot, label, required, hint, existingFile, onUploaded,
@@ -38,15 +39,10 @@ export function ExternalFileUpload({
       ) : (
         <span className="text-ds-on-surface-muted">미업로드</span>
       )}
-      <button
-        onClick={() => fileRef.current?.click()}
-        disabled={uploading}
-        title={hint}
-        className="flex items-center gap-1 px-2 py-0.5 rounded border border-ds-outline-variant/50 hover:bg-black/5 disabled:opacity-50"
-      >
-        {uploading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
+      <Button size="sm" variant="subtle" onClick={() => fileRef.current?.click()} disabled={uploading} title={hint}>
+        {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
         {existingFile ? '교체' : '업로드'}
-      </button>
+      </Button>
       <input ref={fileRef} type="file" className="hidden"
         onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])} />
       {hint && !existingFile && (

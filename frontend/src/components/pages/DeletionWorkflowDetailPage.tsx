@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { AlertCircle, Loader2, Zap, RotateCcw, Square, CalendarDays, Pencil, X, Check, PackageCheck, RefreshCcw, Pause, AlertTriangle } from 'lucide-react'
+import { AlertCircle, Loader2, Zap, RotateCcw, Square, CalendarDays, Pencil, X, Check, PackageCheck, Pause, AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react'
 import { runProjectExtract, resetAllProjectFiles, clearProjectOutputs, completeProject, startProjectAutoRun, stopProjectAutoRun } from '@/api/deletionWorkflow'
 import { getAnalysisProject, updateAnalysisProject, getProjectPipelineTaskResult, waitForPipelineTask, type AnalysisProjectDetail, type ProjectFileState } from '@/api/analysisProjects'
 import { getDevice, syncAll, getSyncStatus } from '@/api/devices'
@@ -10,7 +10,14 @@ import { queryKeys } from '@/api/queryKeys'
 import { PHASE1_TASKS, PHASE2_TASKS, PHASE3_TASKS, EXECUTION_ORDER, ALL_TASK_META, triggerDownload, hasOutput, isSkipped, getExternalFile, getDownstreamTaskIds } from './deletion-workflow/taskMeta'
 import { TaskCard } from './deletion-workflow/TaskCard'
 import { Task0Section } from './deletion-workflow/Task0Section'
-import { BackLink } from '@/components/shared/PageHeader'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
+import { formatDate } from '@/lib/utils'
+import type { TaskMeta } from './deletion-workflow/taskMeta'
+import { AnalysisStatus } from './analysis/StatusBadge'
+import { statusMetaOf } from './analysis/analysisModel'
 
 export default function DeletionWorkflowDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -27,8 +34,8 @@ export default function DeletionWorkflowDetailPage() {
     Record<number, { startedAt: number; completedAt?: number }>
   >({})
 
-  // 초기화 확인 모달
-  const [resetConfirm, setResetConfirm] = useState(false)
+  // 초기화 확인
+  const { confirm, ConfirmDialogElement } = useConfirm()
   const [resetting, setResetting] = useState(false)
 
   // 완료 처리
@@ -40,6 +47,7 @@ export default function DeletionWorkflowDetailPage() {
     refDate: string
     onSyncAndProceed: () => Promise<void>
     onSkip: () => Promise<void>
+    onCancel: () => void
   } | null>(null)
   const [syncing, setSyncing] = useState(false)
 
@@ -171,6 +179,11 @@ export default function DeletionWorkflowDetailPage() {
           setSyncConfirm(null)
           resolve('skip')
         },
+        // 취소도 resolve해야 자동실행이 '실행 중'으로 멈춰 있지 않는다
+        onCancel: () => {
+          setSyncConfirm(null)
+          resolve('cancel')
+        },
       })
     })
 
@@ -294,6 +307,13 @@ export default function DeletionWorkflowDetailPage() {
   // ── 전체 초기화 ──────────────────────────────────────────────────────────
 
   const handleReset = async () => {
+    const ok = await confirm({
+      title: '출력 초기화',
+      description: '이 프로젝트의 모든 파일을 삭제합니다. 단계 출력과 직접 올린 파일(GSAMS, MIS CSV 등)이 모두 포함되며 되돌릴 수 없습니다.',
+      confirmLabel: '초기화',
+      variant: 'destructive',
+    })
+    if (!ok) return
     setResetting(true)
     try {
       const res = await resetAllProjectFiles(projectId)
@@ -303,7 +323,6 @@ export default function DeletionWorkflowDetailPage() {
       toast.error((e as Error).message)
     } finally {
       setResetting(false)
-      setResetConfirm(false)
     }
   }
 
@@ -368,26 +387,31 @@ export default function DeletionWorkflowDetailPage() {
   const canComplete = project.status !== 'completed' &&
     (hasOutput(files, 14) || hasOutput(files, 18))
 
+  const phases: { phase: 1 | 2 | 3; title: string; tasks: TaskMeta[]; done: number }[] = [
+    { phase: 1, title: 'Phase 1 — 신청정보 처리', tasks: PHASE1_TASKS, done: phase1Done },
+    { phase: 2, title: 'Phase 2 — 정책 분류·공지', tasks: PHASE2_TASKS, done: phase2Done },
+    { phase: 3, title: 'Phase 3 — 자동연장예외 요청', tasks: PHASE3_TASKS, done: phase3Done },
+  ]
+  const taskName = (id: number | null) => ALL_TASK_META.find((t) => t.id === id)?.name ?? `Task ${id}`
+
   return (
     <div className="flex flex-col gap-5">
-      {/* 헤더 */}
-      <div className="flex items-start gap-4 shrink-0">
-        <div className="flex-1 min-w-0">
-          <BackLink to="/analysis" label="분석" />
-          <h1 className="text-xl font-semibold tracking-tight text-ds-on-surface truncate">
-            {project.device_name} / {project.name}
-          </h1>
-          <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-            <p className="text-xs text-ds-on-surface-variant">
-              {project.device_ip} · {project.device_vendor} · 생성 {new Date(project.created_at).toLocaleDateString('ko-KR')}
-            </p>
-            <span className="text-ds-on-surface-variant/30 text-xs">·</span>
+      {ConfirmDialogElement}
+      <PageHeader
+        title={project.name}
+        back={{ to: '/analysis', label: '분석' }}
+        description={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums">
+            <AnalysisStatus meta={statusMetaOf(project.status, 'project', project.has_running_task)} />
+            <span>삭제 워크플로우</span>
+            <span className="font-mono">{project.device_name} ({project.device_ip})</span>
             {editingRefDate ? (
               <span className="flex items-center gap-1">
-                <CalendarDays className="w-3 h-3 text-amber-600 shrink-0" />
+                <CalendarDays className="w-3.5 h-3.5 text-status-warn shrink-0" aria-hidden="true" />
                 <input
                   type="date"
                   autoFocus
+                  aria-label="기준일"
                   value={refDateInput}
                   onChange={(e) => setRefDateInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -400,139 +424,117 @@ export default function DeletionWorkflowDetailPage() {
                   onClick={handleRefDateSave}
                   disabled={refDateMutation.isPending}
                   title="저장"
+                  aria-label="기준일 저장"
                   className="p-0.5 rounded hover:bg-emerald-100 text-status-ok disabled:opacity-50"
                 >
-                  {refDateMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                  {refDateMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                 </button>
                 <button
                   onClick={() => setEditingRefDate(false)}
                   title="취소"
-                  className="p-0.5 rounded hover:bg-gray-100 text-ds-on-surface-variant"
+                  aria-label="기준일 편집 취소"
+                  className="p-0.5 rounded hover:bg-ds-surface-container text-ds-on-surface-variant"
                 >
-                  <X className="w-3 h-3" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
-                {refDateInput && (
+                {project.reference_date && (
                   <button
                     onClick={() => { setRefDateInput(''); refDateMutation.mutate(null) }}
-                    className="text-10 text-ds-on-surface-muted hover:text-ds-error underline"
+                    className="text-11 text-ds-on-surface-muted hover:text-ds-error underline"
                   >
-                    해제
+                    당일로
                   </button>
                 )}
               </span>
             ) : (
               <button
                 onClick={handleRefDateEdit}
-                className="flex items-center gap-1 text-xs group"
+                className="flex items-center gap-1 group hover:text-ds-on-surface"
                 title="기준일 수정"
               >
-                <CalendarDays className="w-3 h-3 text-amber-600 shrink-0" />
+                <CalendarDays className="w-3.5 h-3.5 text-status-warn shrink-0" aria-hidden="true" />
                 {project.reference_date
-                  ? <span className="text-status-warn font-medium">기준일: {project.reference_date}</span>
-                  : <span className="text-ds-on-surface-muted">기준일: 당일</span>
-                }
-                <Pencil className="w-2.5 h-2.5 text-ds-on-surface-muted opacity-0 group-hover:opacity-100 transition-opacity" />
+                  ? <span className="text-status-warn font-medium">기준일 {project.reference_date}</span>
+                  : <span>기준일 당일</span>}
+                <Pencil className="w-3 h-3 text-ds-on-surface-muted opacity-0 group-hover:opacity-100 transition-opacity" aria-hidden="true" />
               </button>
             )}
-          </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {/* 완료됨 배지 or 완료 버튼 */}
-          {project.status === 'completed' ? (
-            <span className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg bg-status-ok-bg text-status-ok border border-status-ok-line">
-              <PackageCheck className="w-3 h-3" /> 완료됨
-            </span>
-          ) : canComplete && (
-            <button
-              onClick={handleComplete}
-              disabled={completing}
-              className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors"
-            >
-              {completing ? <Loader2 className="w-3 h-3 animate-spin" /> : <PackageCheck className="w-3 h-3" />}
-              완료
-            </button>
-          )}
-          {/* 자동실행 / 중지 */}
-          {autoRunning ? (
-            <button
-              onClick={stopAutoRun}
-              disabled={!!serverAutoRun?.stopping}
-              title={serverAutoRun?.active && serverAutoRun.started_by ? `${serverAutoRun.started_by}님이 시작한 자동실행 (서버에서 진행)` : undefined}
-              className="disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg bg-status-warn-bg text-status-warn border border-status-warn-line hover:bg-amber-100 transition-colors"
-            >
-              <Square className="w-3 h-3" /> {serverAutoRun?.stopping ? '중지 중…' : '중지'}
-            </button>
-          ) : (
-            <button
-              onClick={() => startAutoRunFrom()}
-              disabled={!!remoteRun}
-              title={remoteRun ? '다른 단계가 실행 중입니다. 끝난 뒤에 실행하세요.' : undefined}
-              className="disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg bg-ds-tertiary text-white hover:bg-ds-tertiary/90 transition-colors"
-            >
-              <Zap className="w-3 h-3" /> 자동실행
-            </button>
-          )}
-          {/* 초기화 */}
-          <button
-            onClick={() => setResetConfirm(true)}
-            className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg border border-ds-outline-variant/40 text-ds-on-surface-variant hover:bg-ds-surface-container transition-colors"
-          >
-            <RotateCcw className="w-3 h-3" /> 초기화
-          </button>
-        </div>
-      </div>
+            {project.last_worked_at && (
+              <span>마지막 작업 {formatDate(project.last_worked_at)}{project.last_worker ? ` · ${project.last_worker}` : ''}</span>
+            )}
+            {project.memo && <span>{project.memo}</span>}
+          </span>
+        }
+        actions={
+          <>
+            {canComplete && (
+              <Button variant="subtle" onClick={handleComplete} disabled={completing} title="결과파일을 받고 프로젝트를 완료로 표시합니다">
+                {completing ? <Loader2 className="animate-spin" /> : <PackageCheck />} 완료 처리
+              </Button>
+            )}
+            {autoRunning ? (
+              <Button
+                variant="subtle"
+                onClick={stopAutoRun}
+                disabled={!!serverAutoRun?.stopping}
+                title={serverAutoRun?.active && serverAutoRun.started_by ? `${serverAutoRun.started_by}님이 시작한 자동실행 (서버에서 진행)` : undefined}
+              >
+                <Square /> {serverAutoRun?.stopping ? '중지 중…' : '자동실행 중지'}
+              </Button>
+            ) : (
+              <Button
+                onClick={() => startAutoRunFrom()}
+                disabled={!!remoteRun}
+                title={remoteRun ? '다른 단계가 실행 중입니다. 끝난 뒤에 실행하세요.' : '남은 단계를 순서대로 실행합니다'}
+              >
+                <Zap /> 자동실행
+              </Button>
+            )}
+            <Button variant="ghost" onClick={handleReset} disabled={resetting} className="hover:text-ds-error">
+              {resetting ? <Loader2 className="animate-spin" /> : <RotateCcw />} 초기화
+            </Button>
+          </>
+        }
+      />
 
-      {/* 진행률 바 */}
-      <div className="shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="flex-1 h-1.5 bg-ds-outline-variant/20 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-          <span className="text-11 font-medium text-ds-on-surface-variant whitespace-nowrap">
-            {totalDone} / {totalTasks} 완료
-          </span>
-          <span className="text-11 text-ds-on-surface-muted whitespace-nowrap">
-            Phase1 {phase1Done}/{PHASE1_TASKS.length}
-            {phase1Done === PHASE1_TASKS.length && <span className="text-emerald-500 ml-1">✓</span>}
-            &nbsp;·&nbsp;
-            Phase2 {phase2Done}/{PHASE2_TASKS.length}
-            {phase2Done === PHASE2_TASKS.length && <span className="text-emerald-500 ml-1">✓</span>}
-            &nbsp;·&nbsp;
-            Phase3 {phase3Done}/{PHASE3_TASKS.length}
-            {phase3Done === PHASE3_TASKS.length && <span className="text-emerald-500 ml-1">✓</span>}
-          </span>
-          {autoRunning && autoRunCurrentTaskId !== null && (
-            <span className="text-11 text-ds-tertiary flex items-center gap-1 whitespace-nowrap">
-              <Loader2 className="w-3 h-3 animate-spin" />
-              {ALL_TASK_META.find((t) => t.id === autoRunCurrentTaskId)?.name ?? `Task ${autoRunCurrentTaskId}`} 실행 중
-            </span>
-          )}
-          {remoteRun && (
-            <span className="text-11 text-ds-tertiary flex items-center gap-1 whitespace-nowrap">
-              <Loader2 className="w-3 h-3 animate-spin" />
-              {remoteRun.requested_by_username ? `${remoteRun.requested_by_username}님이 ` : ''}
-              {ALL_TASK_META.find((t) => t.id === remoteRun.pipeline_task_id)?.name ?? `Task ${remoteRun.pipeline_task_id}`} 실행 중
-            </span>
-          )}
-          {!autoRunning && !remoteRun && autoRunBlockedMeta && (
-            <span className="text-11 text-status-warn whitespace-nowrap flex items-center gap-1">
-              <Pause className="w-3 h-3" aria-hidden="true" />{autoRunBlockedMeta.name} — 파일 업로드 필요
-            </span>
-          )}
-          {!autoRunning && !remoteRun && serverAutoRun?.error && (
-            <span className="text-11 text-status-danger truncate max-w-md flex items-center gap-1" title={serverAutoRun.error}>
-              <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />자동실행 중단 — {ALL_TASK_META.find((t) => t.id === serverAutoRun.failed_task_id)?.name ?? '실행'} 실패: {serverAutoRun.error}
-            </span>
-          )}
+      {/* 진행률 */}
+      <div className="shrink-0 flex items-center gap-3">
+        <div className="flex-1 h-1.5 bg-ds-outline-variant/20 rounded-full overflow-hidden">
+          <div
+            className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+            style={{ width: `${progressPct}%` }}
+          />
         </div>
+        <span className="text-11 font-medium text-ds-on-surface-variant whitespace-nowrap tabular-nums">
+          {totalDone} / {totalTasks} 완료
+        </span>
+        {autoRunning && autoRunCurrentTaskId !== null && (
+          <span className="text-11 text-ds-tertiary flex items-center gap-1 whitespace-nowrap">
+            <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+            {taskName(autoRunCurrentTaskId)} 실행 중
+          </span>
+        )}
+        {remoteRun && (
+          <span className="text-11 text-ds-tertiary flex items-center gap-1 whitespace-nowrap">
+            <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+            {remoteRun.requested_by_username ? `${remoteRun.requested_by_username}님이 ` : ''}
+            {taskName(remoteRun.pipeline_task_id)} 실행 중
+          </span>
+        )}
+        {!autoRunning && !remoteRun && autoRunBlockedMeta && (
+          <span className="text-11 text-status-warn whitespace-nowrap flex items-center gap-1">
+            <Pause className="w-3 h-3" aria-hidden="true" />{autoRunBlockedMeta.name} — 파일 업로드 필요
+          </span>
+        )}
+        {!autoRunning && !remoteRun && serverAutoRun?.error && (
+          <span className="text-11 text-status-danger truncate max-w-md flex items-center gap-1" title={serverAutoRun.error}>
+            <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />자동실행 중단 — {serverAutoRun.failed_task_id != null ? taskName(serverAutoRun.failed_task_id) : '실행'} 실패: {serverAutoRun.error}
+          </span>
+        )}
       </div>
 
       {/* 본문 */}
       <div className="space-y-6">
-
         <Task0Section
           projectId={projectId}
           files={files}
@@ -546,14 +548,11 @@ export default function DeletionWorkflowDetailPage() {
           }}
         />
 
-        <section>
-          <h2 className="text-xs font-semibold text-ds-on-surface-variant mb-3">
-            Phase 1 — 신청정보 처리
-          </h2>
-          <div className="space-y-3">
-            {PHASE1_TASKS.map((t) => (
+        {phases.map((p) => (
+          <PhaseSection key={p.phase} title={p.title} total={p.tasks.length} done={p.done}>
+            {p.tasks.map((t) => (
               <TaskCard
-                key={t.id} task={t} phase={1} isNext={t.id === nextTaskId}
+                key={t.id} task={t} phase={p.phase} isNext={t.id === nextTaskId}
                 projectId={projectId} files={files}
                 autoRunCurrentTaskId={shownCurrentTaskId}
                 timing={shownTimings[t.id]}
@@ -563,126 +562,54 @@ export default function DeletionWorkflowDetailPage() {
                 onOutputSaved={applyTaskOutputs}
               />
             ))}
-          </div>
-        </section>
-
-        <section>
-          <h2 className="text-xs font-semibold text-ds-on-surface-variant mb-3">
-            Phase 2 — 정책 분류·공지
-          </h2>
-          <div className="space-y-3">
-            {PHASE2_TASKS.map((t) => (
-              <TaskCard
-                key={t.id} task={t} phase={2} isNext={t.id === nextTaskId}
-                projectId={projectId} files={files}
-                autoRunCurrentTaskId={shownCurrentTaskId}
-                timing={shownTimings[t.id]}
-                onRefresh={refresh}
-                onOutputReplaced={handleOutputReplaced}
-                onWillRerun={handleWillRerun}
-                onOutputSaved={applyTaskOutputs}
-              />
-            ))}
-          </div>
-        </section>
-
-        <section>
-          <h2 className="text-xs font-semibold text-ds-on-surface-variant mb-3">
-            Phase 3 — 자동연장예외 요청
-          </h2>
-          <div className="space-y-3">
-            {PHASE3_TASKS.map((t) => (
-              <TaskCard
-                key={t.id} task={t} phase={3} isNext={t.id === nextTaskId}
-                projectId={projectId} files={files}
-                autoRunCurrentTaskId={shownCurrentTaskId}
-                timing={shownTimings[t.id]}
-                onRefresh={refresh}
-                onOutputReplaced={handleOutputReplaced}
-                onWillRerun={handleWillRerun}
-                onOutputSaved={applyTaskOutputs}
-              />
-            ))}
-          </div>
-        </section>
-
+          </PhaseSection>
+        ))}
       </div>
 
-      {/* 동기화 확인 모달 */}
-      {syncConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="bg-white rounded-2xl shadow-xl p-6 w-96 space-y-4">
-            <div className="flex items-center gap-2 text-status-warn">
-              <RefreshCcw className="w-5 h-5" />
-              <span className="font-semibold">동기화 확인</span>
-            </div>
-            <div className="text-sm text-ds-on-surface space-y-1.5">
-              <p>
-                기준일 <span className="font-semibold text-status-warn">{syncConfirm.refDate}</span>과 마지막 동기화 날짜가 다릅니다.
-              </p>
-              <p className="text-ds-on-surface-variant text-xs">
-                마지막 동기화: {syncConfirm.lastSyncDate ?? '없음'}
-              </p>
-              <p className="mt-2">정책 동기화를 진행하시겠습니까?</p>
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                onClick={() => { setSyncConfirm(null) }}
-                className="h-8 px-3 text-13 text-ds-on-surface-variant hover:text-ds-on-surface"
-              >
-                취소
-              </button>
-              <button
-                onClick={syncConfirm.onSkip}
-                className="h-8 px-3 text-13 rounded-lg border border-ds-outline-variant/50 hover:bg-ds-surface-container text-ds-on-surface"
-              >
-                그냥 진행
-              </button>
-              <button
-                onClick={syncConfirm.onSyncAndProceed}
-                disabled={syncing}
-                className="flex items-center gap-1.5 h-8 px-3 text-13 font-medium rounded-lg bg-ds-tertiary text-white hover:bg-ds-tertiary/90 disabled:opacity-50"
-              >
-                {syncing && <Loader2 className="w-4 h-4 animate-spin" />}
-                <RefreshCcw className="w-4 h-4" />
-                동기화 후 진행
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 초기화 확인 모달 */}
-      {resetConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="bg-white rounded-2xl shadow-xl p-6 w-80 space-y-4">
-            <div className="flex items-center gap-2 text-ds-error">
-              <RotateCcw className="w-5 h-5" />
-              <span className="font-semibold">출력 초기화</span>
-            </div>
-            <p className="text-sm text-ds-on-surface">
-              모든 파일을 삭제합니다.<br />
-              <span className="text-ds-on-surface-variant">태스크 출력 및 외부 업로드 파일(GSAMS, MIS CSV 등) 모두 포함됩니다.</span>
-            </p>
-            <div className="flex items-center justify-end gap-2">
-              <button
-                onClick={() => setResetConfirm(false)}
-                className="h-8 px-3 text-13 text-ds-on-surface-variant hover:text-ds-on-surface"
-              >
-                취소
-              </button>
-              <button
-                onClick={handleReset}
-                disabled={resetting}
-                className="flex items-center gap-1.5 h-8 px-3 text-13 font-medium rounded-lg bg-ds-error text-white hover:bg-ds-error/90 disabled:opacity-50"
-              >
-                {resetting && <Loader2 className="w-4 h-4 animate-spin" />}
-                초기화
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* 동기화 확인 */}
+      <Dialog open={!!syncConfirm} onOpenChange={(open) => { if (!open) syncConfirm?.onCancel() }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>정책을 먼저 동기화할까요?</DialogTitle>
+            <DialogDescription className="text-13">
+              기준일 <span className="font-semibold text-status-warn">{syncConfirm?.refDate}</span>과 마지막 동기화 날짜
+              ({syncConfirm?.lastSyncDate ?? '없음'})가 다릅니다. 동기화하면 기준일의 정책으로 추출합니다.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="ghost" onClick={() => syncConfirm?.onCancel()}>취소</Button>
+            <Button variant="subtle" onClick={() => syncConfirm?.onSkip()}>그냥 진행</Button>
+            <Button onClick={() => syncConfirm?.onSyncAndProceed()} disabled={syncing}>
+              {syncing && <Loader2 className="animate-spin" />} 동기화 후 진행
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
+  )
+}
+
+/** Phase 묶음 — 모든 단계가 끝나면 한 줄로 접고, 펼치기로 다시 볼 수 있다. */
+function PhaseSection({ title, total, done, children }: {
+  title: string; total: number; done: number; children: React.ReactNode
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const allDone = done === total
+  const collapsed = allDone && !expanded
+  return (
+    <section>
+      <div className="flex items-center gap-2 mb-3">
+        <h2 className="text-xs font-semibold text-ds-on-surface-variant">{title}</h2>
+        <span className={`text-11 tabular-nums ${allDone ? 'text-status-ok' : 'text-ds-on-surface-muted'}`}>
+          {allDone ? `모두 완료 · ${total}단계` : `${done} / ${total}`}
+        </span>
+        {allDone && (
+          <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setExpanded((v) => !v)} aria-expanded={!collapsed}>
+            {collapsed ? <><ChevronDown /> 펼치기</> : <><ChevronUp /> 접기</>}
+          </Button>
+        )}
+      </div>
+      <div className={collapsed ? 'hidden' : 'space-y-3'}>{children}</div>
+    </section>
   )
 }
