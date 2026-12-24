@@ -37,7 +37,7 @@ const CATEGORY_TARGET: Record<string, { to: string; label: string }> = {
   device:            { to: '/devices', label: '장비 화면' },
   schedule:          { to: '/schedules', label: '스케줄 화면' },
   analysis:          { to: '/analysis', label: '분석 화면' },
-  deletion_workflow: { to: '/analysis/projects/deletion_workflow', label: '삭제 워크플로우' },
+  deletion_workflow: { to: '/analysis?type=deletion_workflow', label: '삭제 워크플로우' },
   user:              { to: '/settings?tab=accounts', label: '계정 관리' },
   auth:              { to: '/settings?tab=accounts', label: '계정 관리' },
 }

@@ -54,13 +54,15 @@ export interface QuickAnalysisModule {
   ) => { filename: string; content: string } | null
 }
 
-/** 프로젝트 생성 → 여러 단계 순차 실행(위저드) → 완료의 프로젝트형 분석 모듈. */
+/** 프로젝트 생성 → 여러 단계 순차 실행(위저드) → 완료의 프로젝트형 분석 모듈. 실행 다이얼로그에서 이름·장비를 받아 만든 뒤 상세 화면으로 간다. */
 export interface ProjectAnalysisModule {
   kind: 'project'
   type: string  // module_type 값 (analysis_projects.module_type과 일치)
   label: string
   icon: LucideIcon
   description: string
+  /** 만료·미사용 판단 기준일을 받는 모듈인지(만들 때 입력, 이력 '기준' 칸에 표시). */
+  usesReferenceDate?: boolean
 }
 
 export type AnalysisModule = QuickAnalysisModule | ProjectAnalysisModule

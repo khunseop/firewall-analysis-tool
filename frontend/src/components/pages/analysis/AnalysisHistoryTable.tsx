@@ -4,6 +4,7 @@ import type { AnalysisTaskListItem } from '@/api/analysis'
 import type { AnalysisProject } from '@/api/analysisProjects'
 import { formatDate } from '@/lib/utils'
 import { AnalysisStatus } from './StatusBadge'
+import { PROJECT_MODULES } from '../analysis-modules'
 import { describeTaskParams, describeTaskResult, formatDuration, isActiveTask } from './analysisModel'
 import type { HistoryRow } from './useAnalysisHistory'
 
@@ -20,14 +21,22 @@ function shortDateTime(iso: string): string {
 // 줄 동작은 마우스를 올리거나 키보드로 줄 안에 들어왔을 때만 보인다(터치 화면에서는 항상)
 const ROW_ACTIONS = 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity'
 
+/** 프로젝트 '기준' 칸 — 기준일을 쓰는 모듈만(미설정이면 작업 당일 기준). */
+function projectBasis(p: AnalysisProject) {
+  if (!PROJECT_MODULES.find((m) => m.type === p.module_type)?.usesReferenceDate) {
+    return <span aria-label="기준 없음">—</span>
+  }
+  return p.reference_date ? `기준일 ${p.reference_date}` : '기준일 당일'
+}
+
 const RESULT_TONE = {
   running: 'text-ds-tertiary', failure: 'text-ds-error', zero: 'text-status-ok font-semibold',
   count: 'text-ds-on-surface font-semibold', unknown: 'text-ds-on-surface-variant',
 } as const
 
 /**
- * 분석 이력 표 — 분석 실행과 프로젝트를 한 목록에 두되, 종류 칸과 결과 칸으로 둘을 구분한다.
- * 결과 칸은 "진행 중 / 실패 / 정상 완료 0건 / N건"을 서로 다른 문구로 보여준다.
+ * 분석 이력 표 — 분석 실행과 프로젝트(여러 단계로 진행하는 분석)를 구분 없이 한 목록에 둔다.
+ * 결과 칸은 "진행 중 / 실패 / 정상 완료 0건 / N건"을 서로 다른 문구로, 프로젝트는 마지막 작업 시각을 보여준다.
  */
 export function AnalysisHistoryTable({
   rows, onRerun, onDelete,
@@ -70,10 +79,10 @@ export function AnalysisHistoryTable({
                 <Link to={row.href} onClick={(e) => e.stopPropagation()} className="text-13 font-semibold text-ds-tertiary hover:underline">
                   {row.typeLabel}
                 </Link>
-                {row.kind === 'project' && (
+                {project && (
                   <div className="text-11 text-ds-on-surface-variant mt-0.5">
-                    <span className="inline-flex px-1.5 rounded bg-ds-surface-container font-semibold mr-1">프로젝트</span>
                     {row.title}
+                    {project.memo && <div className="truncate max-w-xs" title={project.memo}>{project.memo}</div>}
                   </div>
                 )}
               </td>
@@ -83,18 +92,20 @@ export function AnalysisHistoryTable({
               </td>
               <td className="py-2.5 px-3 text-xs text-ds-on-surface-variant">
                 {quick ? (basis === '기준 없음' ? <span title="이 분석은 기준 설정이 없습니다" aria-label="기준 없음">—</span> : basis)
-                  : (project?.reference_date ? `기준일 ${project.reference_date}` : '기준일 없음')}
+                  : projectBasis(project!)}
               </td>
               <td className="py-2.5 px-3 text-xs">
                 {result
                   ? <span className={`${RESULT_TONE[result.kind]} break-words`}>{result.text}</span>
-                  : <span className="text-ds-on-surface-variant">단계별로 진행하는 프로젝트</span>}
+                  : <span className="text-ds-on-surface-variant">
+                      {project?.last_worked_at ? <span title={formatDate(project.last_worked_at)}>마지막 작업 {shortDateTime(project.last_worked_at)}</span> : '아직 실행 안 함'}
+                    </span>}
               </td>
               <td className="py-2.5 px-3 text-xs text-ds-on-surface-variant tabular-nums">
                 <div title={formatDate(row.timestamp)}>{shortDateTime(row.timestamp)}</div>
                 {duration && <div className="text-11">소요 {duration}</div>}
               </td>
-              <td className="py-2.5 px-3 text-xs text-ds-on-surface-variant">{quick?.requested_by_username ?? '—'}</td>
+              <td className="py-2.5 px-3 text-xs text-ds-on-surface-variant">{quick ? (quick.requested_by_username ?? '—') : (project?.last_worker ?? project?.started_by ?? '—')}</td>
               <td className="py-2.5 px-3">
                 <div className={`flex items-center justify-end gap-0.5 ${ROW_ACTIONS}`}>
                   {quick && !busy && (

@@ -22,7 +22,6 @@ const NotificationsPage = lazy(() => import('@/components/pages/NotificationsPag
 const PolicyDiffPage = lazy(() => import('@/components/pages/PolicyDiffPage').then((m) => ({ default: m.PolicyDiffPage })))
 const NatPage = lazy(() => import('@/components/pages/NatPage').then((m) => ({ default: m.NatPage })))
 const DeletionWorkflowPage = lazy(() => import('@/components/pages/DeletionWorkflowPage').then((m) => ({ default: m.DeletionWorkflowPage })))
-const ProjectListPage = lazy(() => import('@/components/pages/ProjectListPage'))
 const DeletionWorkflowDetailPage = lazy(() => import('@/components/pages/DeletionWorkflowDetailPage'))
 const WidePolicyDetailPage = lazy(() => import('@/components/pages/WidePolicyDetailPage'))
 const DocsPage = lazy(() => import('@/components/pages/docs/DocsPage').then((m) => ({ default: m.DocsPage })))
@@ -40,6 +39,12 @@ const queryClient = new QueryClient({
 function DeletionWorkflowRedirect() {
   const { id } = useParams<{ id: string }>()
   return <Navigate to={`/analysis/projects/deletion_workflow/${id}`} replace />
+}
+
+/** 예전 프로젝트 목록 주소 — 분석 이력에 합쳐졌으므로 그 종류로 거른 이력으로 보낸다 */
+function ProjectListRedirect() {
+  const { moduleType } = useParams<{ moduleType: string }>()
+  return <Navigate to={`/analysis?type=${moduleType ?? ''}`} replace />
 }
 
 function PageFallback() {
@@ -74,14 +79,14 @@ export default function App() {
                 <Route path="schedules" element={<SchedulesPage />} />
                 <Route path="settings" element={<SettingsPage />} />
                 <Route path="notifications" element={<NotificationsPage />} />
-                <Route path="analysis/projects/:moduleType" element={<ProjectListPage />} />
+                <Route path="analysis/projects/:moduleType" element={<ProjectListRedirect />} />
                 <Route path="analysis/projects/deletion_workflow/:id" element={<DeletionWorkflowDetailPage />} />
                 <Route path="analysis/projects/wide_policy_replacement/:id" element={<WidePolicyDetailPage />} />
                 <Route path="docs" element={<DocsPage />} />
                 <Route path="docs/:slug" element={<DocsPage />} />
                 <Route path="guide/deletion-workflow" element={<DeletionWorkflowGuidePage />} />
                 <Route path="deletion-workflow/legacy" element={<DeletionWorkflowPage />} />
-                <Route path="deletion-workflow" element={<Navigate to="/analysis/projects/deletion_workflow" replace />} />
+                <Route path="deletion-workflow" element={<Navigate to="/analysis?type=deletion_workflow" replace />} />
                 <Route path="deletion-workflow/:id" element={<DeletionWorkflowRedirect />} />
               </Route>
             </Route>

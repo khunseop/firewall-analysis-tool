@@ -44,6 +44,9 @@ function toRow(item: AnalysisTaskListItem | AnalysisProject, kind: 'quick' | 'pr
   }
 }
 
+const listAllProjects = async () => (await Promise.all(PROJECT_MODULES.map((m) => listAnalysisProjects(m.type)))).flat()
+const projectsPoll = (q: { state: { data?: AnalysisProject[] } }) => (q.state.data?.some((p) => p.has_running_task) ? POLL_MS : false)
+
 const byNewest = (a: HistoryRow, b: HistoryRow) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
 
 export interface HistoryFilters { search: string; typeFilter: string; statusFilter: StatusGroup | 'all'; periodDays: number | null }
@@ -67,13 +70,10 @@ export function useAnalysisHistory({ search, typeFilter, statusFilter, periodDay
 
   const projects = useQuery({
     queryKey: queryKeys.analysisProjects(isProjectType ? typeFilter : 'all'),
-    queryFn: async () => {
-      if (isProjectType) return listAnalysisProjects(typeFilter)
-      return (await Promise.all(PROJECT_MODULES.map((m) => listAnalysisProjects(m.type)))).flat()
-    },
+    queryFn: () => (isProjectType ? listAnalysisProjects(typeFilter) : listAllProjects()),
     enabled: typeFilter === 'all' || isProjectType,
     staleTime: 5_000,
-    refetchInterval: (q) => (q.state.data?.some((p) => p.has_running_task) ? POLL_MS : false),
+    refetchInterval: projectsPoll,
   })
 
   // 프로젝트 목록 API는 검색을 지원하지 않아 장비명 검색은 여기서 적용한다(분석 실행은 서버에서 이미 필터링됨).
@@ -108,12 +108,25 @@ export function useAnalysisHistory({ search, typeFilter, statusFilter, periodDay
   }
 }
 
-/** 필터와 무관한 최근 이력 — 실행 다이얼로그에서 이미 분석이 도는 장비를 막는 데 쓴다. 필터가 없으면 이력 표와 같은 쿼리를 공유한다. */
-export function useRecentTasks() {
-  return useQuery({
+/**
+ * 분석이 돌고 있는 장비 — 실행 다이얼로그에서 그 장비를 막는 데 쓴다(백엔드가 장비당 하나만 허용해 409로 거절함).
+ * 프로젝트 단계도 분석 작업이라 함께 센다. 필터와 무관하게 조회하며, 필터가 없으면 이력 표와 같은 쿼리를 공유한다.
+ */
+export function useBusyDeviceIds(): Set<number> {
+  const recent = useQuery({
     queryKey: queryKeys.analysisTasksList('', 'all', 'all', 1),
     queryFn: () => listAnalysisTasks({ page: 1, pageSize: HISTORY_FETCH_SIZE }),
     staleTime: 5_000,
     refetchInterval: (q) => (q.state.data?.items.some(isActiveTask) ? POLL_MS : false),
   })
+  const projects = useQuery({
+    queryKey: queryKeys.analysisProjects('all'),
+    queryFn: listAllProjects,
+    staleTime: 5_000,
+    refetchInterval: projectsPoll,
+  })
+  return useMemo(() => new Set([
+    ...(recent.data?.items ?? []).filter((t) => t.task_status === 'pending' || t.task_status === 'in_progress').map((t) => t.device_id),
+    ...(projects.data ?? []).filter((p) => p.has_running_task).map((p) => p.device_id),
+  ]), [recent.data, projects.data])
 }

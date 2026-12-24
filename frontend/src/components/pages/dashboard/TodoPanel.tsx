@@ -84,7 +84,7 @@ export function TodoPanel() {
                 </Link>
               ))}
               {openProjects.length > ROW_LIMIT && (
-                <Link to="/analysis/projects/deletion_workflow" className="px-2 py-1 text-11 font-semibold text-ds-tertiary rounded-md hover:bg-ds-tertiary/10">
+                <Link to="/analysis?type=deletion_workflow" className="px-2 py-1 text-11 font-semibold text-ds-tertiary rounded-md hover:bg-ds-tertiary/10">
                   {openProjects.length}개 모두 보기
                 </Link>
               )}

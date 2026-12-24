@@ -21,7 +21,6 @@ import { GroupReview, type LimitsDraft } from './wide-policy/GroupReview'
 import { ResultStep } from './wide-policy/ResultStep'
 import { ServiceGroupsDialog } from './wide-policy/ServiceGroupsDialog'
 
-const MODULE_PATH = '/analysis/projects/wide_policy_replacement'
 const RUNNING = new Set(['pending', 'in_progress'])
 
 const EMPTY_MAPPING: ColumnMapping = {
@@ -344,7 +343,7 @@ export default function WidePolicyDetailPage() {
       <PageHeader
         title={project?.name ?? '광대역 정책 대체'}
         description={project ? `${project.device_name} (${project.device_ip})` : undefined}
-        back={{ to: MODULE_PATH, label: '광대역 정책 대체' }}
+        back={{ to: '/analysis', label: '분석' }}
         actions={
           <Button variant="outline" onClick={() => setGroupsOpen(true)}>
             <Layers /> 묶음표 편집

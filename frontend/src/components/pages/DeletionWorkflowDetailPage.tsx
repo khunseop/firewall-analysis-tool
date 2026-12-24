@@ -373,7 +373,7 @@ export default function DeletionWorkflowDetailPage() {
       {/* 헤더 */}
       <div className="flex items-start gap-4 shrink-0">
         <div className="flex-1 min-w-0">
-          <BackLink to="/analysis/projects/deletion_workflow" label="삭제 워크플로우" />
+          <BackLink to="/analysis" label="분석" />
           <h1 className="text-xl font-semibold tracking-tight text-ds-on-surface truncate">
             {project.device_name} / {project.name}
           </h1>

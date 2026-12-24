@@ -1,25 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Play, FolderPlus, Search, ChevronLeft, ChevronRight, AlertTriangle } from 'lucide-react'
+import { Play, Search, ChevronLeft, ChevronRight, AlertTriangle } from 'lucide-react'
 import { Select as ShadSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { ActionMenu } from '@/components/shared/ActionMenu'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
 import { deleteAnalysisTask, type AnalysisTaskListItem } from '@/api/analysis'
 import { deleteAnalysisProject, type AnalysisProject } from '@/api/analysisProjects'
 import { queryKeys } from '@/api/queryKeys'
 import { formatDate } from '@/lib/utils'
-import { QUICK_MODULES, PROJECT_MODULES, getQuickModule } from './analysis-modules'
+import { ANALYSIS_MODULES, getModule, getQuickModule } from './analysis-modules'
 import { AnalysisHistoryTable } from './analysis/AnalysisHistoryTable'
 import { RunningTasksStrip } from './analysis/RunningTasksStrip'
 import { StartAnalysisDialog, type StartAnalysisInitial } from './analysis/StartAnalysisDialog'
-import { CreateProjectDialog } from './analysis/CreateProjectDialog'
 import { describeTaskResult, STATUS_GROUP_LABEL, type StatusGroup } from './analysis/analysisModel'
-import { HISTORY_FETCH_SIZE, useAnalysisHistory, useRecentTasks, type HistoryRow } from './analysis/useAnalysisHistory'
+import { HISTORY_FETCH_SIZE, useAnalysisHistory, useBusyDeviceIds, type HistoryRow } from './analysis/useAnalysisHistory'
 
 const PAGE_SIZE = 20
 
@@ -39,10 +37,17 @@ export function AnalysisListPage() {
   const { confirm, ConfirmDialogElement } = useConfirm()
   const [startOpen, setStartOpen] = useState(false)
   const [startInitial, setStartInitial] = useState<StartAnalysisInitial | null>(null)
-  const [projectModuleType, setProjectModuleType] = useState<string | null>(null)
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
-  const [typeFilter, setTypeFilter] = useState('all')
+  // 종류 필터는 URL(?type=)과 맞춘다 — 예전 프로젝트 목록 주소·알림 링크가 특정 종류만 보이게 들어온다
+  const [searchParams, setSearchParams] = useSearchParams()
+  const typeParam = searchParams.get('type')
+  const typeFilter = typeParam && getModule(typeParam) ? typeParam : 'all'
+  const setTypeFilter = (v: string) => setSearchParams((prev) => {
+    const next = new URLSearchParams(prev)
+    if (v === 'all') next.delete('type'); else next.set('type', v)
+    return next
+  }, { replace: true })
   const [statusFilter, setStatusFilter] = useState<StatusGroup | 'all'>('all')
   const [periodFilter, setPeriodFilter] = useState('all')
   const [page, setPage] = useState(1)
@@ -54,7 +59,7 @@ export function AnalysisListPage() {
     if (state?.rerun) openStart(state.rerun)
     else if (state?.openCreateWithDeviceId) openStart({ deviceId: state.openCreateWithDeviceId })
     else return
-    navigate(location.pathname, { replace: true })
+    navigate({ pathname: location.pathname, search: location.search }, { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state])
 
@@ -66,14 +71,9 @@ export function AnalysisListPage() {
   useEffect(() => { setPage(1) }, [search, typeFilter, statusFilter, periodFilter])
 
   const history = useAnalysisHistory({ search, typeFilter, statusFilter, periodDays: periodFilter === 'all' ? null : Number(periodFilter) })
-  const recent = useRecentTasks()
+  const busyDeviceIds = useBusyDeviceIds()
 
   const runningRows = useMemo(() => history.rows.filter((r) => r.status.group === 'running'), [history.rows])
-  // 같은 장비에 이미 분석이 돌고 있으면 새 요청이 조용히 버려지므로, 실행 다이얼로그에서 그 장비를 막는다.
-  const busyDeviceIds = useMemo(
-    () => new Set((recent.data?.items ?? []).filter((t) => t.task_status === 'pending' || t.task_status === 'in_progress').map((t) => t.device_id)),
-    [recent.data],
-  )
 
   const totalPages = Math.max(1, Math.ceil(history.rows.length / PAGE_SIZE))
   const pageRows = history.rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
@@ -124,10 +124,6 @@ export function AnalysisListPage() {
     })
   }
 
-  const projectItems = PROJECT_MODULES.map((m) => ({
-    key: m.type, label: `${m.label} 프로젝트 만들기`, icon: <FolderPlus className="w-3.5 h-3.5" />, onSelect: () => setProjectModuleType(m.type),
-  }))
-
   // 한쪽 조회가 실패했다면 합계가 틀리므로 건수를 말하지 않는다(아래 배너가 이유를 알린다).
   const partialFailure = (history.quickEnabled && history.quick.isError) || (history.projectsEnabled && history.projects.isError)
   const description = partialFailure
@@ -141,18 +137,9 @@ export function AnalysisListPage() {
         title="분석"
         description={history.isLoading ? undefined : description}
         actions={
-          <>
-            {projectItems.length === 1 ? (
-              <Button variant="subtle" onClick={projectItems[0].onSelect}>
-                <FolderPlus className="!w-3.5 !h-3.5" />{projectItems[0].label}
-              </Button>
-            ) : projectItems.length > 1 ? (
-              <ActionMenu label="프로젝트 만들기" icon={<FolderPlus className="!w-3.5 !h-3.5" />} items={projectItems} />
-            ) : null}
-            <Button variant="gradient" onClick={() => openStart(null)}>
-              <Play className="!w-4 !h-4" />분석 실행
-            </Button>
-          </>
+          <Button variant="gradient" onClick={() => openStart(null)}>
+            <Play className="!w-4 !h-4" />분석 실행
+          </Button>
         }
       />
 
@@ -172,8 +159,7 @@ export function AnalysisListPage() {
           <SelectTrigger aria-label="종류 필터" className="w-48 bg-white border-ds-outline-variant/30"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">전체 종류</SelectItem>
-            {QUICK_MODULES.map((m) => <SelectItem key={m.type} value={m.type}>{m.label}</SelectItem>)}
-            {PROJECT_MODULES.map((m) => <SelectItem key={m.type} value={m.type}>{m.label} (프로젝트)</SelectItem>)}
+            {ANALYSIS_MODULES.map((m) => <SelectItem key={m.type} value={m.type}>{m.label}</SelectItem>)}
           </SelectContent>
         </ShadSelect>
         <ShadSelect value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusGroup | 'all')}>
@@ -269,9 +255,6 @@ export function AnalysisListPage() {
       )}
 
       <StartAnalysisDialog open={startOpen} onClose={() => setStartOpen(false)} initial={startInitial} busyDeviceIds={busyDeviceIds} />
-      {projectModuleType && (
-        <CreateProjectDialog open onClose={() => setProjectModuleType(null)} moduleType={projectModuleType} />
-      )}
     </div>
   )
 }
