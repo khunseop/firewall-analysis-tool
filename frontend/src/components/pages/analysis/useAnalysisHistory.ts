@@ -77,22 +77,23 @@ export function useAnalysisHistory({ search, typeFilter, statusFilter, periodDay
   })
 
   // 프로젝트 목록 API는 검색을 지원하지 않아 장비명 검색은 여기서 적용한다(분석 실행은 서버에서 이미 필터링됨).
+  // 꺼진 쪽 쿼리도 같은 키로 캐시된 데이터(전체 보기 때 받은 것)를 그대로 돌려주므로, 켜진 쪽 데이터만 쓴다.
+  const quickEnabled = !isProjectType
+  const projectsEnabled = typeFilter === 'all' || isProjectType
+
   const rows = useMemo(() => {
     const q = search.toLowerCase()
-    const projectRows = (projects.data ?? [])
+    const projectRows = (projectsEnabled ? projects.data ?? [] : [])
       .filter((p) => !q || p.device_name.toLowerCase().includes(q) || p.device_ip.toLowerCase().includes(q) || p.name.toLowerCase().includes(q))
       .map((p) => toRow(p, 'project'))
-    const quickRows = (quick.data?.items ?? []).map((t) => toRow(t, 'quick'))
+    const quickRows = (quickEnabled ? quick.data?.items ?? [] : []).map((t) => toRow(t, 'quick'))
     // 기간 기준 시각은 마지막 조회 시각 — 렌더 중 Date.now()를 부르지 않고, 재조회될 때마다 갱신된다.
     const since = periodDays ? Math.max(quick.dataUpdatedAt, projects.dataUpdatedAt) - periodDays * 86_400_000 : null
     return [...quickRows, ...projectRows]
       .filter((r) => statusFilter === 'all' || r.status.group === statusFilter)
       .filter((r) => since == null || new Date(r.timestamp).getTime() >= since)
       .sort(byNewest)
-  }, [quick.data, quick.dataUpdatedAt, projects.data, projects.dataUpdatedAt, search, statusFilter, periodDays])
-
-  const quickEnabled = !isProjectType
-  const projectsEnabled = typeFilter === 'all' || isProjectType
+  }, [quickEnabled, projectsEnabled, quick.data, quick.dataUpdatedAt, projects.data, projects.dataUpdatedAt, search, statusFilter, periodDays])
   const truncated = quickEnabled && !!quick.data && quick.data.total > quick.data.items.length
 
   return {
@@ -107,7 +108,7 @@ export function useAnalysisHistory({ search, typeFilter, statusFilter, periodDay
   }
 }
 
-/** 장비×유형 "마지막 실행 현황"의 원천 — 필터와 무관한 최근 이력. 필터가 없으면 이력 표와 같은 쿼리를 공유한다. */
+/** 필터와 무관한 최근 이력 — 실행 다이얼로그에서 이미 분석이 도는 장비를 막는 데 쓴다. 필터가 없으면 이력 표와 같은 쿼리를 공유한다. */
 export function useRecentTasks() {
   return useQuery({
     queryKey: queryKeys.analysisTasksList('', 'all', 'all', 1),

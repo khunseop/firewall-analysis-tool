@@ -16,7 +16,6 @@ import { formatDate } from '@/lib/utils'
 import { QUICK_MODULES, PROJECT_MODULES, getQuickModule } from './analysis-modules'
 import { AnalysisHistoryTable } from './analysis/AnalysisHistoryTable'
 import { RunningTasksStrip } from './analysis/RunningTasksStrip'
-import { LatestRunMatrix } from './analysis/LatestRunMatrix'
 import { StartAnalysisDialog, type StartAnalysisInitial } from './analysis/StartAnalysisDialog'
 import { CreateProjectDialog } from './analysis/CreateProjectDialog'
 import { describeTaskResult, STATUS_GROUP_LABEL, type StatusGroup } from './analysis/analysisModel'
@@ -158,13 +157,6 @@ export function AnalysisListPage() {
       />
 
       <RunningTasksStrip rows={runningRows} />
-
-      <LatestRunMatrix
-        tasks={recent.data?.items ?? []}
-        truncated={(recent.data?.total ?? 0) > (recent.data?.items.length ?? 0)}
-        error={recent.isError && !recent.data ? (recent.error as Error).message : null}
-        onRetry={() => { void recent.refetch() }}
-      />
 
       {/* 필터 */}
       <div className="flex items-center gap-3 flex-wrap">
