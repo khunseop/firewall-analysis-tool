@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Layers, Loader2 } from 'lucide-react'
+import { AlertCircle, ChevronDown, ChevronUp, Layers, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { notify } from '@/lib/notify'
-import { cn } from '@/lib/utils'
+import { cn, formatDate } from '@/lib/utils'
 import { queryKeys } from '@/api/queryKeys'
 import { getAnalysisProject } from '@/api/analysisProjects'
 import { getAnalysisTaskDetail } from '@/api/analysis'
@@ -20,6 +20,8 @@ import { ExistingStep } from './wide-policy/ExistingStep'
 import { GroupReview, type LimitsDraft } from './wide-policy/GroupReview'
 import { ResultStep } from './wide-policy/ResultStep'
 import { ServiceGroupsDialog } from './wide-policy/ServiceGroupsDialog'
+import { AnalysisStatus } from './analysis/StatusBadge'
+import { statusMetaOf } from './analysis/analysisModel'
 
 const RUNNING = new Set(['pending', 'in_progress'])
 
@@ -46,9 +48,17 @@ const parseIntIn = (s: string, lo: number, hi: number): number | null => {
 const normalizeMapping = (m: ColumnMapping | undefined) =>
   Object.fromEntries(MAPPING_KEYS.map((k) => [k, m?.[k] || null]))
 
-function StepCard({ no, title, open, done, children }: {
-  no: string; title: string; open: boolean; done?: boolean; children: React.ReactNode
+/**
+ * 단계 카드. summary를 주면 접을 수 있다 — 결과가 나온 뒤 설정 단계(①②)는 한 줄 요약으로 접어 결과가 바로 보이게 한다.
+ * 접어도 내용은 그대로 두어(숨김) 입력 중이던 값이 사라지지 않는다.
+ */
+function StepCard({ no, title, open, done, summary, expanded, onToggle, children }: {
+  no: string; title: string; open: boolean; done?: boolean
+  summary?: React.ReactNode; expanded?: boolean; onToggle?: () => void
+  children: React.ReactNode
 }) {
+  const collapsible = open && summary !== undefined && !!onToggle
+  const collapsed = collapsible && !expanded
   return (
     <section
       className={cn(
@@ -56,18 +66,27 @@ function StepCard({ no, title, open, done, children }: {
         open ? 'border-ds-outline-variant/30 bg-white' : 'border-ds-outline-variant/20 bg-ds-surface-container-low/40',
       )}
     >
-      <h2 className={cn('mb-3 flex items-center gap-2 text-13 font-semibold', open ? 'text-ds-on-surface' : 'text-ds-on-surface-muted')}>
-        <span
-          className={cn(
-            'flex h-6 w-6 items-center justify-center rounded-full text-xs',
-            done ? 'bg-status-ok-bg text-status-ok' : open ? 'bg-ds-tertiary/10 text-ds-tertiary' : 'bg-ds-surface-container text-ds-on-surface-muted',
-          )}
-        >
-          {no}
-        </span>
-        {title}
-      </h2>
-      {open ? children : <p className="text-xs text-ds-on-surface-muted">앞 단계를 먼저 끝내 주세요.</p>}
+      <div className={cn('flex items-center gap-3', !collapsed && 'mb-3')}>
+        <h2 className={cn('flex items-center gap-2 text-13 font-semibold shrink-0', open ? 'text-ds-on-surface' : 'text-ds-on-surface-muted')}>
+          <span
+            className={cn(
+              'flex h-6 w-6 items-center justify-center rounded-full text-xs',
+              done ? 'bg-status-ok-bg text-status-ok' : open ? 'bg-ds-tertiary/10 text-ds-tertiary' : 'bg-ds-surface-container text-ds-on-surface-muted',
+            )}
+          >
+            {no}
+          </span>
+          {title}
+        </h2>
+        {collapsed && <p className="min-w-0 flex-1 truncate text-13 text-ds-on-surface-variant">{summary}</p>}
+        {collapsible && (
+          <Button variant="ghost" size="sm" onClick={onToggle} aria-expanded={!collapsed} className="ml-auto">
+            {collapsed ? <><ChevronDown />변경</> : <><ChevronUp />접기</>}
+          </Button>
+        )}
+      </div>
+      {!open ? <p className="text-xs text-ds-on-surface-muted">앞 단계를 먼저 끝내 주세요.</p>
+        : <div className={collapsed ? 'hidden' : undefined}>{children}</div>}
     </section>
   )
 }
@@ -92,6 +111,9 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
   const [starting, setStarting] = useState(false)
   // 열 때 실행 중이던 태스크도 붙잡아 둔다 — 프로젝트를 다시 읽어 running_task_id가 비어도 실패 사유가 남도록
   const [taskId, setTaskId] = useState<number | null>(() => wp.running_task_id ?? null)
+  // 결과가 있으면 설정 단계는 접힌 채로 연다
+  const [targetExpanded, setTargetExpanded] = useState(() => !wp.has_result)
+  const [csvExpanded, setCsvExpanded] = useState(() => !wp.has_result)
 
   // 대상 정책의 표시 정보(순번·출발지 등) — 읽기 전용 검색으로 찾는다
   const scope = wp.target
@@ -239,10 +261,21 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
   }
 
   const failure = task?.task_status === 'failure' ? (task.error_message || '알 수 없는 오류') : null
+  const existingCount = wp.existing?.length ?? 0
+  const targetSummary = scope
+    ? <><span className="font-semibold text-ds-on-surface">{scope.rule_name}</span>{existingCount > 0 ? ` · 기존 분석정책 ${existingCount}개 기준 증분 분석` : ' · 일반 분석'}</>
+    : null
+  const csvSummary = wp.csv
+    ? <><span className="font-semibold text-ds-on-surface">{wp.csv.filename}</span>{config.log_period ? ` · 기간 ${config.log_period}` : ''}</>
+    : null
 
   return (
     <div className="flex flex-col gap-4">
-      <StepCard no="1" title="대상 정책" open done={targetDone}>
+      <StepCard
+        no="1" title="대상 정책" open done={targetDone}
+        summary={wp.has_result && targetDone && !wp.existing_missing ? targetSummary : undefined}
+        expanded={targetExpanded} onToggle={() => setTargetExpanded((v) => !v)}
+      >
         <TargetStep
           projectId={projectId}
           selected={selectedPolicy}
@@ -269,7 +302,12 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
         )}
       </StepCard>
 
-      <StepCard no="2" title="로그 CSV" open={targetDone} done={csvDone && wp.has_result}>
+      <StepCard
+        no="2" title="로그 CSV" open={targetDone} done={csvDone && wp.has_result}
+        // 실패하면 사유가 이 카드 안에 나오므로 접지 않는다
+        summary={wp.has_result && csvDone && !(failure && !running) ? csvSummary : undefined}
+        expanded={csvExpanded} onToggle={() => setCsvExpanded((v) => !v)}
+      >
         <CsvStep
           csv={wp.csv}
           header={header}
@@ -342,10 +380,20 @@ export default function WidePolicyDetailPage() {
     <div className="flex flex-col gap-5">
       <PageHeader
         title={project?.name ?? '광대역 정책 대체'}
-        description={project ? `${project.device_name} (${project.device_ip})` : undefined}
+        description={project && (
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums">
+            <AnalysisStatus meta={statusMetaOf(project.status, 'project', project.has_running_task)} />
+            <span>광대역 정책 대체</span>
+            <span className="font-mono">{project.device_name} ({project.device_ip})</span>
+            {project.last_worked_at && (
+              <span>마지막 작업 {formatDate(project.last_worked_at)}{project.last_worker ? ` · ${project.last_worker}` : ''}</span>
+            )}
+            {project.memo && <span>{project.memo}</span>}
+          </span>
+        )}
         back={{ to: '/analysis', label: '분석' }}
         actions={
-          <Button variant="outline" onClick={() => setGroupsOpen(true)}>
+          <Button variant="subtle" onClick={() => setGroupsOpen(true)}>
             <Layers /> 묶음표 편집
           </Button>
         }
