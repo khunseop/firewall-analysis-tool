@@ -38,6 +38,10 @@
 
 ## 2. 설치 및 실행
 
+**맥북**: Finder에서 `start_mac.command`를 더블클릭하면(또는 터미널에서 `./start_mac.command`) 설치·빌드·마이그레이션·관리자 계정 생성 후 서버를 띄우고 브라우저를 엽니다. 필요한 것은 Python 3.10+와 Node.js뿐입니다(`brew install python@3.13 node`). 포트 변경은 `PORT=9000 ./start_mac.command`, 프론트 강제 재빌드는 `--rebuild`.
+
+수동 실행:
+
 ```bash
 # 의존성 설치
 pip install -r backend/requirements.txt
