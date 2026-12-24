@@ -126,9 +126,15 @@ export function AnalysisListPage() {
 
   // 한쪽 조회가 실패했다면 합계가 틀리므로 건수를 말하지 않는다(아래 배너가 이유를 알린다).
   const partialFailure = (history.quickEnabled && history.quick.isError) || (history.projectsEnabled && history.projects.isError)
+  // 건수는 필터를 적용한 표 기준. 분석 실행 이력이 잘려 받아졌다면 서버 전체 건수로 보정한다 —
+  // 상태·기간 필터는 받아온 범위 안에서만 거르므로 그때는 보정하지 않는다(표 위 안내가 잘렸음을 알린다).
+  const loadedQuick = history.quick.data?.items.length ?? 0
+  const historyCount = history.truncated && statusFilter === 'all' && periodFilter === 'all'
+    ? history.rows.length + history.quickTotal - loadedQuick
+    : history.rows.length
   const description = partialFailure
     ? undefined
-    : `이력 ${(history.quickTotal + (history.projects.data?.length ?? 0)).toLocaleString()}건${runningRows.length > 0 ? ` · 진행 중 ${runningRows.length}건` : ''}`
+    : `${filtersActive ? '조건에 맞는 이력' : '이력'} ${historyCount.toLocaleString()}건${runningRows.length > 0 ? ` · 진행 중 ${runningRows.length}건` : ''}`
 
   return (
     <div className="flex flex-col gap-6">
