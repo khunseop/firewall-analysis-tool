@@ -171,7 +171,7 @@ function ObjectPanel({
             <span className="inline-block mt-1 text-10 font-bold uppercase bg-ds-secondary-container text-ds-tertiary px-1.5 py-0.5 rounded">그룹</span>
           )}
         </div>
-        <button onClick={onClose} className="shrink-0 p-1 rounded hover:bg-ds-surface-container text-ds-on-surface-variant transition-colors">
+        <button type="button" onClick={onClose} aria-label="닫기" className="shrink-0 p-1 rounded hover:bg-ds-surface-container text-ds-on-surface-variant transition-colors">
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
@@ -208,7 +208,7 @@ function ObjectPanel({
         )}
 
         <div className="space-y-2 pt-1">
-          <p className="text-10 text-ds-on-surface-variant font-medium">이 객체를 포함하는 정책</p>
+          <p className="text-11 text-ds-on-surface-variant font-medium">이 객체를 포함하는 정책</p>
           <div className="grid grid-cols-1 gap-1.5">
             {kind === 'service' ? (
               <button
@@ -295,9 +295,13 @@ function ChipList({ value, isClickable, onClickName, onRemove, onAdd }: {
                   : 'bg-ds-surface-container text-ds-on-surface'
               }`}
             >
-              <span onClick={clickable ? () => onClickName!(item) : undefined} className={clickable ? 'cursor-pointer hover:underline' : undefined}>
-                {item}
-              </span>
+              {clickable ? (
+                <button type="button" onClick={() => onClickName!(item)} className="hover:underline">
+                  {item}
+                </button>
+              ) : (
+                <span>{item}</span>
+              )}
               {onRemove && (
                 <button
                   type="button"
@@ -315,7 +319,7 @@ function ChipList({ value, isClickable, onClickName, onRemove, onAdd }: {
       {needsCollapse && (
         <button
           onClick={() => setExpanded(v => !v)}
-          className="inline-flex items-center gap-1 text-10 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors"
+          className="inline-flex items-center gap-1 text-11 font-semibold text-ds-on-surface-variant hover:text-ds-on-surface transition-colors"
         >
           {expanded
             ? <><ChevronUp className="w-3 h-3" />접기</>
@@ -329,9 +333,10 @@ function ChipList({ value, isClickable, onClickName, onRemove, onAdd }: {
             onChange={(e) => setAddValue(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitAdd() } }}
             placeholder="추가할 값 입력..."
+            aria-label="추가할 값"
             className="flex-1 px-2 py-1 text-11 rounded border border-ds-outline-variant/20 bg-ds-surface-container-low text-ds-on-surface placeholder:text-ds-on-surface-muted focus:outline-none focus:border-ds-slate/40"
           />
-          <button type="button" onClick={submitAdd} className="shrink-0 p-1 rounded bg-ds-tertiary/10 text-ds-tertiary hover:bg-ds-tertiary/20">
+          <button type="button" onClick={submitAdd} aria-label="추가" className="shrink-0 p-1 rounded bg-ds-tertiary/10 text-ds-tertiary hover:bg-ds-tertiary/20">
             <Plus className="w-3 h-3" />
           </button>
         </div>
@@ -557,7 +562,7 @@ export function PolicyDetailModal({
 
               {/* 객체 패널 힌트 */}
               {!showPanel && validObjectNames.size > 0 && (
-                <p className="text-10 text-ds-on-surface-muted text-center pt-2">
+                <p className="text-11 text-ds-on-surface-muted text-center pt-2">
                   파란색 칩을 클릭하면 객체 상세를 확인할 수 있습니다
                 </p>
               )}

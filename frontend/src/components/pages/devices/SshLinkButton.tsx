@@ -58,6 +58,7 @@ export const SshLinkButton = memo(function SshLinkButton({ host }: { host: strin
         ref={buttonRef}
         onClick={toggleOpen}
         title="SSH 터미널 접속"
+        aria-label="SSH 터미널 접속"
         className="shrink-0 text-ds-tertiary/50 hover:text-ds-tertiary transition-colors"
       >
         <SquareTerminal className="w-2.5 h-2.5" />
@@ -90,7 +91,7 @@ export const SshLinkButton = memo(function SshLinkButton({ host }: { host: strin
             <a
               href="/ssh-handler.reg"
               download
-              className="text-10 text-ds-on-surface-variant hover:text-ds-tertiary underline"
+              className="text-11 text-ds-on-surface-variant hover:text-ds-tertiary underline"
             >
               터미널이 안 열리면: Windows 최초 1회 설정 파일
             </a>

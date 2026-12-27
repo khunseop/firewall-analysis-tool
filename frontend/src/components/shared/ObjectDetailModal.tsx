@@ -214,7 +214,7 @@ export function ObjectDetailModal({ deviceId, name, objectType, onClose }: Props
 
           {/* 정책 검색 연결 */}
           <div className="space-y-2 pt-1">
-            <p className="text-10 text-ds-on-surface-variant font-medium">이 객체를 포함하는 정책</p>
+            <p className="text-11 text-ds-on-surface-variant font-medium">이 객체를 포함하는 정책</p>
             {isService ? (
               <button
                 onClick={() => handleGoToPolicies('svc')}

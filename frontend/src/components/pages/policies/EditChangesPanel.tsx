@@ -136,24 +136,26 @@ export function EditChangesPanel({
           </div>
         )}
         <div className="flex items-center gap-2">
-          {!ngf && <button
+          {!ngf && <Button
+            variant="outline"
+            className="flex-1"
             type="button"
             onClick={onVerify}
             disabled={total === 0 || verifyLoading}
             title="장비에서 현재 설정을 읽어 변경 계획과 비교합니다. 장비는 변경되지 않습니다."
-            className="flex items-center justify-center gap-1.5 flex-1 px-3 py-1.5 text-xs font-semibold text-ds-on-surface border border-ds-outline-variant/30 rounded-md disabled:opacity-50 hover:bg-white transition-colors"
           >
             <ShieldCheck className="w-3.5 h-3.5" /> {verifyLoading ? '검증 중…' : '장비와 비교 (읽기 전용)'}
-          </button>}
-          <button
+          </Button>}
+          <Button
+            variant="ghost"
+            className="text-ds-error hover:bg-ds-error/10 hover:text-ds-error"
             type="button"
             onClick={onClearAll}
             disabled={mineTotal === 0}
             title={othersSummary ? '내가 만든 변경만 취소합니다. 다른 사람의 변경은 그대로 둡니다.' : undefined}
-            className="flex items-center gap-1.5 h-8 px-2.5 text-xs font-medium text-ds-error rounded-md hover:bg-ds-error/10 disabled:opacity-40 transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" /> {othersSummary ? '내 변경 취소' : '전체 취소'}
-          </button>
+          </Button>
         </div>
       </div>
 

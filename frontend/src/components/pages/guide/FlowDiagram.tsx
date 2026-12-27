@@ -18,7 +18,7 @@ export function FlowDiagram({ phases }: { phases: Phase[] }) {
                 {p.id}
               </span>
               <span className="text-sm font-semibold text-ds-on-surface">{p.title}</span>
-              <span className="ml-auto text-10 text-ds-on-surface-muted">Task {p.steps.map((s) => s.id).join('·')}</span>
+              <span className="ml-auto text-11 text-ds-on-surface-muted">Task {p.steps.map((s) => s.id).join('·')}</span>
             </div>
             <p className="mt-1.5 text-xs text-ds-on-surface-variant">{p.summary}</p>
             <div className="mt-2 grid gap-1 text-11 text-ds-on-surface-muted sm:grid-cols-2">

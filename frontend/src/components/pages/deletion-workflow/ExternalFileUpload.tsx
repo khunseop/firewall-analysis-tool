@@ -46,7 +46,7 @@ export function ExternalFileUpload({
       <input ref={fileRef} type="file" className="hidden"
         onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])} />
       {hint && !existingFile && (
-        <span className="w-full flex items-start gap-1 text-10 text-ds-on-surface-muted ml-1">
+        <span className="w-full flex items-start gap-1 text-11 text-ds-on-surface-muted ml-1">
           <Info className="w-3 h-3 mt-px shrink-0" aria-hidden="true" />{hint}
         </span>
       )}

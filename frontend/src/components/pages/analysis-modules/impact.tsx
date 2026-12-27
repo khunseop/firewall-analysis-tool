@@ -5,11 +5,12 @@ import { Select as ShadSelect, SelectContent, SelectItem, SelectTrigger, SelectV
 import { PolicyGridPicker } from '@/components/shared/PolicyGridPicker'
 import { makePolicyCols } from './policyColumns'
 import type { QuickAnalysisModule, QuickModuleParamsContext } from './types'
+import { STATUS_COLOR } from '@/lib/statusColors'
 
 const MOVE_FEASIBILITY_LABELS: Record<string, { label: string; style: { color: string; fontWeight: string } }> = {
-  full:    { label: '가능',    style: { color: '#1f7a4d', fontWeight: '600' } },
-  partial: { label: '부분 가능', style: { color: '#b26b00', fontWeight: '600' } },
-  blocked: { label: '불가',    style: { color: '#9f403d', fontWeight: '600' } },
+  full:    { label: '가능',    style: { color: STATUS_COLOR.ok, fontWeight: '600' } },
+  partial: { label: '부분 가능', style: { color: STATUS_COLOR.warn, fontWeight: '600' } },
+  blocked: { label: '불가',    style: { color: STATUS_COLOR.danger, fontWeight: '600' } },
 }
 
 export const impactModule: QuickAnalysisModule = {
@@ -97,9 +98,9 @@ export const impactModule: QuickAnalysisModule = {
       field: 'impact_type', headerName: '영향 유형', filter: 'agTextColumnFilter', pinned: 'left', width: 150,
       cellStyle: (p) => {
         const v = String(p.value ?? '')
-        if (v.includes('최대 안전')) return { color: '#1f7a4d', fontWeight: '600' }
-        if (v.includes('차단')) return { color: '#9f403d', fontWeight: '500' }
-        if (v.includes('Shadow')) return { color: '#b26b00', fontWeight: '500' }
+        if (v.includes('최대 안전')) return { color: STATUS_COLOR.ok, fontWeight: '600' }
+        if (v.includes('차단')) return { color: STATUS_COLOR.danger, fontWeight: '500' }
+        if (v.includes('Shadow')) return { color: STATUS_COLOR.warn, fontWeight: '500' }
         return null
       },
     },
@@ -131,7 +132,7 @@ export const impactModule: QuickAnalysisModule = {
   },
   rowStyle: (p: RowClassParams<Record<string, unknown>>) => {
     if (!p.data) return undefined
-    if (String(p.data.impact_type ?? '').includes('최대 안전')) return { backgroundColor: '#eaf6ee' }
+    if (String(p.data.impact_type ?? '').includes('최대 안전')) return { backgroundColor: STATUS_COLOR.okBg }
     return undefined
   },
   downloadScript: (results, device) => {

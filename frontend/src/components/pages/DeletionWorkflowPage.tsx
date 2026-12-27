@@ -98,7 +98,7 @@ function ExtractionPanel({ devices, onExtracted }: ExtractionPanelProps) {
       <div className="flex items-center gap-2">
         <Database className="w-4 h-4 text-ds-tertiary" />
         <span className="text-13 font-semibold text-ds-on-surface">데이터 추출 (Task 0)</span>
-        <span className="text-10 text-ds-on-surface-muted ml-1">FAT DB 동기화 데이터 기반</span>
+        <span className="text-11 text-ds-on-surface-muted ml-1">FAT DB 동기화 데이터 기반</span>
       </div>
 
       {/* 장비 선택 */}
@@ -132,14 +132,14 @@ function ExtractionPanel({ devices, onExtracted }: ExtractionPanelProps) {
           {extractLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
           정책 데이터 추출
         </Button>
-        <button
+        <Button
+          variant="subtle"
           onClick={handleRedundancyExport}
           disabled={!deviceId || redundancyLoading}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-ds-on-surface-variant bg-ds-surface-container border border-ds-outline-variant/20 rounded-lg disabled:opacity-40 hover:bg-ds-surface-container-high transition-colors"
         >
           {redundancyLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
           중복분석 내보내기
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -181,7 +181,7 @@ function PhaseStepper({ phase }: { phase: Phase | 'checkpoint' }) {
                 'text-xs font-semibold',
                 isActive ? 'text-ds-tertiary' : isDone ? 'text-status-ok' : 'text-ds-on-surface-variant'
               )}>{step.label}</span>
-              <span className="text-10 text-ds-on-surface-muted mt-0.5">{step.sub}</span>
+              <span className="text-11 text-ds-on-surface-muted mt-0.5">{step.sub}</span>
             </div>
             {i < steps.length - 1 && (
               <ChevronRight className="w-4 h-4 text-ds-outline-variant/60 mx-1 shrink-0" />
@@ -223,7 +223,9 @@ function FileDropzone({ label, file, onFile, onClear, accept = '.xlsx,.xls,.csv'
           <FileText className="w-3.5 h-3.5 text-ds-tertiary shrink-0" />
           <span className="text-xs text-ds-on-surface truncate flex-1">{file.name}</span>
           <button
+            type="button"
             onClick={onClear}
+            aria-label="파일 지우기"
             className="p-0.5 rounded hover:bg-ds-surface-container-high text-ds-on-surface-variant hover:text-ds-error transition-colors shrink-0"
           >
             <X className="w-3 h-3" />
@@ -388,13 +390,14 @@ function TaskCard({ meta, state, prevResult, onFilesChange, onRun, onDownload }:
             )}
           </Button>
           {state.status === 'done' && (
-            <button
+            <Button
+              variant="outline"
+              className="text-ds-tertiary border-ds-tertiary/20 bg-ds-tertiary/8 hover:bg-ds-tertiary/12 hover:text-ds-tertiary"
               onClick={onDownload}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-ds-tertiary bg-ds-tertiary/8 border border-ds-tertiary/20 rounded-lg hover:bg-ds-tertiary/12 transition-colors"
             >
               <Download className="w-3 h-3" />
               {state.resultName ?? '결과 다운로드'}
-            </button>
+            </Button>
           )}
         </div>
       </div>

@@ -32,6 +32,7 @@ import { useDeviceSearchStore } from '@/store/deviceSearchStore'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { SystemImportDialog } from './devices/SystemImportDialog'
+import { STATUS_COLOR } from '@/lib/statusColors'
 
 // 완료 작업은 하루 동안 목록에 남으므로, 오늘이 아니면 날짜도 함께 보여 준다
 function formatExportTime(iso: string): string {
@@ -62,7 +63,7 @@ const DEVICE_GRID_DEFAULT_COL_DEF = { resizable: true, sortable: true }
 // 한쪽 테두리 대신 행 전체 틴트 — 셀 내용이 밀리지 않고, 상태 컬럼의 '실패' 글자가 의미를 전달한다
 const deviceRowStyle = (p: { data?: Device }) => {
   const s = p.data?.last_sync_status
-  return s === 'failure' || s === 'error' ? { backgroundColor: '#fef3f2' /* status-danger-bg */ } : undefined
+  return s === 'failure' || s === 'error' ? { backgroundColor: STATUS_COLOR.dangerBg } : undefined
 }
 
 const EXPORT_TYPE_LABEL: Record<DirectExportType, string> = { policies: '정책', objects: '객체', hit_dates: '사용이력' }
@@ -568,7 +569,7 @@ export function DevicesPage() {
               />
             )}
 
-            <div className="flex items-center gap-1.5 bg-ds-surface-container-low rounded-lg px-2.5 py-1.5 border border-ds-outline-variant/10">
+            <div className="flex items-center gap-1.5 bg-ds-surface-container-low rounded-lg px-2.5 py-1.5 border border-ds-outline-variant/10 focus-within:ring-2 focus-within:ring-ds-tertiary/40">
               <Search className="w-3 h-3 text-ds-on-surface-variant shrink-0" />
               <input
                 value={quickFilter}

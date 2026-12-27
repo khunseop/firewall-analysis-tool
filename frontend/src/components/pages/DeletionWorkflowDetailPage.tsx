@@ -456,7 +456,7 @@ export default function DeletionWorkflowDetailPage() {
                 {project.reference_date
                   ? <span className="text-status-warn font-medium">기준일 {project.reference_date}</span>
                   : <span>기준일 당일</span>}
-                <Pencil className="w-3 h-3 text-ds-on-surface-muted opacity-0 group-hover:opacity-100 transition-opacity" aria-hidden="true" />
+                <Pencil className="w-3 h-3 text-ds-on-surface-muted opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity" aria-hidden="true" />
               </button>
             )}
             {project.last_worked_at && (

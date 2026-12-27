@@ -92,7 +92,7 @@ function DiffTable({ entry }: { entry: PolicyHistoryEntry }) {
   return (
     <table className="w-full text-11">
       <thead>
-        <tr className="text-10 text-gray-400 border-b border-gray-100">
+        <tr className="text-11 text-gray-400 border-b border-gray-100">
           <th className="pb-1 pr-3 text-left font-semibold w-32">필드</th>
           <th className="pb-1 pr-3 text-left font-semibold text-red-500">변경 전</th>
           <th className="pb-1 text-left font-semibold text-status-ok">변경 후</th>

@@ -8,6 +8,7 @@ import { errorMessage } from '@/lib/errorMessage'
 import { SettingsSaveBar } from './SettingsSaveBar'
 import { useReportDirty } from './dirtyContext'
 import { parseRiskyPorts, sameRiskyRows, serializeRiskyPorts, validatePorts, type RiskyPortRow } from './settingsModel'
+import { Button } from '@/components/ui/button'
 
 const INPUT = 'w-full h-8 px-2 text-13 bg-ds-surface-container-lowest border border-ds-outline-variant/20 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40 focus:border-ds-tertiary aria-[invalid=true]:border-ds-error'
 const TH = 'px-4 py-2.5 text-11 font-semibold text-ds-on-surface-variant'
@@ -123,14 +124,15 @@ export function RiskyPortsSettings() {
         </table>
       </div>
 
-      <button
+      <Button
+        variant="outline"
+        className="text-ds-tertiary border-ds-tertiary/20 bg-ds-tertiary/10 hover:bg-ds-tertiary/15 hover:text-ds-tertiary"
         type="button"
         onClick={addRow}
-        className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-ds-tertiary bg-ds-tertiary/10 rounded-lg border border-ds-tertiary/20 hover:bg-ds-tertiary/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40"
       >
         <Plus className="w-3.5 h-3.5" />
         포트 추가
-      </button>
+      </Button>
 
       <SettingsSaveBar
         dirty={dirty}

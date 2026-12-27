@@ -4,6 +4,7 @@ import { Trash2 } from 'lucide-react'
 import { useConfirm } from '@/components/shared/ConfirmDialog'
 import { deleteOldNotifications } from '@/api/notifications'
 import { errorMessage } from '@/lib/errorMessage'
+import { Button } from '@/components/ui/button'
 
 const MIN_DAYS = 1
 const MAX_DAYS = 3650
@@ -65,15 +66,15 @@ export function LogSettings() {
             </div>
             {daysError && <p className="mt-1 text-xs text-ds-error">{daysError}</p>}
           </div>
-          <button
+          <Button
+            variant="destructive"
             type="button"
             onClick={handleCleanup}
             disabled={isDeleting || !!daysError}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-ds-error text-white rounded-lg hover:brightness-110 transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40"
           >
             <Trash2 className="w-3.5 h-3.5" />
             {isDeleting ? '삭제 중…' : '지금 삭제'}
-          </button>
+          </Button>
         </div>
         <p className="text-11 text-ds-on-surface-variant mt-3">권장 보존 기간: 90일 이상</p>
       </section>

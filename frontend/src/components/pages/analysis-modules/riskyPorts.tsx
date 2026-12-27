@@ -3,6 +3,7 @@ import type { ColDef } from '@ag-grid-community/core'
 import { makePolicyCols } from './policyColumns'
 import { PolicyMultiSelect } from './PolicyMultiSelect'
 import type { QuickAnalysisModule, QuickModuleParamsContext } from './types'
+import { STATUS_COLOR } from '@/lib/statusColors'
 
 export const riskyPortsModule: QuickAnalysisModule = {
   kind: 'quick',
@@ -33,7 +34,7 @@ export const riskyPortsModule: QuickAnalysisModule = {
   columns: (onRuleNameClick): ColDef[] => [
     {
       headerName: '위험 포트', filter: 'agTextColumnFilter', width: 200,
-      cellStyle: { color: '#9f403d', fontWeight: '500' },
+      cellStyle: { color: STATUS_COLOR.danger, fontWeight: '500' },
       valueGetter: (p) => {
         const ports = p.data?.removed_risky_ports
         if (Array.isArray(ports)) return ports.map((r: Record<string, unknown>) => r.definition ?? String(r)).join(', ')

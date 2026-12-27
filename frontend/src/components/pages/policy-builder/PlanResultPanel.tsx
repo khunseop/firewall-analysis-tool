@@ -38,7 +38,7 @@ function CommandSection({ title, commands }: { title: string; commands: Generate
                   <span className="flex-1 break-all whitespace-pre-wrap">{c.command}</span>
                 </div>
                 {c.counts && Object.keys(c.counts).length > 0 && (
-                  <p className="text-10 text-ds-on-surface-variant mt-1 ml-5">
+                  <p className="text-11 text-ds-on-surface-variant mt-1 ml-5">
                     {Object.entries(c.counts).map(([field, n]) => `${field}:${n}`).join(' · ')}
                   </p>
                 )}

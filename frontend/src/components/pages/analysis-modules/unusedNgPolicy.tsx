@@ -2,11 +2,12 @@ import { FileSearch2 } from 'lucide-react'
 import type { ColDef } from '@ag-grid-community/core'
 import type { QuickAnalysisModule, QuickModuleParamsContext } from './types'
 import { UnusedNgDeletionPanel } from './unusedNgDeletionPanel'
+import { STATUS_COLOR } from '@/lib/statusColors'
 
 // 컬럼 그룹별 강조색 — 그리드와 Excel 내보내기(cellStyle.color가 그대로 폰트색으로 반영됨) 공통 적용
-const FLAG_COLOR = { color: '#005bc4', fontWeight: '600' }          // AD/NG 정책 여부
-const START_ELAPSED_COLOR = { color: '#b26b00', fontWeight: '500' } // 시작일/경과일
-const USAGE_COLOR = { color: '#1f7a4d', fontWeight: '500' }         // 사용이력
+const FLAG_COLOR = { color: STATUS_COLOR.info, fontWeight: '600' }          // AD/NG 정책 여부
+const START_ELAPSED_COLOR = { color: STATUS_COLOR.warn, fontWeight: '500' } // 시작일/경과일
+const USAGE_COLOR = { color: STATUS_COLOR.ok, fontWeight: '500' }         // 사용이력
 
 // NGF가 제공하지 않는 컬럼(VSYS·보안 프로파일·카테고리 개념 없음, API가 히트 수·최초 히트를 주지 않음)
 const NGF_HIDDEN_FIELDS = new Set(['Vsys', 'Security Profile', 'Category', 'Hit Count', 'First Hit Date'])

@@ -64,7 +64,7 @@ export function GroupedDeviceMultiSelect({ devices, value, onChange }: GroupedDe
 
   return (
     <div className="border border-ds-outline-variant/30 rounded-md bg-ds-surface-container-low">
-      <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-ds-outline-variant/20">
+      <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-ds-outline-variant/20 focus-within:ring-2 focus-within:ring-ds-tertiary/40">
         <Search className="w-3 h-3 text-ds-on-surface-variant shrink-0" />
         <input
           value={search}
@@ -96,7 +96,7 @@ export function GroupedDeviceMultiSelect({ devices, value, onChange }: GroupedDe
                   <button
                     type="button"
                     onClick={() => toggleGroup(groupIds)}
-                    className="text-10 font-semibold text-ds-tertiary hover:underline"
+                    className="text-11 font-semibold text-ds-tertiary hover:underline"
                   >
                     {whole
                       ? (groupAllSelected ? '그룹 해제' : `그룹 선택 (${groupIds.length}대)`)
@@ -141,7 +141,7 @@ export function GroupedDeviceMultiSelect({ devices, value, onChange }: GroupedDe
         <button
           type="button"
           onClick={() => onChange(isAllSelected ? [] : allIds)}
-          className="text-10 font-semibold text-ds-on-surface-variant hover:text-ds-tertiary transition-colors py-1 px-2 rounded hover:bg-ds-tertiary/5"
+          className="text-11 font-semibold text-ds-on-surface-variant hover:text-ds-tertiary transition-colors py-1 px-2 rounded hover:bg-ds-tertiary/5"
         >
           {isAllSelected ? '전체 해제' : '전체 선택'}
         </button>

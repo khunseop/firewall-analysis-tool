@@ -119,12 +119,13 @@ export function PolicyGridPicker(props: PolicyGridPickerProps) {
             </DialogTitle>
           </DialogHeader>
 
-          <div className="flex items-center gap-1.5 bg-ds-surface-container-low rounded-lg px-2.5 py-1.5 mb-2">
+          <div className="flex items-center gap-1.5 bg-ds-surface-container-low rounded-lg px-2.5 py-1.5 mb-2 focus-within:ring-2 focus-within:ring-ds-tertiary/40">
             <Search className="w-3.5 h-3.5 text-ds-on-surface-variant shrink-0" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="정책명, 출발지, 목적지 검색…"
+              aria-label="정책 검색"
               className="flex-1 text-13 bg-transparent outline-none text-ds-on-surface placeholder:text-ds-on-surface-muted"
             />
           </div>

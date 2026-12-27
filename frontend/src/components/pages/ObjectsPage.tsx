@@ -349,7 +349,7 @@ export function ObjectsPage() {
 
           {/* 우측 툴바 */}
           <div className="flex items-center gap-2 ml-auto">
-            <div className="flex items-center gap-1.5 bg-ds-surface-container-low rounded-lg px-2.5 py-1.5 border border-ds-outline-variant/10">
+            <div className="flex items-center gap-1.5 bg-ds-surface-container-low rounded-lg px-2.5 py-1.5 border border-ds-outline-variant/10 focus-within:ring-2 focus-within:ring-ds-tertiary/40">
               <ListFilter className="w-3 h-3 text-ds-on-surface-variant shrink-0" aria-hidden="true" />
               <input
                 placeholder="목록 안에서 거르기…"

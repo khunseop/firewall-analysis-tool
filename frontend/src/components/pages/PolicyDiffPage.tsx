@@ -423,16 +423,16 @@ export function PolicyDiffPage() {
                       className="h-8 w-48 pl-8 pr-3 text-xs bg-ds-surface-container-low border border-ds-outline-variant/30 rounded-md placeholder:text-ds-on-surface-variant focus:outline-none focus:border-ds-tertiary"
                     />
                   </div>
-                  <button
+                  <Button
+                    variant="outline"
                     type="button"
                     onClick={handleExport}
                     disabled={searchFilteredRows.length === 0 || exportAction.busy}
                     aria-busy={exportAction.busy}
-                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-semibold border border-ds-outline-variant/40 bg-white text-ds-on-surface hover:bg-ds-surface-container-low transition-colors disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40"
                   >
                     {exportAction.busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5" />}
                     {exportAction.busy ? '엑셀 준비 중…' : '엑셀로 저장'}
-                  </button>
+                  </Button>
                 </div>
               </div>
               <p className="px-5 py-1.5 text-11 text-ds-on-surface-variant border-b border-ds-outline-variant/10">

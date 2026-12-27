@@ -48,6 +48,7 @@ import { EditChangesPanel } from '@/components/pages/policies/EditChangesPanel'
 import { PENDING_STATUS_META, formatCSVField } from '@/components/pages/policies/policyCellUtils'
 import { buildPolicyColumnDefs, type EditablePolicyRow } from '@/components/pages/policies/policyColumns'
 import { PolicyCompareDialog } from '@/components/pages/policies/PolicyCompareDialog'
+import { Button } from '@/components/ui/button'
 
 // 사용이력 내보내기: 한 번도 사용 안 된 정책 표기 (기존 실무 관례 — 날짜 열은 날짜로 유지)
 const NEVER_HIT_UNUSED_DAYS = 99999
@@ -780,23 +781,23 @@ export function PoliciesPage() {
         description={searched ? `장비 ${deviceIds.length}대 대상` : '장비를 선택하고 검색하세요'}
         actions={
           <>
-            <button
+            <Button
+              variant="subtle"
+              className={editMode ? 'text-status-draft bg-status-draft-bg border-status-draft-line hover:text-status-draft hover:bg-status-draft-bg' : undefined}
               onClick={toggleEditMode}
               disabled={!canEdit && !editMode}
-              className={`flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-lg border transition-colors disabled:opacity-60 ${
-                editMode ? 'text-status-draft bg-status-draft-bg border-status-draft-line' : 'text-ds-on-surface-variant bg-ds-surface-container-low border-ds-outline-variant/10 hover:text-ds-on-surface'
-              }`}
             >
               <Pencil className="w-3.5 h-3.5" /> {editMode ? '편집모드 종료' : '편집모드'}
-            </button>
+            </Button>
             {!editMode && canEdit && pendingTotal > 0 && (
-              <button
+              <Button
+                variant="subtle"
+                className="text-status-draft bg-status-draft-bg border-status-draft-line hover:text-status-draft hover:bg-status-draft-line/20"
                 onClick={toggleEditMode}
                 title="저장된 변경 계획이 있습니다. 편집모드에서 이어서 작업할 수 있습니다."
-                className="flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-lg border border-status-draft-line bg-status-draft-bg text-status-draft hover:bg-status-draft-line/20 transition-colors"
               >
                 {`변경 계획 ${pendingTotal}건 대기 중`}
-              </button>
+              </Button>
             )}
             <span title={editMode ? '편집모드 중에는 장비를 바꿀 수 없습니다. 먼저 편집모드를 종료하세요.' : undefined}>
               <DeviceSelector disabled={editMode} />

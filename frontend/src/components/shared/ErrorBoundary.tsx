@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 
 interface Props {
   children: ReactNode
@@ -40,13 +41,14 @@ export class ErrorBoundary extends Component<Props, State> {
           <p className="text-xs text-ds-on-surface-variant mt-1 max-w-md break-all">
             {this.state.error.message}
           </p>
-          <button
+          <Button
+            variant="outline"
+            className="mt-4"
             onClick={this.handleReload}
-            className="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-ds-tertiary rounded-lg border border-ds-outline-variant/30 hover:bg-ds-tertiary/10 transition-colors"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             새로고침
-          </button>
+          </Button>
         </div>
       )
     }

@@ -2,6 +2,7 @@ import { CalendarClock } from 'lucide-react'
 import type { ColDef, RowClassParams } from '@ag-grid-community/core'
 import { makePolicyCols } from './policyColumns'
 import type { QuickAnalysisModule, QuickModuleParamsContext } from './types'
+import { STATUS_COLOR } from '@/lib/statusColors'
 
 export const policyExpiryModule: QuickAnalysisModule = {
   kind: 'quick',
@@ -41,5 +42,5 @@ export const policyExpiryModule: QuickAnalysisModule = {
     return `만료 정책 ${r.length}건 (이미 만료 ${expired}건 / 곧 만료 ${r.length - expired}건)`
   },
   rowStyle: (p: RowClassParams<Record<string, unknown>>) =>
-    p.data && Number(p.data.days_left) < 0 ? { backgroundColor: '#fef3f2' } : undefined,
+    p.data && Number(p.data.days_left) < 0 ? { backgroundColor: STATUS_COLOR.dangerBg } : undefined,
 }

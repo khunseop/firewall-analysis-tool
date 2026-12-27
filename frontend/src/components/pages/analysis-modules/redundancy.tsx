@@ -3,6 +3,7 @@ import type { ColDef, RowClassParams } from '@ag-grid-community/core'
 import { formatNumber } from '@/lib/utils'
 import { makePolicyCols } from './policyColumns'
 import type { QuickAnalysisModule } from './types'
+import { STATUS_COLOR } from '@/lib/statusColors'
 
 export const redundancyModule: QuickAnalysisModule = {
   kind: 'quick',
@@ -18,8 +19,8 @@ export const redundancyModule: QuickAnalysisModule = {
       field: 'type', headerName: '구분', filter: 'agTextColumnFilter', pinned: 'left', width: 100,
       valueFormatter: (p) => p.value === 'UPPER' ? '상위 정책' : p.value === 'LOWER' ? '하위 정책' : p.value ?? '',
       cellStyle: (p) => {
-        if (p.value === 'UPPER') return { color: '#005bc4', fontWeight: '500' }
-        if (p.value === 'LOWER') return { color: '#b26b00', fontWeight: '500' }
+        if (p.value === 'UPPER') return { color: STATUS_COLOR.info, fontWeight: '500' }
+        if (p.value === 'LOWER') return { color: STATUS_COLOR.warn, fontWeight: '500' }
         return null
       },
     },
@@ -33,8 +34,8 @@ export const redundancyModule: QuickAnalysisModule = {
   },
   rowStyle: (p: RowClassParams<Record<string, unknown>>) => {
     if (!p.data) return undefined
-    if (p.data.type === 'UPPER') return { backgroundColor: '#e8f4fd' }
-    if (p.data.type === 'LOWER') return { backgroundColor: '#fff8e1' }
+    if (p.data.type === 'UPPER') return { backgroundColor: STATUS_COLOR.infoBg }
+    if (p.data.type === 'LOWER') return { backgroundColor: STATUS_COLOR.warnBg }
     return undefined
   },
 }

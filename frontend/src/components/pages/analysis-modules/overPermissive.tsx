@@ -4,6 +4,7 @@ import { formatNumber } from '@/lib/utils'
 import { makePolicyCols } from './policyColumns'
 import { PolicyMultiSelect } from './PolicyMultiSelect'
 import type { QuickAnalysisModule, QuickModuleParamsContext } from './types'
+import { STATUS_COLOR } from '@/lib/statusColors'
 
 // 출발지·목적지 범위가 IPv4 전체(any, 0.0.0.0/0)면 숫자 대신 'any'로 보여준다 — 정렬·필터는 숫자 그대로
 const IPV4_ALL = 2 ** 32
@@ -47,7 +48,7 @@ export const overPermissiveModule: QuickAnalysisModule = {
         if (!flags) return ''
         return flags.length > 0 ? flags.join(', ') : '기준 미만'
       },
-      cellStyle: (p) => (flagsOf(p.data)?.length ? { color: '#9f403d', fontWeight: '500' } : null),
+      cellStyle: (p) => (flagsOf(p.data)?.length ? { color: STATUS_COLOR.danger, fontWeight: '500' } : null),
     },
     { field: 'source_range_size', headerName: '출발지 범위', filter: 'agNumberColumnFilter', width: 130, valueFormatter: (p) => formatAddressRange(p.value) },
     { field: 'destination_range_size', headerName: '목적지 범위', filter: 'agNumberColumnFilter', width: 130, valueFormatter: (p) => formatAddressRange(p.value) },

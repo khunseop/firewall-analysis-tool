@@ -83,6 +83,16 @@
   #root {
     min-height: 100vh;
   }
+
+  /* 키보드 포커스 기본 표시 — 공용 Button·Radix 컴포넌트는 자체 ring 클래스(utilities)가 우선한다 */
+  button:focus-visible,
+  a:focus-visible,
+  summary:focus-visible,
+  [role="button"]:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
 }
 
 @layer utilities {

@@ -21,6 +21,7 @@ import { TextField, NumberField, ListField, MapField, ColorField } from './dwCon
 import { DwFormContext, getPath, setPath, fieldId } from './dwConfigModel'
 import { DwConfigHistory } from './DwConfigHistory'
 import { DW_SECTIONS, pathLabel, sectionIdForPath } from './dwConfigLabels'
+import { Button } from '@/components/ui/button'
 
 type SectionId = typeof DW_SECTIONS[number]['id']
 
@@ -499,25 +500,25 @@ export function DeletionWorkflowSettings() {
 
           <Section id="dw-backup" title="백업·복구" description="설정을 JSON 파일로 내려받거나 백업 파일로 되돌립니다. 복구도 새 버전으로 저장돼 이력에서 되돌릴 수 있습니다.">
             <div className="flex flex-wrap items-center gap-2">
-              <button
+              <Button
+                variant="outline"
                 type="button"
                 onClick={handleExport}
                 disabled={exportAction.busy || data.status === 'corrupt'}
                 aria-busy={exportAction.busy}
-                className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-ds-on-surface-variant bg-ds-surface-container border border-ds-outline-variant/30 rounded-lg hover:bg-ds-surface-container-high disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40"
               >
                 {exportAction.busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
                 {exportAction.busy ? '백업 중…' : '백업 받기'}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="outline"
                 type="button"
                 onClick={() => importRef.current?.click()}
                 disabled={importing}
-                className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-ds-on-surface-variant bg-ds-surface-container border border-ds-outline-variant/30 rounded-lg hover:bg-ds-surface-container-high disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-tertiary/40"
               >
                 <Upload className="w-3.5 h-3.5" />
                 {importing ? '복구 중…' : '백업 파일로 복구'}
-              </button>
+              </Button>
               <input ref={importRef} type="file" accept=".json" aria-label="복구할 백업 파일" className="hidden" onChange={handleImport} />
             </div>
           </Section>

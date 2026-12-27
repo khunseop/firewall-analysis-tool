@@ -1,6 +1,7 @@
 import { Copy } from 'lucide-react'
 import type { ColDef, RowClassParams } from '@ag-grid-community/core'
 import type { QuickAnalysisModule } from './types'
+import { STATUS_COLOR } from '@/lib/statusColors'
 
 export const duplicateObjectsModule: QuickAnalysisModule = {
   kind: 'quick',
@@ -25,5 +26,5 @@ export const duplicateObjectsModule: QuickAnalysisModule = {
   },
   // 묶음끼리 구분되도록 번갈아 옅게 칠한다
   rowStyle: (p: RowClassParams<Record<string, unknown>>) =>
-    p.data && Number(p.data.set_number) % 2 === 0 ? { backgroundColor: '#f7f9fa' } : undefined,
+    p.data && Number(p.data.set_number) % 2 === 0 ? { backgroundColor: STATUS_COLOR.stripeBg } : undefined,
 }

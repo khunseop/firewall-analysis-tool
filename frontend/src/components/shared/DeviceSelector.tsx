@@ -266,11 +266,11 @@ function DeviceDropdownBase({
           <div className={cn('max-h-[240px] overflow-y-auto px-2', single ? 'pb-2' : 'pb-1')}>
             {matchedGroups.length > 0 && onSetIds && (
               <div className="pt-1.5 pb-1 mb-1 border-b border-ds-outline-variant/15">
-                <p className="text-10 font-semibold text-ds-on-surface-muted px-2 pb-0.5">그룹</p>
+                <p className="text-11 font-semibold text-ds-on-surface-muted px-2 pb-0.5">그룹</p>
                 {matchedGroups.map(([name, ids]) => (
                   <GroupHeader key={name} name={name} ids={ids} selectedIds={selectedIds} onSetIds={onSetIds} asRow />
                 ))}
-                <p className="text-10 font-semibold text-ds-on-surface-muted px-2 pt-1.5 pb-0.5">장비</p>
+                <p className="text-11 font-semibold text-ds-on-surface-muted px-2 pt-1.5 pb-0.5">장비</p>
               </div>
             )}
             {filtered.length === 0 && devices.length === 0 ? (

@@ -162,7 +162,7 @@ function DiffRow({ title, a, common, b, sourceChips }: {
 function Column({ label, tint, children }: { label: string; tint: string; children: React.ReactNode }) {
   return (
     <div className={`border rounded px-2 py-1.5 ${tint} max-h-48 overflow-y-auto`}>
-      <div className="text-[10px] font-semibold text-ds-on-surface-variant mb-0.5">{label}</div>
+      <div className="text-11 font-semibold text-ds-on-surface-variant mb-0.5">{label}</div>
       {children}
     </div>
   )

@@ -23,6 +23,7 @@ import { AttentionPanel } from './dashboard/AttentionPanel'
 import { TodoPanel } from './dashboard/TodoPanel'
 import { computeAttention, problemRank, transformDeviceStats, type DeviceRow } from './dashboard/dashboardModel'
 import { useFocusedDevice } from '@/store/deviceStore'
+import { STATUS_COLOR } from '@/lib/statusColors'
 
 const CATEGORY_OPTIONS: { value: ChangeStatCategory; label: string }[] = [
   { value: 'policies', label: '정책' },
@@ -283,7 +284,7 @@ export function DashboardPage() {
         return `${y}-W${wn}`
       }),
       series: [
-        { name: '실제 개수', data: counts, color: '#3b82f6' },
+        { name: '실제 개수', data: counts, color: STATUS_COLOR.info },
       ],
       yMin: Math.max(0, Math.floor(dataMin - padding)),
       yMax: Math.ceil(dataMax + padding),
@@ -376,7 +377,7 @@ export function DashboardPage() {
               )}
             </div>
             <div className="flex items-center gap-3">
-              <div className="flex items-center gap-1.5 bg-ds-surface-container-low rounded-lg px-2.5 py-1.5 border border-ds-outline-variant/10">
+              <div className="flex items-center gap-1.5 bg-ds-surface-container-low rounded-lg px-2.5 py-1.5 border border-ds-outline-variant/10 focus-within:ring-2 focus-within:ring-ds-tertiary/40">
                 <Search className="w-3 h-3 text-ds-on-surface-variant shrink-0" />
                 <input
                   value={gridSearch}

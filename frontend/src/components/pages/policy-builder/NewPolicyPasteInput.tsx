@@ -88,13 +88,14 @@ export function NewPolicyPasteInput({ rows, onChange, children }: {
       <section aria-label="붙여넣기 입력" className="space-y-2 min-w-0 lg:overflow-y-auto lg:pr-1">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-13 font-semibold text-ds-on-surface">엑셀에서 복사해 붙여넣기</h3>
-          <button
+          <Button
+            variant="subtle"
+            className="shrink-0"
             type="button"
             onClick={handleCopyTemplate}
-            className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-ds-on-surface-variant bg-ds-surface-container-low rounded-lg border border-ds-outline-variant/10 hover:text-ds-on-surface transition-colors"
           >
             <Copy className="w-3.5 h-3.5" /> 템플릿 복사
-          </button>
+          </Button>
         </div>
         <details className="text-xs text-ds-on-surface-variant group">
           <summary className="cursor-pointer select-none font-medium hover:text-ds-on-surface">컬럼 안내</summary>
@@ -150,13 +151,13 @@ export function NewPolicyPasteInput({ rows, onChange, children }: {
           <>
             <div className="flex items-center justify-between">
               <span className="text-13 font-semibold text-ds-on-surface">파싱된 정책 {rows.length}건 <span className="font-normal text-ds-on-surface-variant">· 이 순서대로 추가됩니다</span></span>
-              <button
+              <Button
+                variant="subtle"
                 type="button"
                 onClick={handleCopyCounts}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-ds-on-surface-variant bg-ds-surface-container-low rounded-lg border border-ds-outline-variant/10 hover:text-ds-on-surface transition-colors"
               >
                 <ClipboardList className="w-3.5 h-3.5" /> 객체 수 복사
-              </button>
+              </Button>
             </div>
             <div className="border border-ds-outline-variant/20 rounded-lg">
               <Table>
