@@ -125,7 +125,8 @@ export function PolicySearchToolbar({
             {quickKind ? QUICK_SEARCH_KIND_LABEL[quickKind] : ''}
           </span>
         </form>
-        <button
+        <Button
+          variant="subtle"
           onClick={() => {
             // 조건이 하나도 없으면 첫 조건 행을 미리 만들어 "조건 추가"를 한 번 더 누르지 않게 한다.
             if (!filtersOpen && filterTree.length === 0) {
@@ -134,11 +135,9 @@ export function PolicySearchToolbar({
             onFiltersOpenChange(!filtersOpen)
           }}
           aria-expanded={filtersOpen}
-          className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-colors ${
-            filtersOpen || hasConditions
-              ? 'text-ds-tertiary bg-ds-tertiary/10'
-              : 'text-ds-on-surface-variant bg-ds-surface-container-low hover:text-ds-tertiary border border-ds-outline-variant/10'
-          }`}
+          className={filtersOpen || hasConditions
+            ? 'text-ds-tertiary bg-ds-tertiary/10 border-transparent shadow-none hover:text-ds-tertiary hover:bg-ds-tertiary/15'
+            : 'bg-ds-surface-container-low shadow-none hover:text-ds-tertiary'}
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
           상세 검색
@@ -147,7 +146,7 @@ export function PolicySearchToolbar({
               {activeCount}
             </span>
           )}
-        </button>
+        </Button>
 
         {/* 활성 조건 태그 (패널 닫혔을 때) */}
         {!filtersOpen && hasConditions && (
@@ -175,18 +174,19 @@ export function PolicySearchToolbar({
 
         <div className="flex items-center gap-1.5 shrink-0 ml-auto">
           <div ref={menuRef} className="relative">
-            <button
+            <Button
+              variant="ghost"
               type="button"
               onClick={() => setMenuOpen(o => !o)}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               aria-busy={exporting}
-              className="flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-ds-on-surface-variant rounded-lg hover:bg-ds-surface-container-low hover:text-ds-on-surface transition-colors"
+              className="text-ds-on-surface-variant"
             >
               {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <MoreHorizontal className="w-4 h-4" />}
               {exporting ? '엑셀 준비 중…' : '내보내기·프리셋'}
               {presets.length > 0 && <span className="text-11 tabular-nums">{presets.length}</span>}
-            </button>
+            </Button>
             {menuOpen && (
               <div role="menu" className="absolute right-0 top-full mt-1 z-40 w-56 bg-white border border-ds-outline-variant/20 rounded-lg shadow-ambient-md py-1">
                 <button role="menuitem" className={MENU_ITEM} disabled={!hasResults || exporting} onClick={() => { setMenuOpen(false); onExport() }}>
@@ -229,9 +229,9 @@ export function PolicySearchToolbar({
               </div>
             )}
           </div>
-          <button onClick={onReset} className="text-xs font-medium text-ds-on-surface-variant hover:text-ds-on-surface px-2.5 py-1.5 rounded-lg hover:bg-ds-surface-container-low transition-colors">
+          <Button variant="ghost" onClick={onReset} className="text-ds-on-surface-variant">
             초기화
-          </button>
+          </Button>
           <Button
             variant="gradient"
                         onClick={() => onSearch()}
