@@ -35,8 +35,12 @@ export function buildDeleteScript(rows: Row[], device: { name: string; vendor: s
     '# 분석 시점 스냅샷 기준입니다. 반드시 검토 후 사용하세요.',
   ]
   if (device.vendor.toLowerCase() !== 'paloalto') {
-    // NGF 등은 CLI 삭제 명령이 없어 대상 정책 ID 목록만 제공한다.
-    return [...header, '# 이 벤더는 CLI 삭제 명령을 지원하지 않습니다 — 아래 정책을 장비 관리 화면에서 삭제하세요.', '', ...rows.map((r) => String(r['Rule Name'] ?? ''))].join('\n')
+    // NGF 등은 CLI 삭제 명령이 없어 대상 정책 목록만 제공한다 — 장비에서 찾을 수 있게 정책 ID를 함께 적는다.
+    const label = (r: Row) => {
+      const name = String(r['Rule Name'] ?? '')
+      return r['Rule ID'] != null && r['Rule ID'] !== '' ? `${name} (ID ${String(r['Rule ID'])})` : name
+    }
+    return [...header, '# 이 벤더는 CLI 삭제 명령을 지원하지 않습니다 — 아래 정책을 장비 관리 화면에서 삭제하세요.', '', ...rows.map(label)].join('\n')
   }
   const lines = [...header, '# commit은 주석 처리되어 있습니다 — 확인 후 직접 주석을 해제해 실행하세요.', '', 'configure']
   for (const r of rows) {

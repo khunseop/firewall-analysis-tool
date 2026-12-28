@@ -37,8 +37,8 @@ def test_create_candidates_maps_fields():
 
 
 def test_worklist_rows_order_and_text():
-    pols = {5: SimpleNamespace(rule_name="1001"), 6: SimpleNamespace(rule_name="1002"),
-            7: SimpleNamespace(rule_name="1003")}
+    pols = {5: SimpleNamespace(rule_name="web", rule_id="1001"), 6: SimpleNamespace(rule_name="db", rule_id="1002"),
+            7: SimpleNamespace(rule_name="app", rule_id=None)}
     changes = [
         _chg(1, "create", {**ROW, "position": "before", "reference_policy_id": 5}),
         _chg(2, "delete", {}, target=6),
@@ -49,10 +49,10 @@ def test_worklist_rows_order_and_text():
     ]
     rows = worklist_rows(changes, pols)
     assert [r[1] for r in rows] == ["새 정책 위치", "새 정책 위치", "수정", "비활성화", "삭제", "이동"]
-    assert rows[0][2] == "new_web" and "1001 앞" in rows[0][3]
+    assert rows[0][2] == "new_web" and "web (ID 1001) 앞" in rows[0][3]
     assert "맨 아래" in rows[1][3]
-    assert rows[2][2] == "1003" and "출발지 추가: 10.9.9.9" in rows[2][3] and "출발지 삭제: old" in rows[2][3]
-    assert rows[5][2] == "1003" and "1002 뒤" in rows[5][3]
+    assert rows[2][2] == "app" and "출발지 추가: 10.9.9.9" in rows[2][3] and "출발지 삭제: old" in rows[2][3]
+    assert rows[5][2] == "app" and "db (ID 1002) 뒤" in rows[5][3]
     assert [r[0] for r in rows] == [1, 2, 3, 4, 5, 6]
 
 

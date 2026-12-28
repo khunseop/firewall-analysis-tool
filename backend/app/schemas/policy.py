@@ -25,6 +25,7 @@ FilterGroupNode.model_rebuild()
 # Base schema for policy attributes
 class PolicyBase(BaseModel):
     rule_name: str
+    rule_id: Optional[str] = None
     source: str
     destination: str
     service: str

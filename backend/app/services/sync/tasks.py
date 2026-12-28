@@ -148,8 +148,16 @@ async def sync_data_task(
         """
         if data_type == "policies":
             vsys = str(getattr(obj, "vsys", "") or "").strip().lower()
+            # 장비 고유 ID(NGF fw_rule_id)가 있으면 그것으로 짝짓는다 — 정책명이 바뀌거나 겹쳐도 같은 정책으로 본다
+            rule_id = getattr(obj, "rule_id", None)
+            if rule_id:
+                return (vsys if vsys else None, "rule_id", rule_id)
             return (vsys if vsys else None, getattr(obj, "rule_name"))
         return (getattr(obj, key_attribute),)
+
+    def _object_name(key: Tuple, obj: Any) -> str:
+        """변경 이력에 남길 이름. 정책은 ID로 짝지었어도 정책명으로 남긴다."""
+        return getattr(obj, "rule_name") if data_type == "policies" else key[-1]
 
     # 새로 수집된 데이터를 키 기반 Map으로 변환
     items_to_sync_map = {_make_key(item): item for item in items_to_sync}
@@ -160,6 +168,15 @@ async def sync_data_task(
             existing_items_query = await db.execute(select(model).where(model.device_id == device_id))
             existing_items = existing_items_query.scalars().all()
             existing_items_map = {_make_key(item): item for item in existing_items}
+
+            # 정책 ID를 처음 받는 동기화: 예전 NGF 파싱은 rule_name에 정책 ID(fw_rule_id)를 넣었다.
+            # 그런 기존 행을 ID 키로 옮겨 삭제+생성이 아닌 수정으로 처리한다(DB id·분석 결과·대기 변경 유지).
+            if data_type == "policies":
+                for key in items_to_sync_map:
+                    if len(key) == 3 and key not in existing_items_map:
+                        legacy = existing_items_map.get((key[0], key[2]))
+                        if legacy is not None and not legacy.rule_id:
+                            existing_items_map[key] = existing_items_map.pop((key[0], key[2]))
 
             # 변경 사항 저장을 위한 리스트 초기화
             items_to_create, items_to_update, ids_to_delete = [], [], []
@@ -172,7 +189,7 @@ async def sync_data_task(
                     # --- 신규 데이터 생성 ---
                     items_to_create.append(new_item.model_dump())
                     change_logs_to_create.append(schemas.ChangeLogCreate(
-                        device_id=device_id, data_type=data_type, object_name=key[-1], action="created",
+                        device_id=device_id, data_type=data_type, object_name=_object_name(key, new_item), action="created",
                         details=json.dumps(new_item.model_dump(), default=str)
                     ))
                 else:
@@ -263,12 +280,12 @@ async def sync_data_task(
                         # 로깅 로직: 실제 변경이 있을 때만 로그 생성
                         if is_dirty:
                             change_logs_to_create.append(schemas.ChangeLogCreate(
-                                device_id=device_id, data_type=data_type, object_name=key[-1], action="updated",
+                                device_id=device_id, data_type=data_type, object_name=_object_name(key, new_item), action="updated",
                                 details=json.dumps({"before": {k: getattr(existing_item, k) for k in update_data if k != 'id'}, "after": update_data}, default=str)
                             ))
                         elif is_hit_date_changed: # 히트 일시만 바뀐 경우 전용 로그
                             change_logs_to_create.append(schemas.ChangeLogCreate(
-                                device_id=device_id, data_type=data_type, object_name=key[-1], action="hit_date_updated",
+                                device_id=device_id, data_type=data_type, object_name=_object_name(key, new_item), action="hit_date_updated",
                                 details=json.dumps({"before": {"last_hit_date": old_hit_date}, "after": {"last_hit_date": new_hit_date}}, default=str)
                             ))
 
@@ -286,7 +303,7 @@ async def sync_data_task(
                     except Exception:
                         before_data = None
                     change_logs_to_create.append(schemas.ChangeLogCreate(
-                        device_id=device_id, data_type=data_type, object_name=key[-1], action="deleted",
+                        device_id=device_id, data_type=data_type, object_name=_object_name(key, existing_item), action="deleted",
                         details=json.dumps({"before": before_data}, default=str) if before_data else None,
                     ))
 

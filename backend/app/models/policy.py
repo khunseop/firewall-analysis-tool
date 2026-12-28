@@ -29,6 +29,8 @@ class Policy(Base):
     vsys = Column(String, nullable=True)
     seq = Column(Integer, nullable=True)
     rule_name = Column(String, index=True, nullable=False)
+    # 장비가 매기는 정책 고유 ID(현재 SECUI NGF의 fw_rule_id만). 있으면 동기화가 이 값으로 정책을 짝짓는다.
+    rule_id = Column(String, nullable=True)
     enable = Column(Boolean, nullable=True)
     action = Column(String, nullable=False)
     source = Column(String, nullable=False)

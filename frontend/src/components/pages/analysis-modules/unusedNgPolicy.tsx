@@ -51,6 +51,7 @@ export const unusedNgPolicyModule: QuickAnalysisModule = {
           )
         },
       },
+      { field: 'Rule ID', headerName: '정책 ID', filter: 'agTextColumnFilter', width: 90 },
       { field: 'Enable', headerName: '활성', width: 70 },
       { field: 'Action', headerName: '액션', filter: 'agTextColumnFilter', width: 90 },
       { field: 'AD 정책 여부', headerName: 'AD 정책 여부', filter: 'agTextColumnFilter', width: 120, cellStyle: FLAG_COLOR },
@@ -77,7 +78,10 @@ export const unusedNgPolicyModule: QuickAnalysisModule = {
       { field: 'Last Hit Date', headerName: 'Last Hit Date', filter: 'agTextColumnFilter', width: 130, cellStyle: USAGE_COLOR },
       { field: 'Unused Days', headerName: 'Unused Days', filter: 'agTextColumnFilter', width: 110, cellStyle: USAGE_COLOR },
     ]
-    return device?.vendor?.toLowerCase() === 'ngf' ? cols.filter((c) => !NGF_HIDDEN_FIELDS.has(c.field as string)) : cols
+    // 정책 ID는 NGF만 있다
+    return device?.vendor?.toLowerCase() === 'ngf'
+      ? cols.filter((c) => !NGF_HIDDEN_FIELDS.has(c.field as string))
+      : cols.filter((c) => c.field !== 'Rule ID')
   },
   ResultPanel: UnusedNgDeletionPanel,
   summary: (r) => {

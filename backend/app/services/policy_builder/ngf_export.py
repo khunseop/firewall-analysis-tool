@@ -45,9 +45,15 @@ def create_candidates(create_changes: list) -> list[dict]:
     return out
 
 
+def _label(p) -> str:
+    """장비에서 정책을 찾을 수 있게 정책명과 NGF 정책 ID를 같이 적는다."""
+    rule_id = getattr(p, "rule_id", None)
+    return f"{p.rule_name} (ID {rule_id})" if rule_id else p.rule_name
+
+
 def _where(position: str, ref_id, policies_by_id: dict) -> str:
     ref = policies_by_id.get(ref_id)
-    ref_name = ref.rule_name if ref else f"(정책 #{ref_id})"
+    ref_name = _label(ref) if ref else f"(정책 #{ref_id})"
     return {
         "top": "맨 위",
         "bottom": "맨 아래",
@@ -58,7 +64,7 @@ def _where(position: str, ref_id, policies_by_id: dict) -> str:
 
 def _policy_name(c, policies_by_id: dict) -> str:
     p = policies_by_id.get(c.target_policy_id)
-    return p.rule_name if p else f"(정책 #{c.target_policy_id})"
+    return _label(p) if p else f"(정책 #{c.target_policy_id})"
 
 
 def worklist_rows(changes: list, policies_by_id: dict) -> list[list]:

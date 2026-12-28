@@ -93,7 +93,8 @@ def merge_and_enrich(
     """사용이력 병합 + 시작일/경과일 + AD/NG 정책여부 컬럼 추가.
 
     use_rule_name_date=False(NGF)면 시작일은 설명(Description)에서 파싱한 Start Date만 쓴다 —
-    NGF의 Rule Name은 장비 규칙 ID라 F+날짜 명명 규칙이 없다.
+    NGF 정책명에는 F+날짜 명명 규칙을 적용하지 않는다.
+    정책·사용이력 양쪽에 정책 ID(Rule ID/rule_id, NGF)가 있으면 정책명 대신 ID로 짝짓는다 — 정책명은 겹칠 수 있다.
     """
     df = policy_df.copy()
     today = reference_date or datetime.date.today()
@@ -107,12 +108,14 @@ def merge_and_enrich(
         'unused_days': 'Unused Days',
     }
     available = [c for c in usage_cols if c in usage.columns]
-    if 'rule_name' in usage.columns and available:
-        usage_subset = usage[['rule_name'] + available].rename(columns=usage_cols)
-        usage_subset = usage_subset.drop_duplicates(subset=['rule_name'])
-        df['__merge_key__'] = df['Rule Name'].astype(str).str.strip()
-        usage_subset['__merge_key__'] = usage_subset['rule_name'].astype(str).str.strip()
-        df = df.merge(usage_subset.drop(columns=['rule_name']), on='__merge_key__', how='left')
+    by_id = 'Rule ID' in df.columns and 'rule_id' in usage.columns
+    usage_key, policy_key = ('rule_id', 'Rule ID') if by_id else ('rule_name', 'Rule Name')
+    if usage_key in usage.columns and available:
+        usage_subset = usage[[usage_key] + available].rename(columns=usage_cols)
+        usage_subset = usage_subset.drop_duplicates(subset=[usage_key])
+        df['__merge_key__'] = df[policy_key].astype(str).str.strip()
+        usage_subset['__merge_key__'] = usage_subset[usage_key].astype(str).str.strip()
+        df = df.merge(usage_subset.drop(columns=[usage_key]), on='__merge_key__', how='left')
         df = df.drop(columns=['__merge_key__'])
         for col in usage_cols.values():
             df[col] = df[col].fillna('-') if col in df.columns else '-'
@@ -211,7 +214,8 @@ async def _collect_usage_live(device, loop: asyncio.AbstractEventLoop) -> tuple[
     combined = pd.concat([main_res, ha_res])
     if "last_hit_date" in combined.columns:
         combined["last_hit_date"] = pd.to_datetime(combined["last_hit_date"], errors="coerce")
-        subset = ["vsys", "rule_name"] if "vsys" in combined.columns else ["rule_name"]
+        name_key = "rule_id" if "rule_id" in combined.columns else "rule_name"
+        subset = ["vsys", name_key] if "vsys" in combined.columns else [name_key]
         combined = combined.sort_values("last_hit_date", ascending=False, na_position="last")
         combined = combined.drop_duplicates(subset=subset, keep="first")
     return combined, None
@@ -244,8 +248,11 @@ class UnusedNgPolicyAnalyzer:
         if not policies:
             raise ValueError("동기화된 정책 데이터가 없습니다. 먼저 동기화를 실행하세요.")
 
+        is_ngf = (device.vendor or '').lower() == 'ngf'
         policy_df = pd.DataFrame([{
             "Vsys": p.vsys, "Seq": p.seq, "Rule Name": p.rule_name,
+            # NGF 정책 ID. 정책 ID 컬럼이 생기기 전에 동기화된 행은 rule_name에 ID가 들어 있다(다음 동기화 때 정리됨).
+            **({"Rule ID": p.rule_id or p.rule_name} if is_ngf else {}),
             "Enable": "Y" if p.enable else "N", "Action": p.action, "Source": p.source,
             "User": p.user, "Destination": p.destination, "Service": p.service,
             "Application": p.application, "Security Profile": p.security_profile,

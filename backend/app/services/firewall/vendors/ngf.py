@@ -203,9 +203,13 @@ class NGFClient:
                 # 기본 정책(암묵적 거부 등) 스킵
                 if rule.get("name") == "default": continue
 
+                # fw_rule_id는 정책명이 아니라 장비의 정책 고유 ID
+                rule_id = str(rule["fw_rule_id"]) if rule.get("fw_rule_id") is not None else None
                 info = {
                     "seq": rule.get("seq"),
-                    "rule_name": rule.get("fw_rule_id"),
+                    # 이름 없는 정책은 동기화에서 빠지지 않도록 ID를 정책명으로 쓴다
+                    "rule_name": rule.get("name") or rule_id,
+                    "rule_id": rule_id,
                     "enable": "Y" if rule.get("use") == 1 else "N",
                     "action": "allow" if rule.get("action") == 1 else "deny",
                     # 멤버 리스트에서 'name' 속성만 추출하여 합침
@@ -429,7 +433,7 @@ class NGFCollector(FirewallInterface):
         한 번도 사용되지 않은 정책(last_hit_time 없음/0)은 Palo Alto와 동일하게 unused_days=99999.
         """
         rules = self.client.export_security_rules()
-        columns = ["vsys", "seq", "rule_name", "hit_count", "first_hit_date", "last_hit_date", "unused_days"]
+        columns = ["vsys", "seq", "rule_name", "rule_id", "hit_count", "first_hit_date", "last_hit_date", "unused_days"]
         if rules.empty:
             return pd.DataFrame(columns=columns)
 
@@ -450,6 +454,7 @@ class NGFCollector(FirewallInterface):
                 "vsys": None,
                 "seq": r.get("seq"),
                 "rule_name": r.get("rule_name"),
+                "rule_id": r.get("rule_id"),
                 "hit_count": None,
                 "first_hit_date": None,
                 "last_hit_date": dt.strftime('%Y-%m-%d') if dt is not None else None,

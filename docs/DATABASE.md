@@ -144,6 +144,7 @@
 | `vsys` | `VARCHAR` | `NULLABLE` | 가상 시스템명 |
 | `seq` | `INTEGER` | `NULLABLE` | 정책 순번 |
 | `rule_name` | `VARCHAR` | `NOT NULL` | 정책 이름 |
+| `rule_id` | `VARCHAR` | `NULLABLE` | 장비의 정책 고유 ID (현재 NGF `fw_rule_id`만). 값이 있으면 동기화가 정책명 대신 이 값으로 정책을 짝짓는다 |
 | `enable` | `BOOLEAN` | `NULLABLE` | 활성 여부 |
 | `action` | `VARCHAR` | `NOT NULL` | 액션 (allow, deny) |
 | `source` | `VARCHAR` | `NOT NULL` | 출발지 (정규화 문자열) |
