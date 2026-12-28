@@ -63,6 +63,8 @@ export interface WidePolicyPolicy {
 
 export interface TargetScope {
   rule_name: string
+  /** NGF 정책 ID. 다른 벤더는 null */
+  rule_id: string | null
   unknown_tokens: string[]
   app_default: boolean
   applications: string[] | null
@@ -168,8 +170,9 @@ const base = (id: number) => `/wide-policy/projects/${id}`
 export const getWidePolicyProject = async (id: number): Promise<WidePolicyProject> =>
   (await apiClient.get<WidePolicyProject>(base(id))).data
 
-export const searchWidePolicyPolicies = async (id: number, q: string): Promise<WidePolicyPolicy[]> =>
-  (await apiClient.get<WidePolicyPolicy[]>(`${base(id)}/policies`, { params: { q } })).data
+/** alt를 주면 q 또는 alt가 이름에 든 정책을 찾는다 */
+export const searchWidePolicyPolicies = async (id: number, q: string, alt = ''): Promise<WidePolicyPolicy[]> =>
+  (await apiClient.get<WidePolicyPolicy[]>(`${base(id)}/policies`, { params: alt ? { q, alt } : { q } })).data
 
 export const setWidePolicyTarget = async (id: number, policyId: number): Promise<TargetScope> =>
   (await apiClient.put<TargetScope>(`${base(id)}/target`, { policy_id: policyId })).data

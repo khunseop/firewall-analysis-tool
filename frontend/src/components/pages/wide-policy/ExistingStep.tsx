@@ -11,6 +11,8 @@ interface Props {
   targetId: number | undefined
   /** 대상 정책 이름 — 검색 기본값 `<rule>_Analysis`에 쓴다 */
   targetName: string | undefined
+  /** 대상 정책의 NGF 정책 ID — 예전 분석정책 이름 `<정책 ID>_Analysis`도 기본 검색에 넣는다 */
+  targetRuleId?: string
   existing: WidePolicyPolicy[]
   missing: boolean
   saving: boolean
@@ -19,12 +21,15 @@ interface Props {
 }
 
 /** 증분 분석: 이전 분석으로 만들어 장비에 반영한 정책을 고른다(선택 사항) */
-export function ExistingStep({ projectId, targetId, targetName, existing, missing, saving, disabled, onChange }: Props) {
+export function ExistingStep({ projectId, targetId, targetName, targetRuleId, existing, missing, saving, disabled, onChange }: Props) {
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   // 백엔드 builder.sanitize_rule_name과 같은 규칙(공백 → _, 허용 문자 밖 → -)으로 분석정책 이름 앞부분을 만든다
-  const defaultQ = targetName ? `${targetName.replace(/ /g, '_').replace(/[^A-Za-z0-9_.-]/g, '-')}_Analysis` : ''
+  const prefix = (name: string) => `${name.replace(/ /g, '_').replace(/[^A-Za-z0-9_.-]/g, '-')}_Analysis`
+  const defaultQ = targetName ? prefix(targetName) : ''
+  // NGF 정책명 파싱이 바뀌기 전 분석정책은 정책 ID로 이름이 지어졌다(예: 1001_Analysis_A)
+  const legacyQ = targetRuleId && targetRuleId !== targetName ? prefix(targetRuleId) : ''
 
   useEffect(() => {
     const t = setTimeout(() => setQ(text.trim()), 300)
@@ -32,9 +37,10 @@ export function ExistingStep({ projectId, targetId, targetName, existing, missin
   }, [text])
 
   const query = q || defaultQ
+  const alt = q ? '' : legacyQ
   const { data: found = [], isFetching } = useQuery({
-    queryKey: queryKeys.widePolicyPolicies(projectId, query),
-    queryFn: () => searchWidePolicyPolicies(projectId, query),
+    queryKey: queryKeys.widePolicyPolicies(projectId, alt ? `${query}|${alt}` : query),
+    queryFn: () => searchWidePolicyPolicies(projectId, query, alt),
     enabled: open,
   })
   const chosen = new Set(existing.map((p) => p.id))
@@ -69,7 +75,7 @@ export function ExistingStep({ projectId, targetId, targetName, existing, missin
                 <p className="px-3 py-2 text-xs text-ds-on-surface-variant">
                   {found.length > 0
                     ? '더 고를 정책이 없습니다.'
-                    : `장비 정책 중 '${query}'(으)로 찾은 허용 정책이 없습니다. 분석정책을 장비에 넣고 동기화했는지 확인하거나 다른 이름으로 검색하세요.`}
+                    : `장비 정책 중 '${alt ? `${query}' 또는 '${alt}` : query}'(으)로 찾은 허용 정책이 없습니다. 분석정책을 장비에 넣고 동기화했는지 확인하거나 다른 이름으로 검색하세요.`}
                 </p>
               ) : (
                 <>

@@ -292,6 +292,7 @@ function Body({ projectId, wp }: { projectId: number; wp: WidePolicyProject }) {
               projectId={projectId}
               targetId={config.policy_id}
               targetName={scope?.rule_name}
+              targetRuleId={scope?.rule_id ?? undefined}
               existing={wp.existing ?? []}
               missing={wp.existing_missing}
               saving={savingExisting}

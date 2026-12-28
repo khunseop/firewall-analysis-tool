@@ -122,7 +122,7 @@ def test_target_saves_config_and_returns_scope_summary():
         return body, await _config(db)
 
     body, config = _run(scenario)
-    assert body == {"rule_name": "wide-app", "unknown_tokens": [], "app_default": True,
+    assert body == {"rule_name": "wide-app", "rule_id": None, "unknown_tokens": [], "app_default": True,
                     "applications": ["ssl", "web-browsing"], "zones_checked": True}
     assert config["policy_id"] == 2 and "group_options" not in config
 
@@ -159,6 +159,21 @@ def test_policy_search_is_case_insensitive_active_and_device_scoped():
     assert [p["id"] for p in hits] == [2, 1]  # seq 순, 비활성·다른 장비 제외
     assert set(hits[0]) == {"id", "rule_name", "seq", "source", "destination", "service", "application"}
     assert [p["id"] for p in all_] == [2, 1]
+
+
+def test_policy_search_alt_matches_either_name():
+    # NGF: 예전 분석정책은 `<정책 ID>_Analysis…`, 새 것은 `<정책명>_Analysis…` — 기본 검색은 둘 다 보여 준다
+    async def scenario(db):
+        for i, name in enumerate(["web_Analysis_A", "1001_Analysis_A", "other"]):
+            db.add(Policy(device_id=1, seq=10 + i, rule_name=name, action="allow", source="a",
+                          destination="b", service="c", is_active=True))
+        await db.commit()
+        return (await ep.search_policies(1, "web_Analysis", db, alt="1001_Analysis"),
+                await ep.search_policies(1, "web_Analysis", db))
+
+    both, one = _run(scenario)
+    assert [p["rule_name"] for p in both] == ["web_Analysis_A", "1001_Analysis_A"]
+    assert [p["rule_name"] for p in one] == ["web_Analysis_A"]
 
 
 def test_policy_search_limits_to_50():

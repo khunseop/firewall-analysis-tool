@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import crud, schemas
@@ -153,8 +153,11 @@ async def _target_info(db: AsyncSession, project, policy_id: int) -> dict:
     """대상 정책의 범위 요약 (PUT target 응답·GET 상세의 target)."""
     device = await crud.device.get_device(db=db, device_id=project.device_id)
     scope = await load_policy_scope(db, int(policy_id), (device.vendor if device else "") or "")
+    policy = await db.get(Policy, int(policy_id))
     return {
         "rule_name": scope.rule_name,
+        # NGF 정책 ID — 예전 분석정책(`<정책 ID>_Analysis…`) 검색에 쓴다
+        "rule_id": policy.rule_id if policy else None,
         "unknown_tokens": scope.unknown_tokens,
         "app_default": scope.app_default,
         "applications": sorted(scope.applications) if scope.applications is not None else None,
@@ -220,16 +223,21 @@ async def get_project_detail(project_id: int, db: AsyncSession = Depends(get_db)
 
 
 @router.get("/projects/{project_id}/policies")
-async def search_policies(project_id: int, q: str = "", db: AsyncSession = Depends(get_db)):
-    """프로젝트 장비의 활성 허용(allow) 정책을 이름 부분일치로 찾는다 (seq 순, 최대 50)."""
+async def search_policies(project_id: int, q: str = "", db: AsyncSession = Depends(get_db), alt: str = ""):
+    """프로젝트 장비의 활성 허용(allow) 정책을 이름 부분일치로 찾는다 (seq 순, 최대 50).
+
+    alt를 주면 q 또는 alt가 이름에 든 정책을 찾는다 — NGF 정책명 파싱이 바뀌기 전에 만든
+    분석정책은 `<정책 ID>_Analysis…`라서 기존 분석정책 기본 검색이 두 이름을 함께 찾는다.
+    """
     project = await _get_project(db, project_id)
     stmt = select(Policy).where(
         Policy.device_id == project.device_id,
         Policy.is_active.is_(True),
         func.lower(func.trim(Policy.action)) == _ALLOW_ACTION,
     )
-    if q.strip():
-        stmt = stmt.where(func.lower(Policy.rule_name).contains(q.strip().lower(), autoescape=True))
+    terms = [t.strip().lower() for t in (q, alt) if t.strip()]
+    if terms:
+        stmt = stmt.where(or_(*(func.lower(Policy.rule_name).contains(t, autoescape=True) for t in terms)))
     stmt = stmt.order_by(Policy.seq, Policy.id).limit(_POLICY_SEARCH_LIMIT)
     rows = (await db.execute(stmt)).scalars().all()
     return [_policy_brief(p) for p in rows]
